@@ -1,0 +1,19 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Secrets
+.env
+
+# Private working files (not part of the submission)
+notes/
+task.txt
+
+# OS / editor
+.DS_Store
+.idea/

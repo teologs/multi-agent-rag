@@ -20,10 +20,11 @@ question -> classify -> [technical agent | business agent | compliance agent] ->
 | Vector store manager (dense, keyword, hybrid search) | done |
 | Technical domain agent | done |
 | Orchestrator, synthesis with checked citations, `POST /query` | done |
-| Business and compliance agents (reported as `unavailable` for now) | planned |
-| Parallel agent execution, conflict resolution, confidence scoring | planned |
+| Business and compliance knowledge bases and agents, run in parallel with a time limit each | done |
+| Conflict resolution, confidence scoring | planned |
 | Feedback and weights, knowledge updates, performance monitoring | planned |
-| Demo notebook, architecture document | planned |
+| Demo notebook (phase 1: setup, architecture, the three scenarios, partial failure) | done |
+| Architecture document | planned |
 
 ## Setup
 
@@ -52,8 +53,11 @@ curl -s localhost:8000/query -H 'content-type: application/json' \
 
 The response holds the answer with `[n]` markers, the matching `citations` (document, version,
 section, snippet), the status of every domain consulted, and a `query_id` that also appears in
-the logs and the `X-Query-ID` header. Questions that need a domain without an agent yet
-(business, compliance) are answered for the technical part and say so for the rest.
+the logs and the `X-Query-ID` header. A question that needs several domains starts their
+agents at the same time; a domain that fails or runs over `AGENT_TIMEOUT_S` shows up in
+`domains` as `error` or `timeout` and the answer says which part is missing. Domains left out
+of `ENABLED_DOMAINS` (comma separated) are reported as `unavailable`. `citations_used` per
+domain tells how many of the cited sources it contributed.
 
 ## Commands
 
@@ -67,6 +71,7 @@ the logs and the `X-Query-ID` header. Questions that need a domain without an ag
 | `uv run poe up` / `down` / `reset-db` | start / stop Postgres / **delete its data** |
 | `uv run poe seed` | idempotently ingest every domain under `data/` |
 | `uv run poe check` | verify settings, Postgres, chat and embedding models |
+| `uv run poe notebook` | execute `notebooks/demo.ipynb` headless, in place (needs a seeded database and a key; the committed file has no outputs) |
 | `uv run poe eval-routing` | score the classifier on `data/probes/routing.yaml` (~27 LLM calls) |
 | `uv run poe studio` | LangGraph Studio dev server (optional LangSmith key in `.env`) |
 | `uv run python scripts/search.py "query"` | compare dense, keyword and hybrid search |
@@ -91,7 +96,8 @@ the logs and the `X-Query-ID` header. Questions that need a domain without an ag
 | `rag_system/schemas.py` | the agent communication protocol and API response models |
 | `rag_system/ingestion.py` | front matter parsing, header-aware chunking, bounded concurrent ingestion |
 | `rag_system/api/` | FastAPI app, routes, uniform error handling, request ids |
-| `data/` | synthetic documents (`technical/`) and labelled routing probes (`probes/`) |
+| `rag_system/demo.py`, `notebooks/demo.ipynb` | display helpers and the demo notebook, which calls `wiring` directly |
+| `data/` | synthetic documents (`technical/`, `business/`, `compliance/`), labelled routing probes and hand-written retrieval probes (`probes/`) |
 | `tests/` | `unit`, `flow` (graph paths on scripted models), `contract` (every store implementation), `integration` (Postgres), `live` (real models); snapshots in `tests/snapshots/` |
 
 ## Development
@@ -133,6 +139,11 @@ Optional pre-commit hooks (ruff, mypy, import layers): `uv run pre-commit instal
   AND semantics find nothing for a natural-language question. Raw cosine similarity is kept
   on every hit, since fused scores cannot be thresholded. A document and its chunks are
   written in one transaction. The `VectorStoreManager` interface allows another backend.
+- **Parallel agents, static nodes.** The routing edge returns the list of agent nodes, so the
+  domains a question needs run concurrently; there is exactly one sub-question per domain,
+  so named nodes are enough (`Send` would be for a dynamic number of branches). Each agent
+  runs under `asyncio.timeout`, and cancellation (the request limit) is never swallowed.
+  The connection pool is sized for the fan-out (`db_pool_max_size >= 2 x agents x requests`).
 - **Failures are contained.** A failing agent becomes `status="error"` and a partial answer;
   a failing classifier routes to every domain; a failing synthesizer concatenates findings.
   Only when every needed domain fails does the API answer 503.
@@ -145,7 +156,8 @@ Optional pre-commit hooks (ruff, mypy, import layers): `uv run pre-commit instal
 
 ## Known limitations
 
-- Only the technical domain has an agent and documents so far.
+- Contradicting sources are not detected yet; the synthesis prompt only asks the model to
+  state both sides when findings disagree.
 - Reasoning models make a full answer take 10 to 15 seconds (four sequential LLM calls).
 - Routing quality is measured on a small labelled set (`poe eval-routing`), not a benchmark.
 - Documents are synthetic.

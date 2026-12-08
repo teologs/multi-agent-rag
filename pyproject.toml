@@ -20,6 +20,7 @@ dev = [
     "ipykernel>=7.4.0",
     "langgraph-cli[inmem]>=0.5.0",
     "mypy>=2.4.1",
+    "nbconvert>=7.17.2",
     "poethepoet>=0.49.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
@@ -53,6 +54,7 @@ imports = "lint-imports"
 test = 'pytest -m "not integration and not live" --cov=rag_system --cov-report=term-missing --cov-fail-under=85'
 test-int = "pytest -m integration"
 test-live = "pytest -m live"
+notebook = "jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks/demo.ipynb"
 reqs = "uv export --format requirements.txt --no-dev --no-hashes --no-emit-project -o requirements.txt"
 
 [tool.poe.tasks.check-all]
@@ -114,6 +116,10 @@ disallow_untyped_defs = false  # test functions need no annotations
 disallow_untyped_calls = false
 disallow_incomplete_defs = false
 
+[[tool.mypy.overrides]]
+module = ["rag_system.demo"]
+disallow_untyped_calls = false  # IPython.display (display, Markdown, HTML, JSON) is untyped
+
 [tool.importlinter]
 root_package = "rag_system"
 
@@ -121,7 +127,7 @@ root_package = "rag_system"
 name = "Layers: each layer may import only from the layers below it"
 type = "layers"
 layers = [
-    "rag_system.api",
+    "rag_system.api | rag_system.demo",
     "rag_system.wiring",
     "rag_system.orchestrator",
     "rag_system.query_classifier | rag_system.synthesis | rag_system.domain_agents",

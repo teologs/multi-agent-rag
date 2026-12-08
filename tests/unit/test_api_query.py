@@ -112,7 +112,7 @@ def test_unavailable_domains_alone_are_not_a_failure(make_client):
 
 
 def test_a_run_over_the_time_limit_is_a_504(make_client):
-    client = make_client(FakeOrchestrator(delay=1), request_timeout_s=0.05)
+    client = make_client(FakeOrchestrator(delay=1), request_timeout_s=0.05, agent_timeout_s=0.01)
     response = client.post("/query", json={"query": "q"})
     assert response.status_code == 504
     assert response.json()["error"]["code"] == "timeout"

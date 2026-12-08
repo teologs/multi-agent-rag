@@ -73,8 +73,11 @@ def test_duplicate_enabled_domains_are_ignored():
 
 
 def test_no_enabled_domain_is_a_configuration_error():
+    # Settings already reject an empty list at load time; this guards settings built
+    # without validation (``model_copy`` / ``model_construct``).
+    settings = fake_settings().model_copy(update={"enabled_domains": []})
     with pytest.raises(ConfigurationError, match="ENABLED_DOMAINS"):
-        domains_of(enabled_domains=[])
+        wiring.create_runners(settings, wiring.create_vector_store(settings))
 
 
 def test_the_graph_has_an_agent_node_per_enabled_domain():

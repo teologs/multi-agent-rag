@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -64,3 +67,43 @@ def test_pool_defaults_fit_three_agents_per_request():
     s = make()
     assert s.db_pool_max_size == 12 >= 2 * 3  # two connections per agent, three agents
     assert s.db_pool_timeout_s == 10
+
+
+def test_no_enabled_domain_is_rejected_at_load(monkeypatch):
+    monkeypatch.setenv("ENABLED_DOMAINS", " , ")
+    with pytest.raises(ValidationError, match="enabled_domains"):
+        make()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("request_timeout_s", 0),
+        ("agent_timeout_s", -1),
+        ("db_pool_max_size", 0),
+        ("db_pool_timeout_s", 0),
+        ("db_connect_timeout_s", 0),
+        ("db_statement_timeout_ms", 0),
+        ("max_query_chars", 0),
+        ("embedding_dimensions", 0),
+        ("store_retry_after_s", -0.1),
+    ],
+)
+def test_limits_must_be_positive(name, value):
+    with pytest.raises(ValidationError, match=name):
+        make(**{name: value})
+
+
+def test_agent_timeout_must_be_below_the_request_timeout():
+    with pytest.raises(ValidationError, match="AGENT_TIMEOUT_S"):
+        make(agent_timeout_s=60, request_timeout_s=60)
+    assert make(agent_timeout_s=59, request_timeout_s=60).agent_timeout_s == 59
+
+
+def test_every_setting_is_documented_in_the_env_example():
+    example = Path(__file__).resolve().parents[2] / ".env.example"
+    documented = set(re.findall(r"^#?\s*([A-Z][A-Z0-9_]+)=", example.read_text(), re.MULTILINE))
+    missing = sorted(
+        name.upper() for name in Settings.model_fields if name.upper() not in documented
+    )
+    assert not missing, f"add these settings to .env.example: {missing}"

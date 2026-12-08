@@ -1,9 +1,9 @@
 """Typed application settings, read from environment variables and ``.env``."""
 
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from rag_system.models import Domain
@@ -37,22 +37,22 @@ class Settings(BaseSettings):
     llm_secondary_model: str | None = None
     llm_secondary_api_key: SecretStr | None = None
     embedding_model: str = "text-embedding-3-large"
-    embedding_dimensions: int = 1536  # must match the model; the vector tables use it
+    embedding_dimensions: int = Field(1536, gt=0)  # must match the model; the tables use it
     postgres_dsn: str = "postgresql://rag:rag@localhost:5433/rag"
     log_level: str = "INFO"
     llm_classifier_model: str | None = None  # a smaller model for routing; default: primary
-    max_query_chars: int = 2000
-    request_timeout_s: float = 60
+    max_query_chars: int = Field(2000, gt=0)
+    request_timeout_s: float = Field(60, gt=0)  # one whole request (504 when exceeded)
     vector_backend: Literal["pgvector"] = "pgvector"  # which VectorStoreManager strategy to use
-    db_pool_max_size: int = 12  # connections in the pool; see the sizing rule in the docstring
-    db_pool_timeout_s: float = 10  # waiting for a free connection
-    db_connect_timeout_s: int = 3  # one connection attempt
-    db_statement_timeout_ms: int = 5000  # one SQL statement
-    store_retry_after_s: float = 5  # after the store failed to open, fail fast for this long
-    agent_timeout_s: float = 30  # one domain agent; on expiry the domain is reported as timeout
+    db_pool_max_size: int = Field(12, ge=1)  # pool connections; see the sizing rule above
+    db_pool_timeout_s: float = Field(10, gt=0)  # waiting for a free connection
+    db_connect_timeout_s: int = Field(3, ge=1)  # one connection attempt (whole seconds)
+    db_statement_timeout_ms: int = Field(5000, gt=0)  # one SQL statement
+    store_retry_after_s: float = Field(5, ge=0)  # fail fast this long after a failed open
+    agent_timeout_s: float = Field(30, gt=0)  # one domain agent; on expiry: status timeout
     # Domains that get an agent. A domain the classifier asks for that is not enabled is
     # reported as unavailable. Environment form: ``ENABLED_DOMAINS=technical,compliance``.
-    enabled_domains: Annotated[list[Domain], NoDecode] = list(Domain)
+    enabled_domains: Annotated[list[Domain], NoDecode, Field(min_length=1)] = list(Domain)
     # Domains whose agent fails on purpose (to demonstrate partial answers); ignored in prod.
     fault_injection_domains: Annotated[list[Domain], NoDecode] = []
     app_env: Literal["dev", "test", "prod"] = "dev"
@@ -64,6 +64,20 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [part.strip() for part in value.split(",") if part.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _agent_timeout_fits_in_request(self) -> Self:
+        """Require the agent limit to be below the request limit.
+
+        Otherwise it could never fire: the request-level 504 would always cancel the run
+        first, and the partial answer of the agents that did finish would be lost.
+        """
+        if self.agent_timeout_s >= self.request_timeout_s:
+            raise ValueError(
+                f"AGENT_TIMEOUT_S ({self.agent_timeout_s:g}) must be lower than "
+                f"REQUEST_TIMEOUT_S ({self.request_timeout_s:g})"
+            )
+        return self
 
 
 @lru_cache

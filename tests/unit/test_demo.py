@@ -74,13 +74,32 @@ def test_secrets_and_the_database_password_are_masked():
     text = str(data)
     assert "sk-test" not in text
     assert "hunter2" not in text
-    assert data["postgres_dsn"] == "postgresql://rag:***@db:5432/rag"
+    assert "password=***" in data["postgres_dsn"]
+    assert "host=db" in data["postgres_dsn"]
     assert data["llm_primary_model"] == "primary-model"
 
 
-def test_a_dsn_without_a_password_is_left_alone():
-    data = demo.masked_settings(settings(postgres_dsn="postgresql://localhost/rag"))
-    assert data["postgres_dsn"] == "postgresql://localhost/rag"
+@pytest.mark.parametrize(
+    "dsn",
+    [
+        "postgresql://rag:hunter2@db:5432/rag",
+        "postgresql://rag@db/rag?password=hunter2",
+        "host=db user=rag password=hunter2 dbname=rag",
+        "host=db user=rag password='hunter2' dbname=rag",
+    ],
+)
+def test_the_password_is_hidden_in_every_dsn_form(dsn):
+    masked = demo.mask_dsn(dsn)
+    assert "hunter2" not in masked
+    assert "password=***" in masked
+
+
+def test_a_dsn_without_a_password_keeps_its_parts():
+    assert demo.mask_dsn("postgresql://localhost/rag") == "dbname=rag host=localhost"
+
+
+def test_an_unparseable_dsn_is_hidden_completely():
+    assert "hunter2" not in demo.mask_dsn("password=hunter2 = = broken")
 
 
 # ---- rendering ------------------------------------------------------------------------

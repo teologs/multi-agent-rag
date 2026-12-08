@@ -6,12 +6,13 @@ renders output lives here, so the cells stay short and the helpers can be unit-t
 """
 
 import html
-import re
 from collections.abc import Iterable
 from typing import Any
 
+import psycopg
 from IPython.display import HTML, JSON, Markdown, display
 from langgraph.graph.state import CompiledStateGraph
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from rag_system.config import Settings
 from rag_system.health import check_database
@@ -26,7 +27,7 @@ ASSIGNMENT_QUESTIONS = (
 )
 
 _MASK = "***"
-_DSN_PASSWORD = re.compile(r"(://[^:/@]+:)[^@]*(@)")
+_UNPARSEABLE_DSN = "<unparseable connection string hidden>"
 
 
 class NotReadyError(RuntimeError):
@@ -55,10 +56,26 @@ async def ensure_ready(settings: Settings, store: DocumentStore) -> dict[Domain,
     return counts
 
 
+def mask_dsn(dsn: str) -> str:
+    """The connection string with its password hidden, whatever form it was written in.
+
+    libpq accepts URLs (``postgresql://user:pw@host/db``, also ``?password=pw``) and
+    ``key=value`` strings, so the DSN is parsed rather than pattern-matched and shown in the
+    ``key=value`` form. A string that cannot be parsed is hidden completely.
+    """
+    try:
+        params = conninfo_to_dict(dsn)
+    except psycopg.ProgrammingError:
+        return _UNPARSEABLE_DSN
+    if "password" in params:
+        params["password"] = _MASK
+    return make_conninfo("", **params)
+
+
 def masked_settings(settings: Settings) -> dict[str, Any]:
     """The settings as plain data, with API keys and the database password hidden."""
     data = settings.model_dump(mode="json")  # SecretStr values are already masked here
-    data["postgres_dsn"] = _DSN_PASSWORD.sub(rf"\1{_MASK}\2", data["postgres_dsn"])
+    data["postgres_dsn"] = mask_dsn(settings.postgres_dsn)
     return data
 
 

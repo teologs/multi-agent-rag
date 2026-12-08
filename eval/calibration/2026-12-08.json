@@ -389,5 +389,206 @@
    "no_evidence"
   ],
   "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: What is the home office equipment allowance for remote work?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge base has no information on this"
+ },
+ {
+  "question_id": "cal-conflict-hotfix-reviewers",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.8199,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0,
+   "technical": 0.8199
+  },
+  "domain_status": {
+   "compliance": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-009",
+   "TECH-WIKI-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Hotfix approval requires one vs two reviewers",
+    "explanation": "One statement says hotfixes need two approvals with a second reviewer, while the other says one reviewer is enough and the second reviewer can be skipped for hotfixes.",
+    "claim_ids": [
+     "compliance:0",
+     "technical:0"
+    ],
+    "domains": [
+     "compliance",
+     "technical"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "compliance:0"
+    ],
+    "other_claim_ids": [
+     "technical:0"
+    ],
+    "winner_doc_ids": [
+     "SEC-POL-009"
+    ],
+    "other_doc_ids": [
+     "TECH-WIKI-001"
+    ],
+    "reason": "official policy outranks a wiki page",
+    "policy_conflict": false
+   }
+  ],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Minimum number of reviewers (according to the findings): Two approvals are required for hotfix deployments to production per the compliance findings [1]. The second reviewer can be any engineer on the platform on-call rotation and should respond within 30 minutes; if nobody is available, the on-ca"
+ },
+ {
+  "question_id": "cal-conflict-hotfix-skip",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.742,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 0.742
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-BUD-001",
+   "BIZ-MEMO-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Approval/decision level for urgent purchases vs finance confirmation for unplanned requests",
+    "explanation": "For urgent purchases, the required approval level does not change (business:0), but unplanned requests above 10,000 EUR require the Finance Director\u2019s confirmation of funds, which implies a different required decision/approval step for that urgent/unplanned case.",
+    "claim_ids": [
+     "business:0",
+     "business:2"
+    ],
+    "domains": [
+     "business"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "business:0"
+    ],
+    "other_claim_ids": [
+     "business:2"
+    ],
+    "winner_doc_ids": [
+     "BIZ-MEMO-001"
+    ],
+    "other_doc_ids": [
+     "BIZ-BUD-001"
+    ],
+    "reason": "closer match to the question (0.37 vs 0.29)",
+    "policy_conflict": true
+   }
+  ],
+  "escalation_reasons": [
+   "policy_conflict"
+  ],
+  "answer_excerpt": "Answer in steps (ordered by how the process unfolds for an urgent hotfix)\n\n1) You generally cannot skip the second reviewer for an urgent hotfix; urgent purchases do not change the required approval level. [1]\n\n2) In urgent cases, the requester may ask the Finance Director for a decision by phone, a"
+ },
+ {
+  "question_id": "cal-conflict-software-purchase",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-APPR-001",
+   "BIZ-MEMO-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Approval requirements for 7,000 EUR software purchases",
+    "explanation": "For a 7,000 EUR software purchase in the same approval context, business:0 requires both the Department head and the Finance Director, while business:1 says purchases in the 2,001\u201310,000 EUR range require only the Department head, so they cannot both be true for the same transaction period/scope.",
+    "claim_ids": [
+     "business:0",
+     "business:1"
+    ],
+    "domains": [
+     "business"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "business:1"
+    ],
+    "other_claim_ids": [
+     "business:0"
+    ],
+    "winner_doc_ids": [
+     "BIZ-APPR-001"
+    ],
+    "other_doc_ids": [
+     "BIZ-MEMO-001"
+    ],
+    "reason": "newer effective date (2025-03-01 vs 2023-02-01)",
+    "policy_conflict": true
+   }
+  ],
+  "escalation_reasons": [
+   "policy_conflict"
+  ],
+  "answer_excerpt": "Answer:\n- Step 1: Determine the purchase category. 7,000 EUR falls within the 2,001-10,000 EUR range. [1]\n- Step 2: Identify the approver under the preferred rule. Under [1], purchases in this range require the Department head. [1]\n- Step 3: Acknowledge the conflicting finding. There is a finding st"
+ },
+ {
+  "question_id": "cal-conflict-finance-director",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-APPR-001",
+   "BIZ-MEMO-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Conflicting approval requirements for 8,000 EUR purchase",
+    "explanation": "For the same purchase amount (8,000 EUR) in the approval decision scope, one policy requires both the Department head and the Finance Director, while the other requires only the Department head.",
+    "claim_ids": [
+     "business:0",
+     "business:1"
+    ],
+    "domains": [
+     "business"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "business:1"
+    ],
+    "other_claim_ids": [
+     "business:0"
+    ],
+    "winner_doc_ids": [
+     "BIZ-APPR-001"
+    ],
+    "other_doc_ids": [
+     "BIZ-MEMO-001"
+    ],
+    "reason": "newer effective date (2025-03-01 vs 2023-02-01)",
+    "policy_conflict": true
+   }
+  ],
+  "escalation_reasons": [
+   "policy_conflict"
+  ],
+  "answer_excerpt": "- Short answer: No. A purchase of 8,000 EUR does not require the Finance Director according to the Spend thresholds policy [1].\n\n- What [1] says: Under the Spend thresholds policy, an 8,000 EUR purchase falls in the 2,001 to 10,000 EUR range and requires the Department head [1].\n\n- What [2] says (co"
  }
 ]

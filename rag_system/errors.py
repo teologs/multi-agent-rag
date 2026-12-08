@@ -73,3 +73,17 @@ class QueryNotFound(RagError):
 
     code = "query_not_found"
     http_status = 404
+
+
+class InvalidFeedback(RagError):
+    """Feedback that cannot be applied: no agent answered, or a verdict names the wrong domain.
+
+    ``errors`` lists the problems as ``{"field", "message"}``.
+    """
+
+    code = "invalid_feedback"
+    http_status = 422
+
+    def __init__(self, message: str, errors: list[dict[str, str]] | None = None) -> None:
+        super().__init__(message)
+        self.errors = errors or [{"field": "feedback", "message": message}]

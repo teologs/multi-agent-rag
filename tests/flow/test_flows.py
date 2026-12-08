@@ -3,6 +3,7 @@
 import pytest
 
 from rag_system.models import Domain
+from rag_system.orchestrator import AgentPolicy
 from tests.fakes import CannedRetriever, make_chunk
 from tests.flow.cases import CASES, FlowCase
 from tests.flow.scripted import FlowHarness, FlowScript
@@ -14,11 +15,20 @@ def build(case: FlowCase) -> FlowHarness:
             Domain.TECHNICAL: [
                 make_chunk("TECH-DEP-002", "Run rollctl rollback <service> --to-previous."),
                 make_chunk("TECH-API-002", "ERR-5021 means a downstream gateway timeout."),
-            ]
+            ],
+            Domain.BUSINESS: [
+                make_chunk("BIZ-DATA-001", "The business owner signs off a new data workflow.")
+            ],
+            Domain.COMPLIANCE: [
+                make_chunk("SEC-POL-001", "A security review is required before production.")
+            ],
         }
     )
     script = FlowScript(case.classifier, case.grader, case.generator, case.synthesizer)
-    return FlowHarness(script, retriever)
+    policy = AgentPolicy(timeout_s=case.agent_timeout_s, fault_domains=case.fault_domains)
+    return FlowHarness(
+        script, retriever, built_domains=case.built, policy=policy, delays=case.delays
+    )
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
@@ -40,6 +50,10 @@ async def test_the_response_matches_the_case(case: FlowCase):
         assert len(harness.synthesizer_model.calls) == case.synthesizer_calls
     if case.used_llm is not None:
         assert response.debug["synthesized_by_llm"] is case.used_llm
+    if case.citations_used is not None:
+        assert {d.domain: d.citations_used for d in response.domains} == case.citations_used
+    for expected_text in case.prompt_mentions:
+        assert expected_text in harness.synthesizer_model.calls[0][1].content
 
 
 def test_there_are_at_least_ten_cases_with_unique_names():

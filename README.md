@@ -70,7 +70,8 @@ the logs and the `X-Query-ID` header. Questions that need a domain without an ag
 | `uv run poe eval-routing` | score the classifier on `data/probes/routing.yaml` (~27 LLM calls) |
 | `uv run poe studio` | LangGraph Studio dev server (optional LangSmith key in `.env`) |
 | `uv run python scripts/search.py "query"` | compare dense, keyword and hybrid search |
-| `uv run python scripts/ask_agent.py "query"` | run the technical agent alone |
+| `uv run python scripts/ask.py "query" [--debug] [--json]` | ask the whole system: answer, citations, per-domain status and latency, total time against the sum of the agents' times |
+| `uv run python scripts/eval_probes.py` | hit@5 of the hand-written retrieval probes per domain (needs `poe seed`) |
 
 `GET /health` reports Postgres and pgvector (`?deep=true` also checks OpenAI).
 

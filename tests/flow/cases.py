@@ -37,6 +37,12 @@ class FlowCase:
     used_llm: bool | None = None  # ``debug.synthesized_by_llm``
     removed_markers: list[int] = field(default_factory=list)
     classification_fallback: bool = False
+    built: tuple[Domain, ...] = (T,)  # domains that have an agent
+    agent_timeout_s: float = 30
+    delays: dict[Domain, float] = field(default_factory=dict)  # slow retrieval per domain
+    fault_domains: frozenset[Domain] = frozenset()
+    citations_used: dict[str, int] | None = None  # domain -> contribution share
+    prompt_mentions: tuple[str, ...] = ()  # text the synthesis prompt must contain
 
 
 def classify(*routes: tuple[Domain, str], in_scope: bool = True) -> Classification:
@@ -70,6 +76,8 @@ def text(content: str) -> AIMessage:
 
 Q = "How do I roll back a service?"
 ROLLBACK = ("Run rollctl rollback.", ["c1"])
+SIGN_OFF = ("The business owner signs off.", ["c1"])
+CHECKS = ("A security review is required.", ["c1"])
 OK_PATH = [
     "classify",
     "technical_agent/retrieve",
@@ -86,6 +94,24 @@ RETRY = [
     "technical_agent/grade",
 ]
 
+ALL_DOMAINS = (T, B, C)
+QUESTION = "Deploy steps, approvals and compliance checks?"
+ROUTES = ((T, "Deploy steps?"), (B, "Which approvals?"), (C, "Which checks?"))
+
+
+def agent_steps(domain: Domain, *steps: str) -> list[str]:
+    """Path entries of one agent's inner steps."""
+    return [f"{domain.value}_agent/{step}" for step in steps]
+
+
+ANSWERED = ("retrieve", "grade", "generate", "finalize")
+PARALLEL_OK = [
+    "classify",
+    *agent_steps(B, *ANSWERED),
+    *agent_steps(C, *ANSWERED),
+    *agent_steps(T, *ANSWERED),
+    "synthesize",
+]
 CASES = [
     FlowCase(
         name="out_of_scope",
@@ -240,6 +266,120 @@ CASES = [
         synthesizer=[text("Run rollctl rollback [1]. Compliance checks cannot be answered yet.")],
         expected_path=OK_PATH,
         expected_status={"technical": "answered", "compliance": "unavailable"},
+        synthesizer_calls=1,
+    ),
+    FlowCase(
+        name="three_domains_parallel",
+        query=QUESTION,
+        classifier=[classify(*ROUTES)],
+        grader={d: [relevant("c1")] for d in ALL_DOMAINS},
+        generator={T: [answer(ROLLBACK)], B: [answer(SIGN_OFF)], C: [answer(CHECKS)]},
+        synthesizer=[text("Deploy [3] after sign-off [1] and the review [2].")],
+        expected_path=PARALLEL_OK,
+        expected_status={"technical": "answered", "business": "answered", "compliance": "answered"},
+        synthesizer_calls=1,
+        used_llm=True,
+        built=ALL_DOMAINS,
+        citations_used={"technical": 1, "business": 1, "compliance": 1},
+    ),
+    FlowCase(
+        name="one_domain_times_out",
+        query=QUESTION,
+        classifier=[classify(*ROUTES)],
+        grader={T: [relevant("c1")], B: [relevant("c1")]},
+        generator={T: [answer(ROLLBACK)], B: [answer(SIGN_OFF)]},
+        synthesizer=[text("Deploy [2] after sign-off [1]. The checks could not be retrieved.")],
+        expected_path=[
+            "classify",
+            *agent_steps(B, *ANSWERED),
+            *agent_steps(T, *ANSWERED),
+            "synthesize",
+        ],
+        expected_status={"technical": "answered", "business": "answered", "compliance": "timeout"},
+        synthesizer_calls=1,
+        built=ALL_DOMAINS,
+        agent_timeout_s=0.05,
+        delays={C: 1.0},
+        citations_used={"technical": 1, "business": 1, "compliance": 0},
+        prompt_mentions=("compliance (question: Which checks?): the knowledge base took too long",),
+    ),
+    FlowCase(
+        name="one_domain_errors",
+        query=QUESTION,
+        classifier=[classify(*ROUTES)],
+        grader={d: [relevant("c1")] for d in ALL_DOMAINS},
+        generator={T: [answer(ROLLBACK)], B: [answer(SIGN_OFF)], C: [RuntimeError("refusal")]},
+        synthesizer=[text("Deploy [2] after sign-off [1]. The checks could not be retrieved.")],
+        expected_path=PARALLEL_OK,
+        expected_status={"technical": "answered", "business": "answered", "compliance": "error"},
+        synthesizer_calls=1,
+        built=ALL_DOMAINS,
+        citations_used={"technical": 1, "business": 1, "compliance": 0},
+        prompt_mentions=("compliance (question: Which checks?): the knowledge base could not",),
+    ),
+    FlowCase(
+        name="all_domains_fail",
+        query=QUESTION,
+        classifier=[classify(*ROUTES)],
+        grader={d: [relevant("c1")] for d in ALL_DOMAINS},
+        generator={d: [RuntimeError("provider down")] for d in ALL_DOMAINS},
+        synthesizer=[],
+        expected_path=PARALLEL_OK,
+        expected_status={"technical": "error", "business": "error", "compliance": "error"},
+        expected_http=503,
+        synthesizer_calls=0,
+        built=ALL_DOMAINS,
+    ),
+    FlowCase(
+        name="fault_injection_compliance",
+        query=QUESTION,
+        classifier=[classify(*ROUTES)],
+        grader={T: [relevant("c1")], B: [relevant("c1")]},
+        generator={T: [answer(ROLLBACK)], B: [answer(SIGN_OFF)]},
+        synthesizer=[text("Deploy [2] after sign-off [1]. The checks could not be retrieved.")],
+        expected_path=[
+            "classify",
+            *agent_steps(B, *ANSWERED),
+            *agent_steps(T, *ANSWERED),
+            "synthesize",
+        ],
+        expected_status={"technical": "answered", "business": "answered", "compliance": "error"},
+        synthesizer_calls=1,
+        built=ALL_DOMAINS,
+        fault_domains=frozenset({C}),
+        citations_used={"technical": 1, "business": 1, "compliance": 0},
+    ),
+    FlowCase(
+        name="business_disabled_by_configuration",
+        query=QUESTION,
+        classifier=[classify(*ROUTES)],
+        grader={T: [relevant("c1")], C: [relevant("c1")]},
+        generator={T: [answer(ROLLBACK)], C: [answer(CHECKS)]},
+        synthesizer=[text("Deploy [2] after the review [1]. Approvals cannot be answered yet.")],
+        expected_path=[
+            "classify",
+            *agent_steps(C, *ANSWERED),
+            *agent_steps(T, *ANSWERED),
+            "synthesize",
+        ],
+        expected_status={
+            "technical": "answered",
+            "business": "unavailable",
+            "compliance": "answered",
+        },
+        synthesizer_calls=1,
+        built=(T, C),
+        citations_used={"technical": 1, "business": 0, "compliance": 1},
+    ),
+    FlowCase(
+        name="same_domain_named_twice",
+        query="Roll back and also restart?",
+        classifier=[classify((T, "How do I roll back?"), (T, "How do I restart?"))],
+        grader={T: [relevant("c1")]},
+        generator={T: [answer(ROLLBACK)]},
+        synthesizer=[text("Run rollctl rollback [1].")],
+        expected_path=OK_PATH,
+        expected_status={"technical": "answered"},
         synthesizer_calls=1,
     ),
 ]

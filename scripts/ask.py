@@ -1,0 +1,47 @@
+"""Ask the whole system one question, exactly as the API does, with real dependencies.
+
+    uv run python scripts/ask.py "What compliance checks are needed to deploy a service?"
+    uv run python scripts/ask.py "..." --debug     # also print classification and signals
+    uv run python scripts/ask.py "..." --json      # the raw API response
+
+Prints the answer, its citations, every domain's status and latency, and the total time next
+to the sum of the agents' times (which shows that the agents ran in parallel).
+Costs about 4 to 8 LLM calls.
+"""
+
+import argparse
+import asyncio
+import json
+
+from rag_system.config import get_settings
+from rag_system.report import format_report
+from rag_system.utils import configure_logging
+from rag_system.wiring import create_orchestrator, create_vector_store
+
+
+async def main() -> None:
+    """Parse the arguments, answer the question once and print the result."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("question")
+    parser.add_argument("--debug", action="store_true", help="include classification and signals")
+    parser.add_argument("--json", action="store_true", help="print the response as JSON")
+    args = parser.parse_args()
+
+    settings = get_settings()
+    configure_logging("WARNING")
+    store = create_vector_store(settings)
+    try:
+        response = await create_orchestrator(settings, store).run(args.question, debug=args.debug)
+    finally:
+        await store.close()
+    if args.json:
+        print(response.model_dump_json(indent=2))
+        return
+    print(format_report(response))
+    if response.debug is not None:
+        print("\nDebug")
+        print(json.dumps(response.debug, indent=2, default=str))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

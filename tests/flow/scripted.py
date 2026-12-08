@@ -5,7 +5,8 @@ decides exactly what the grader, generator, classifier and synthesizer "say" (or
 fail) and then checks which path the graph took.
 """
 
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -13,8 +14,8 @@ from langchain_core.runnables import Runnable, RunnableConfig
 
 from rag_system.domain_agents import DomainAgentDeps, make_runner
 from rag_system.domains import DOMAINS
-from rag_system.models import Domain
-from rag_system.orchestrator import Orchestrator
+from rag_system.models import Domain, RetrievedChunk, SearchMode
+from rag_system.orchestrator import AgentPolicy, Orchestrator
 from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import DomainRunner, QueryResponse
 from rag_system.synthesis import Synthesizer
@@ -59,6 +60,30 @@ class ScriptedModel(Runnable[Any, Any]):
         return self.invoke(input, config, **kwargs)
 
 
+class DelayedRetriever:
+    """A retriever that waits before searching a domain, to make that agent slow."""
+
+    def __init__(self, inner: Retriever, delays: Mapping[Domain, float]) -> None:
+        self._inner = inner
+        self._delays = delays
+
+    async def search(  # noqa: PLR0913 - mirrors the retriever interface
+        self,
+        domain: Domain,
+        query: str,
+        *,
+        k: int = 4,
+        fetch_k: int | None = None,
+        mode: SearchMode = SearchMode.HYBRID,
+        filters: Mapping[str, str] | None = None,
+    ) -> list[RetrievedChunk]:
+        """Sleep for the domain's delay (if any), then delegate."""
+        await asyncio.sleep(self._delays.get(domain, 0))
+        return await self._inner.search(
+            domain, query, k=k, fetch_k=fetch_k, mode=mode, filters=filters
+        )
+
+
 @dataclass
 class FlowScript:
     """Everything the models will say in one scenario."""
@@ -82,7 +107,11 @@ class FlowHarness:
         retriever: Retriever,
         *,
         built_domains: tuple[Domain, ...] = (Domain.TECHNICAL,),
+        policy: AgentPolicy | None = None,
+        delays: Mapping[Domain, float] | None = None,
     ) -> None:
+        if delays:
+            retriever = DelayedRetriever(retriever, delays)
         self.classifier_model = ScriptedModel(script.classifier, "classifier")
         self.synthesizer_model = ScriptedModel(script.synthesizer, "synthesizer")
         self.grader_models = {
@@ -97,6 +126,7 @@ class FlowHarness:
             runners={d: self._runner(d, retriever) for d in built_domains},
             synthesizer=Synthesizer(self.synthesizer_model, DOMAINS),
             domain_configs=DOMAINS,
+            policy=policy or AgentPolicy(),
         )
 
     def _runner(self, domain: Domain, retriever: Retriever) -> DomainRunner:
@@ -112,7 +142,9 @@ class FlowHarness:
 
         Orchestrator nodes appear by name (``classify``); nodes of an agent called inside an
         orchestrator node appear namespaced (``technical_agent/grade``). The wrapper node itself
-        is left out.
+        is left out. Agents run in parallel, so the interleaving of their steps is not
+        meaningful: the steps are grouped by agent (agents in alphabetical order, each agent's
+        steps in the order it ran them).
         """
         path: list[str] = []
         stream: AsyncIterator[Any] = self.orchestrator.graph.astream(
@@ -124,4 +156,22 @@ class FlowHarness:
                 if not prefix and node.endswith("_agent"):
                     continue  # the wrapper node; its steps are already listed under its name
                 path.append(f"{prefix}/{node}" if prefix else node)
-        return path
+        return group_by_agent(path)
+
+
+def group_by_agent(path: list[str]) -> list[str]:
+    """Order a recorded path deterministically: orchestrator steps in place, agent steps grouped.
+
+    Everything that is not an agent step keeps its place relative to the agent block; the
+    agent steps move into one block ordered by agent name (stable within one agent).
+    """
+    agent_steps = sorted((s for s in path if "/" in s), key=lambda s: s.split("/")[0])
+    out: list[str] = []
+    block_done = False
+    for step in path:
+        if "/" not in step:
+            out.append(step)
+        elif not block_done:
+            out.extend(agent_steps)
+            block_done = True
+    return out

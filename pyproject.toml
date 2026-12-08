@@ -127,7 +127,7 @@ layers = [
     "rag_system.query_classifier | rag_system.synthesis | rag_system.domain_agents",
     "rag_system.retrieval_strategy | rag_system.ingestion | rag_system.prompts",
     "rag_system.vector_store : rag_system.llm : rag_system.db : rag_system.health",
-    "rag_system.domains : rag_system.schemas : rag_system.models : rag_system.errors : rag_system.config : rag_system.utils",
+    "rag_system.domains : rag_system.schemas : rag_system.models : rag_system.errors : rag_system.config : rag_system.utils : rag_system.report : rag_system.probes : rag_system.routing_eval",
 ]
 
 [[tool.importlinter.contracts]]

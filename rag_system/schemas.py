@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field
 from rag_system.models import Domain
 
 Complexity = Literal["simple", "moderate", "complex"]
+# "unavailable": the domain was needed but has no agent yet (set by the orchestrator, not an agent)
+AnswerStatus = Literal["answered", "no_evidence", "error", "timeout", "unavailable"]
 
 
 class RetrievalParams(BaseModel):
@@ -147,10 +149,51 @@ class ConfidenceSignals(BaseModel):
 class DomainAnswer(BaseModel):
     domain: str
     sub_query: str
-    status: Literal["answered", "no_evidence", "error", "timeout"]
+    status: AnswerStatus
     answer: str
     claims: list[Claim] = Field(default_factory=list)
     missing_info: list[str] = Field(default_factory=list)
     signals: ConfidenceSignals = Field(default_factory=ConfidenceSignals)
     latency_ms: int = 0
     error: str | None = Field(default=None, description="Short reason when status is error")
+
+
+# --------------------------------------------------------------------------------------
+# What the API returns
+# --------------------------------------------------------------------------------------
+
+
+class CitationOut(BaseModel):
+    """A numbered source: the ``[marker]`` in the answer text points here."""
+
+    marker: int
+    chunk_id: str
+    doc_id: str
+    version: int
+    title: str
+    section: str
+    domain: str
+    snippet: str
+
+
+class DomainStatus(BaseModel):
+    domain: str
+    sub_query: str
+    status: AnswerStatus
+    latency_ms: int | None = None
+
+
+class QueryResponse(BaseModel):
+    query_id: str
+    in_scope: bool
+    answer: str = Field(description="Markdown text; [n] markers refer to ``citations``")
+    citations: list[CitationOut]
+    domains: list[DomainStatus]
+    classification_fallback: bool = False
+    total_ms: int
+    debug: dict | None = Field(default=None, description="Only present when requested")
+
+    def all_agents_failed(self) -> bool:
+        """True if domains were needed but every one of them errored or timed out."""
+        needed = [d for d in self.domains if d.status != "unavailable"]
+        return bool(needed) and all(d.status in ("error", "timeout") for d in needed)

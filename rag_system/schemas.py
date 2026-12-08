@@ -10,6 +10,7 @@ Principle: **the LLM writes words; code computes numbers and checks references.*
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -130,6 +131,12 @@ class Citation(BaseModel):
     section: str
     authority: str
     snippet: str = Field(description="The first ~200 characters of the chunk")
+    effective_date: date | None = Field(
+        default=None, description="When the source takes effect (recency in conflict resolution)"
+    )
+    similarity: float | None = Field(
+        default=None, description="Dense cosine similarity of the chunk to the sub-question"
+    )
 
 
 class Claim(BaseModel):

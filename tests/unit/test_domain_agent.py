@@ -1,5 +1,6 @@
 """Domain agent graph, fully offline: fake store, fake structured LLMs (RunnableLambda)."""
 
+from datetime import date
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -258,3 +259,21 @@ async def test_make_runner_runs_the_agent_for_a_request():
     runner = make_runner(TECHNICAL, deps)
     answer = await runner(AgentRequest("How do I roll back?", DEFAULT_PARAMS))
     assert (answer.domain, answer.status) == ("technical", "answered")
+
+
+async def test_finalize_copies_the_date_and_similarity_into_the_citations():
+    dated = make_chunk("TECH-DEP-002", "Run rollctl.", similarity=0.71).model_copy(
+        update={"effective_date": date(2025, 3, 1)}
+    )
+    answer = await run(RecordingStore([dated]), grader("c1"), generator(("Roll back.", ["c1"])))
+    citation = answer.claims[0].citations[0]
+    assert citation.effective_date == date(2025, 3, 1)
+    assert citation.similarity == 0.71
+
+
+async def test_a_chunk_without_date_or_similarity_gives_none():
+    chunk = make_chunk("TECH-DEP-002", "Run rollctl.", similarity=None)
+    answer = await run(RecordingStore([chunk]), grader("c1"), generator(("Roll back.", ["c1"])))
+    citation = answer.claims[0].citations[0]
+    assert citation.effective_date is None
+    assert citation.similarity is None

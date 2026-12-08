@@ -86,6 +86,8 @@ def _citation(chunk: RetrievedChunk) -> Citation:
         section=chunk.section,
         authority=chunk.authority.value,
         snippet=chunk.content[:SNIPPET_CHARS],
+        effective_date=chunk.effective_date,
+        similarity=chunk.similarity,
     )
 
 

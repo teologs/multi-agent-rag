@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.165.2",
     "langchain-openai>=1.8.8",
+    "psycopg[binary,pool]>=3.3.9",
     "pydantic-settings>=2.16.4",
     "uvicorn[standard]>=0.56.0",
 ]
@@ -27,6 +28,9 @@ build-backend = "hatchling.build"
 packages = ["rag_system"]
 
 [tool.poe.tasks]
+up = "docker compose up -d"
+down = "docker compose down"
+reset-db = "docker compose down -v"  # DELETES all database data
 dev = "uvicorn rag_system.api.main:app --reload"
 test = "pytest"
 lint = "ruff check ."

@@ -79,6 +79,12 @@ packaging==26.4
     # via
     #   langchain-core
     #   langsmith
+psycopg==3.3.9
+    # via multi-agent-rag
+psycopg-binary==3.3.9 ; implementation_name != 'pypy'
+    # via psycopg
+psycopg-pool==3.3.3
+    # via psycopg
 pydantic==2.14.4
     # via
     #   fastapi
@@ -131,6 +137,8 @@ typing-extensions==4.16.0
     #   langsmith
     #   openai
     #   opentelemetry-api
+    #   psycopg
+    #   psycopg-pool
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
@@ -141,6 +149,8 @@ typing-inspection==0.4.5
     #   fastapi
     #   pydantic
     #   pydantic-settings
+tzdata==2026.6 ; sys_platform == 'win32'
+    # via psycopg
 urllib3==2.8.0
     # via requests
 uuid-utils==0.20.0

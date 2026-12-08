@@ -3,7 +3,7 @@
 import pytest
 
 from rag_system import demo
-from rag_system.config import Settings
+from rag_system.config import Settings, mask_dsn
 from rag_system.knowledge_base import KnowledgeBaseService
 from rag_system.models import DocumentRecord, Domain
 from rag_system.schemas import (
@@ -97,17 +97,17 @@ def test_secrets_and_the_database_password_are_masked():
     ],
 )
 def test_the_password_is_hidden_in_every_dsn_form(dsn):
-    masked = demo.mask_dsn(dsn)
+    masked = mask_dsn(dsn)
     assert "hunter2" not in masked
     assert "password=***" in masked
 
 
 def test_a_dsn_without_a_password_keeps_its_parts():
-    assert demo.mask_dsn("postgresql://localhost/rag") == "dbname=rag host=localhost"
+    assert mask_dsn("postgresql://localhost/rag") == "dbname=rag host=localhost"
 
 
 def test_an_unparseable_dsn_is_hidden_completely():
-    assert "hunter2" not in demo.mask_dsn("password=hunter2 = = broken")
+    assert "hunter2" not in mask_dsn("password=hunter2 = = broken")
 
 
 # ---- rendering ------------------------------------------------------------------------

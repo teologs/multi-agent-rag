@@ -1,5 +1,7 @@
 """The notebook session: the token allowance, the running total and the production guard."""
 
+from typing import Any
+
 import pytest
 
 from rag_system.config import Settings
@@ -37,7 +39,7 @@ def response(tokens_in=100, tokens_out=400, total_ms=2000, models=None) -> Query
 class FakeRunner:
     def __init__(self, *responses: QueryResponse) -> None:
         self.responses = list(responses)
-        self.calls: list[dict] = []
+        self.calls: list[dict[str, Any]] = []
 
     async def run(self, query, *, debug=False, query_id=None):
         self.calls.append({"query": query, "debug": debug, "query_id": query_id})

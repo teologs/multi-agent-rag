@@ -1,9 +1,12 @@
 """Typed application settings, read from environment variables and ``.env``."""
 
+from collections.abc import Generator
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
+import psycopg
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
@@ -12,6 +15,26 @@ from rag_system.models import Domain, ModelRole, ReasoningEffort
 # The ``.env`` next to ``pyproject.toml``, found from any working directory: the notebook
 # kernel runs in ``notebooks/`` and scripts may be started from elsewhere.
 PROJECT_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+_MASK = "***"
+_UNPARSEABLE_DSN = "<unparseable connection string hidden>"
+
+
+def mask_dsn(dsn: str) -> str:
+    """The connection string with its password hidden, whatever form it was written in.
+
+    libpq accepts URLs (``postgresql://user:pw@host/db``, also ``?password=pw``) and
+    ``key=value`` strings, so the DSN is parsed rather than pattern-matched and shown in the
+    ``key=value`` form. A string that cannot be parsed is hidden completely.
+    """
+    try:
+        params = conninfo_to_dict(dsn)
+    except psycopg.ProgrammingError:
+        return _UNPARSEABLE_DSN
+    if "password" in params:
+        params["password"] = _MASK
+    return make_conninfo("", **params)
 
 
 class Settings(BaseSettings):
@@ -164,6 +187,11 @@ class Settings(BaseSettings):
                 f"REQUEST_TIMEOUT_S ({self.request_timeout_s:g})"
             )
         return self
+
+    def __repr_args__(self) -> Generator[tuple[str | None, Any], None, None]:
+        """Show the settings without the database password (``print(settings)`` is safe)."""
+        for name, value in super().__repr_args__():
+            yield (name, mask_dsn(value) if name == "postgres_dsn" else value)
 
     def primary_model_for(self, role: ModelRole) -> str:
         """The primary model of ``role``: routing and conflict detection may use their own."""

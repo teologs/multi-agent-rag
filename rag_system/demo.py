@@ -10,12 +10,10 @@ import html
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-import psycopg
 from IPython.display import HTML, JSON, Markdown, display
 from langgraph.graph.state import CompiledStateGraph
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-from rag_system.config import Settings
+from rag_system.config import Settings, mask_dsn
 from rag_system.db import ConnectionSource
 from rag_system.errors import DocumentNotFound
 from rag_system.health import check_database
@@ -52,9 +50,6 @@ The limit is set with the `buffer_mb` option and is the same for every service o
 DEMO_DOCUMENT_V1 = _DEMO_TEMPLATE.format(mb=64)
 DEMO_DOCUMENT_V2 = _DEMO_TEMPLATE.format(mb=256)
 
-_MASK = "***"
-_UNPARSEABLE_DSN = "<unparseable connection string hidden>"
-
 
 class NotReadyError(RuntimeError):
     """The database or the knowledge bases are not ready; the message says what to run."""
@@ -84,22 +79,6 @@ async def ensure_ready(settings: Settings, store: DocumentStore) -> dict[Domain,
     return counts
 
 
-def mask_dsn(dsn: str) -> str:
-    """The connection string with its password hidden, whatever form it was written in.
-
-    libpq accepts URLs (``postgresql://user:pw@host/db``, also ``?password=pw``) and
-    ``key=value`` strings, so the DSN is parsed rather than pattern-matched and shown in the
-    ``key=value`` form. A string that cannot be parsed is hidden completely.
-    """
-    try:
-        params = conninfo_to_dict(dsn)
-    except psycopg.ProgrammingError:
-        return _UNPARSEABLE_DSN
-    if "password" in params:
-        params["password"] = _MASK
-    return make_conninfo("", **params)
-
-
 def masked_settings(settings: Settings) -> dict[str, Any]:
     """The settings as plain data, with API keys and the database password hidden."""
     data = settings.model_dump(mode="json")  # SecretStr values are already masked here
@@ -122,7 +101,8 @@ def show_architecture(graph: CompiledStateGraph[Any, Any, Any, Any]) -> None:
     display(Markdown(architecture_markdown(graph)))
 
 
-def _table(headers: Iterable[str], rows: Iterable[Iterable[object]]) -> str:
+def html_table(headers: Iterable[str], rows: Iterable[Iterable[object]]) -> str:
+    """An HTML table with escaped cells (static-friendly: it renders on GitHub as well)."""
     head = "".join(f"<th>{html.escape(h)}</th>" for h in headers)
     body = "".join(
         "<tr>" + "".join(f"<td>{html.escape(str(cell))}</td>" for cell in row) + "</tr>"
@@ -133,7 +113,7 @@ def _table(headers: Iterable[str], rows: Iterable[Iterable[object]]) -> str:
 
 def citations_table(response: QueryResponse) -> str:
     """HTML table of the numbered sources."""
-    return _table(
+    return html_table(
         ["#", "document", "version", "domain", "section"],
         [
             (c.marker, f"{c.doc_id}: {c.title}", c.version, c.domain, section)
@@ -146,7 +126,7 @@ def citations_table(response: QueryResponse) -> str:
 
 def domains_table(response: QueryResponse) -> str:
     """HTML table with every domain's status, latency and contribution."""
-    return _table(
+    return html_table(
         ["domain", "sub-question", "status", "latency (ms)", "citations used"],
         [
             (
@@ -172,12 +152,12 @@ def confidence_table(response: QueryResponse) -> str:
         rows.append(
             ("overall", f"{overall.score:.2f}", overall.level, "the weakest domain decides")
         )
-    return _table(["domain", "score", "level", "reasons"], rows)
+    return html_table(["domain", "score", "level", "reasons"], rows)
 
 
 def conflicts_table(response: QueryResponse) -> str:
     """HTML table of the conflicts: how each was settled and which citations say what."""
-    return _table(
+    return html_table(
         ["topic", "resolved", "preferred", "others", "policy conflict", "reason"],
         [
             (
@@ -195,7 +175,7 @@ def conflicts_table(response: QueryResponse) -> str:
 
 def escalation_table(response: QueryResponse) -> str:
     """HTML table of the escalations; a missing ticket id means it could not be recorded."""
-    return _table(
+    return html_table(
         ["domain", "reason", "contact", "ticket"],
         [
             (i.domain, i.reason, i.suggested_contact, i.ticket_id or "(not recorded)")
@@ -251,7 +231,7 @@ def show_escalation_rows(rows: list[dict[str, Any]]) -> None:
     """Display ticket rows read with ``escalation_rows``."""
     display(
         HTML(
-            _table(
+            html_table(
                 ["ticket id", "domain", "reason", "status", "contact"],
                 [
                     (r["id"], r["domain"], r["reason"], r["status"], r["suggested_contact"])
@@ -264,7 +244,7 @@ def show_escalation_rows(rows: list[dict[str, Any]]) -> None:
 
 def weights_table(before: Mapping[str, float], after: Mapping[str, float]) -> str:
     """HTML table comparing the reliability weights before and after feedback."""
-    return _table(
+    return html_table(
         ["domain", "before", "after"],
         [(d, f"{before.get(d, 1.0):.3f}", f"{after.get(d, 1.0):.3f}") for d in sorted(after)],
     )

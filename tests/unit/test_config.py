@@ -200,3 +200,11 @@ def test_routing_and_conflict_roles_can_have_their_own_primary_model():
     assert s.primary_model_for(ModelRole.CONFLICT) == "strong"
     assert s.primary_model_for(ModelRole.GRADER) == "main"
     assert make(llm_primary_model="main").primary_model_for(ModelRole.CLASSIFIER) == "main"
+
+
+def test_printing_the_settings_hides_the_database_password_and_the_keys():
+    settings = make(postgres_dsn="postgresql://rag:s3cret-pw@db.example/rag")
+    for text in (repr(settings), str(settings)):
+        assert "s3cret-pw" not in text
+        assert "sk-test" not in text  # the API key set by the test environment
+        assert "host=db.example" in text

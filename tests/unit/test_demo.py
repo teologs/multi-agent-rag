@@ -1,5 +1,8 @@
 """The notebook's display helpers, with fixture responses and a recording ``display``."""
 
+import json
+from typing import Any, cast
+
 import pytest
 
 from rag_system import demo
@@ -9,11 +12,12 @@ from rag_system.models import DocumentRecord, Domain
 from rag_system.schemas import (
     ConfidenceOut,
     ConflictOut,
+    DomainAnswer,
     DomainConfidenceOut,
     EscalationItem,
     EscalationOut,
 )
-from tests.fakes import InMemoryVectorStore
+from tests.fakes import InMemoryVectorStore, make_chunk
 from tests.unit.test_orchestrator import Harness, classification
 from tests.unit.test_report import response
 
@@ -151,7 +155,8 @@ def test_show_leaves_out_empty_sections(shown):
 
 def test_show_debug_displays_classification_and_signals(shown):
     demo.show_debug(response(debug={"classification": {"a": 1}, "signals": {"technical": {}}}))
-    assert [getattr(item, "data", None) for item in shown if hasattr(item, "data")][1::2] == [
+    blocks = [item.data for item in shown if "```json" in getattr(item, "data", "")]
+    assert [json.loads(b.removeprefix("```json\n").removesuffix("\n```")) for b in blocks] == [
         {"a": 1},
         {"technical": {}},
     ]
@@ -229,3 +234,101 @@ async def test_the_demo_document_is_reset_to_one_version_and_can_be_changed():
     again = await demo.reset_demo_document(service)  # the notebook can run twice
     assert (again.outcome, again.version) == ("created", 1)
     assert [v.version for v in await service.get(demo.DEMO_DOC_ID)] == [1]
+
+
+# ---- helpers that only use static-friendly output ----------------------------------------
+
+
+def test_json_is_shown_as_a_sorted_code_block_not_as_a_widget(shown):
+    demo.show_json({"b": 1, "a": {"c": [1, 2]}})
+    assert len(shown) == 1
+    text = shown[0].data
+    assert text.startswith('```json\n{\n  "a"')
+    assert text.endswith("\n```")
+    assert type(shown[0]).__name__ == "Markdown"
+
+
+def test_chunks_are_shown_with_their_ranks_and_dashes_for_missing_ones(shown):
+    one = make_chunk("TECH-DEP-001", "text", section="Steps", similarity=None)
+    two = one.model_copy(update={"dense_rank": 2, "keyword_rank": 1, "score": 0.0328})
+    demo.show_chunks([one, two], "technical")
+    html_text = shown[1].data
+    assert "<td>-</td><td>-</td><td>0.0300</td><td>-</td>" in html_text
+    assert "<td>2</td><td>1</td><td>0.0328</td>" in html_text
+    assert shown[0].data == "**technical**"
+
+
+def test_a_domain_answer_is_shown_as_json(shown):
+    demo.show_protocol(
+        DomainAnswer(domain="technical", sub_query="q", status="no_evidence", answer="")
+    )
+    assert '"status": "no_evidence"' in shown[0].data
+
+
+def test_the_architecture_falls_back_to_text_when_no_picture_can_be_drawn(shown, monkeypatch):
+    graph = Harness(classification((Domain.TECHNICAL, "q"))).orchestrator.graph
+
+    class Offline:
+        def draw_mermaid_png(self):
+            raise OSError("no network")
+
+        def draw_mermaid(self):
+            return "graph TD;"
+
+    class FakeGraph:
+        def get_graph(self):
+            return Offline()
+
+    del graph
+    demo.show_architecture(cast("Any", FakeGraph()))
+    assert shown[0].data == "```mermaid\ngraph TD;\n```"
+
+
+def test_the_architecture_shows_the_picture_when_one_can_be_drawn(shown):
+    class Online:
+        def draw_mermaid_png(self):
+            return b"\x89PNG"
+
+    class FakeGraph:
+        def get_graph(self):
+            return Online()
+
+    demo.show_architecture(cast("Any", FakeGraph()))
+    assert type(shown[0]).__name__ == "Image"
+    assert len(shown) == 1
+
+
+def test_without_a_picture_request_only_text_is_shown(shown):
+    class NeverDrawn:
+        def get_graph(self):
+            class G:
+                def draw_mermaid_png(self):
+                    raise AssertionError("must not be called")
+
+                def draw_mermaid(self):
+                    return "graph TD;"
+
+            return G()
+
+    demo.show_architecture(cast("Any", NeverDrawn()), picture=False)
+    assert shown[0].data.startswith("```mermaid")
+
+
+async def test_a_marker_is_traced_to_its_chunk_and_document(shown):
+    memory = InMemoryVectorStore()
+    service = KnowledgeBaseService(memory)
+    await service.upsert(demo.DEMO_DOCUMENT_V1, source="notebook")
+    chunk = (await memory.search(Domain.TECHNICAL, "buffer"))[0]
+    cited = (
+        response().citations[0].model_copy(update={"chunk_id": str(chunk.chunk_id), "marker": 1})
+    )
+    await demo.trace_marker(service, response(citations=[cited]), 1)
+    text = shown[0].data
+    assert "**TECH-DEMO-001** version 1 (active)" in text
+    assert "On-disk buffer" in text or "on-disk buffer" in text
+
+
+async def test_tracing_a_marker_the_answer_does_not_have_is_an_error():
+    service = KnowledgeBaseService(InMemoryVectorStore())
+    with pytest.raises(ValueError, match=r"no citation \[9\]"):
+        await demo.trace_marker(service, response(), 9)

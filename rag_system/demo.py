@@ -7,10 +7,13 @@ renders output lives here, so the cells stay short and the helpers can be unit-t
 
 import contextlib
 import html
-from collections.abc import Iterable, Mapping
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
+from uuid import UUID
 
-from IPython.display import HTML, JSON, Markdown, display
+from IPython.display import HTML, Image, Markdown, display
 from langgraph.graph.state import CompiledStateGraph
 
 from rag_system.config import Settings, mask_dsn
@@ -18,10 +21,10 @@ from rag_system.db import ConnectionSource
 from rag_system.errors import DocumentNotFound
 from rag_system.health import check_database
 from rag_system.knowledge_base import KnowledgeBaseService, UpsertResult
-from rag_system.models import Domain
+from rag_system.models import Domain, RetrievedChunk
 from rag_system.records import MetricsReport
 from rag_system.report import section_labels
-from rag_system.schemas import QueryResponse
+from rag_system.schemas import DomainAnswer, QueryResponse
 from rag_system.utils import configure_tracing
 from rag_system.vector_store import DocumentStore
 
@@ -88,7 +91,7 @@ def masked_settings(settings: Settings) -> dict[str, Any]:
 
 def show_settings(settings: Settings) -> None:
     """Display the effective settings, secrets masked."""
-    display(JSON(masked_settings(settings)))
+    show_json(masked_settings(settings))
 
 
 def architecture_markdown(graph: CompiledStateGraph[Any, Any, Any, Any]) -> str:
@@ -96,8 +99,24 @@ def architecture_markdown(graph: CompiledStateGraph[Any, Any, Any, Any]) -> str:
     return f"```mermaid\n{graph.get_graph().draw_mermaid()}\n```"
 
 
-def show_architecture(graph: CompiledStateGraph[Any, Any, Any, Any]) -> None:
-    """Display the orchestrator graph."""
+def show_json(data: object) -> None:
+    """Display data as a pretty-printed JSON code block (it reads the same on GitHub)."""
+    display(Markdown(f"```json\n{json.dumps(data, indent=2, sort_keys=True, default=str)}\n```"))
+
+
+def show_architecture(
+    graph: CompiledStateGraph[Any, Any, Any, Any], *, picture: bool = True
+) -> None:
+    """Display a graph as a picture when one can be drawn, else as a Mermaid block.
+
+    The picture is drawn by LangGraph's default renderer, which calls a web service; when that
+    is not reachable (or ``picture`` is false) the Mermaid text is shown instead, so a run
+    never depends on the network.
+    """
+    if picture:
+        with contextlib.suppress(Exception):  # offline or the service is down: use the text
+            display(Image(graph.get_graph().draw_mermaid_png()))
+            return
     display(Markdown(architecture_markdown(graph)))
 
 
@@ -211,9 +230,9 @@ def show_debug(response: QueryResponse) -> None:
     if response.debug is None:
         raise ValueError("The response has no debug data; run the question with debug=True")
     display(Markdown("**Classification**"))
-    display(JSON(response.debug["classification"]))
+    show_json(response.debug["classification"])
     display(Markdown("**Signals per domain**"))
-    display(JSON(response.debug["signals"]))
+    show_json(response.debug["signals"])
 
 
 async def escalation_rows(connections: ConnectionSource, query_id: str) -> list[dict[str, Any]]:
@@ -269,9 +288,60 @@ def show_assessment(response: QueryResponse) -> None:
     if response.debug is None or response.debug.get("assessment") is None:
         raise ValueError("The response has no assessment; run the question with debug=True")
     display(Markdown("**Assessment (raw)**"))
-    display(JSON(response.debug["assessment"]))
+    show_json(response.debug["assessment"])
 
 
 def show_metrics(report: MetricsReport) -> None:
     """Display a metrics report."""
-    display(JSON(report.model_dump(mode="json")))
+    show_json(report.model_dump(mode="json"))
+
+
+def show_chunks(chunks: Sequence[RetrievedChunk], title: str) -> None:
+    """Display what a search returned, with the ranks that explain the order.
+
+    ``dense`` and ``keyword`` are the ranks in the two result lists (``-`` when the chunk was
+    not in one); ``rrf`` is the fused score the final order is based on; ``similarity`` is the
+    cosine similarity of the dense leg.
+    """
+    display(Markdown(f"**{title}**"))
+    display(
+        HTML(
+            html_table(
+                ["#", "document", "section", "dense", "keyword", "rrf", "similarity"],
+                [
+                    (
+                        n,
+                        f"{c.doc_id} v{c.version}",
+                        c.section,
+                        c.dense_rank or "-",
+                        c.keyword_rank or "-",
+                        f"{c.score:.4f}",
+                        "-" if c.similarity is None else f"{c.similarity:.2f}",
+                    )
+                    for n, c in enumerate(chunks, start=1)
+                ],
+            )
+        )
+    )
+
+
+def show_protocol(answer: DomainAnswer) -> None:
+    """Display a domain agent's typed answer: the message the orchestrator receives."""
+    show_json(answer.model_dump(mode="json"))
+
+
+async def trace_marker(service: KnowledgeBaseService, response: QueryResponse, marker: int) -> None:
+    """Follow one ``[marker]`` of an answer to its chunk, document and source file."""
+    citation = next((c for c in response.citations if c.marker == marker), None)
+    if citation is None:
+        raise ValueError(f"the answer has no citation [{marker}]")
+    chunk = await service.get_chunk(UUID(citation.chunk_id))
+    versions = {v.version: v for v in await service.get(chunk.doc_id)}
+    source = versions[chunk.version].source_path or "(added through the API)"
+    display(
+        Markdown(
+            f"**[{marker}]** is chunk `{chunk.chunk_id}` of **{chunk.doc_id}** version "
+            f"{chunk.version} ({chunk.document_status.value}), section *{chunk.section}*, "
+            f"loaded from `{Path(source).name}`.\n\n> {chunk.content[:400]}"
+        )
+    )

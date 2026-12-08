@@ -18,6 +18,8 @@ from pydantic import BaseModel, Field
 from rag_system.models import Domain
 
 Complexity = Literal["simple", "moderate", "complex"]
+Level = Literal["high", "medium", "low"]
+EscalationReason = Literal["low_confidence", "no_evidence", "policy_conflict"]
 # "unavailable": the domain was needed but has no agent yet (set by the orchestrator, not an agent)
 AnswerStatus = Literal["answered", "no_evidence", "error", "timeout", "unavailable"]
 
@@ -217,6 +219,73 @@ class DomainStatus(BaseModel):
     )
 
 
+class DomainConfidenceOut(BaseModel):
+    """Confidence of one domain's answer, with the reasons in plain words."""
+
+    score: float = Field(ge=0, le=1)
+    level: Level
+    reasons: list[str] = Field(default_factory=list)
+
+
+class ConfidenceOut(BaseModel):
+    """Overall and per-domain confidence; score and level are None when no domain was needed."""
+
+    score: float | None = None
+    level: Level | None = None
+    per_domain: dict[str, DomainConfidenceOut] = Field(default_factory=dict)
+
+
+class ConflictOut(BaseModel):
+    """Two or more sources that disagree, how it was settled and which citations say what."""
+
+    topic: str
+    resolved: bool
+    winner_markers: list[int] = Field(
+        description="Citation markers of the winning side; empty when unresolved"
+    )
+    other_markers: list[int] = Field(
+        description="Citation markers of the other side(s); all sides when unresolved"
+    )
+    reason: str
+    policy_conflict: bool = Field(description="True when at least two official sources disagree")
+
+
+class EscalationItem(BaseModel):
+    """One part of the question that was not confirmed and needs a person."""
+
+    domain: str
+    reason: EscalationReason
+    sub_query: str
+    confidence: float | None = None
+    suggested_contact: str
+    ticket_id: str | None = Field(
+        default=None, description="None when the ticket could not be recorded"
+    )
+
+
+class EscalationOut(BaseModel):
+    """Whether any part needs a person, and the tickets."""
+
+    required: bool = False
+    items: list[EscalationItem] = Field(default_factory=list)
+
+
+class ConflictResolution(BaseModel):
+    """The deterministic outcome for one detected conflict (before citation markers exist)."""
+
+    topic: str
+    explanation: str = ""
+    claim_ids: list[str]
+    domains: list[str]
+    resolved: bool
+    winner_claim_ids: list[str] = Field(default_factory=list)
+    other_claim_ids: list[str] = Field(default_factory=list)
+    winner_doc_ids: list[str] = Field(default_factory=list)
+    other_doc_ids: list[str] = Field(default_factory=list)
+    reason: str
+    policy_conflict: bool = False
+
+
 class QueryResponse(BaseModel):
     """Response body of ``POST /query``."""
 
@@ -227,6 +296,9 @@ class QueryResponse(BaseModel):
     domains: list[DomainStatus]
     classification_fallback: bool = False
     total_ms: int
+    confidence: ConfidenceOut = Field(default_factory=ConfidenceOut)
+    conflicts: list[ConflictOut] = Field(default_factory=list)
+    escalation: EscalationOut = Field(default_factory=EscalationOut)
     debug: dict[str, Any] | None = Field(default=None, description="Only present when requested")
 
     def all_agents_failed(self) -> bool:

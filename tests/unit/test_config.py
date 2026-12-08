@@ -124,3 +124,18 @@ def test_an_env_file_in_the_working_directory_overrides_the_project_one(tmp_path
     settings = Settings(_env_file=(project_env, ".env"))
     assert settings.log_level == "DEBUG"  # the working directory wins
     assert settings.llm_primary_model == "from-project"  # the project file fills the rest
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"CONF_LOW": "0.8", "CONF_HIGH": "0.7"},
+        {"CONF_LOW": "0.5", "CONF_HIGH": "0.5"},
+        {"CONF_HIGH": "1.5"},
+        {"CONF_SIM_LOW": "0.6", "CONF_SIM_HIGH": "0.5"},
+        {"CONFLICT_MARGIN": "1"},
+    ],
+)
+def test_inconsistent_confidence_settings_fail_at_load(env):
+    with pytest.raises(ValidationError):
+        make(**env)

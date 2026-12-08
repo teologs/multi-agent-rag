@@ -62,6 +62,18 @@ class Settings(BaseSettings):
     # Domains whose agent fails on purpose (to demonstrate partial answers); ignored in prod.
     fault_injection_domains: Annotated[list[Domain], NoDecode] = []
     app_env: Literal["dev", "test", "prod"] = "dev"
+    # Confidence levels (score at or above ``conf_high`` is high, at or above ``conf_low``
+    # medium) and the similarity range that maps to retrieval strength 0..1. Picked from a
+    # calibration run (``uv run poe calibrate``).
+    conf_high: float = Field(0.70, le=1)
+    conf_low: float = Field(0.40, ge=0)
+    conf_sim_low: float = 0.25
+    conf_sim_high: float = 0.60
+    conflict_timeout_s: float = Field(15, gt=0)  # the conflict detector; on expiry: skipped
+    escalation_timeout_s: float = Field(3, gt=0)  # recording tickets; on expiry: no ticket id
+    authority_weight_official: float = Field(1.0, ge=0)  # source authority in conflict scoring
+    authority_weight_wiki: float = Field(0.5, ge=0)
+    conflict_margin: float = Field(0.15, ge=0, lt=1)  # closer scores than this stay unresolved
 
     @field_validator("enabled_domains", "fault_injection_domains", mode="before")
     @classmethod
@@ -70,6 +82,20 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [part.strip() for part in value.split(",") if part.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _confidence_bounds_are_ordered(self) -> Self:
+        """Require ``0 <= low < high <= 1`` and ``sim_low < sim_high``."""
+        if not 0 <= self.conf_low < self.conf_high <= 1:
+            raise ValueError(
+                f"CONF_LOW ({self.conf_low:g}) must be lower than CONF_HIGH ({self.conf_high:g})"
+            )
+        if not self.conf_sim_low < self.conf_sim_high:
+            raise ValueError(
+                f"CONF_SIM_LOW ({self.conf_sim_low:g}) must be lower than "
+                f"CONF_SIM_HIGH ({self.conf_sim_high:g})"
+            )
+        return self
 
     @model_validator(mode="after")
     def _agent_timeout_fits_in_request(self) -> Self:

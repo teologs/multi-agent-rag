@@ -50,6 +50,128 @@
         "title": "CitationOut",
         "type": "object"
       },
+      "ConfidenceOut": {
+        "description": "Overall and per-domain confidence; score and level are None when no domain was needed.",
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "per_domain": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DomainConfidenceOut"
+            },
+            "title": "Per Domain",
+            "type": "object"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          }
+        },
+        "title": "ConfidenceOut",
+        "type": "object"
+      },
+      "ConflictOut": {
+        "description": "Two or more sources that disagree, how it was settled and which citations say what.",
+        "properties": {
+          "other_markers": {
+            "description": "Citation markers of the other side(s); all sides when unresolved",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Other Markers",
+            "type": "array"
+          },
+          "policy_conflict": {
+            "description": "True when at least two official sources disagree",
+            "title": "Policy Conflict",
+            "type": "boolean"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "boolean"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "winner_markers": {
+            "description": "Citation markers of the winning side; empty when unresolved",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Winner Markers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "topic",
+          "resolved",
+          "winner_markers",
+          "other_markers",
+          "reason",
+          "policy_conflict"
+        ],
+        "title": "ConflictOut",
+        "type": "object"
+      },
+      "DomainConfidenceOut": {
+        "description": "Confidence of one domain's answer, with the reasons in plain words.",
+        "properties": {
+          "level": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "score": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Score",
+            "type": "number"
+          }
+        },
+        "required": [
+          "score",
+          "level"
+        ],
+        "title": "DomainConfidenceOut",
+        "type": "object"
+      },
       "DomainStatus": {
         "description": "Outcome of one domain in the response.",
         "properties": {
@@ -96,6 +218,82 @@
           "status"
         ],
         "title": "DomainStatus",
+        "type": "object"
+      },
+      "EscalationItem": {
+        "description": "One part of the question that was not confirmed and needs a person.",
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "low_confidence",
+              "no_evidence",
+              "policy_conflict"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "sub_query": {
+            "title": "Sub Query",
+            "type": "string"
+          },
+          "suggested_contact": {
+            "title": "Suggested Contact",
+            "type": "string"
+          },
+          "ticket_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when the ticket could not be recorded",
+            "title": "Ticket Id"
+          }
+        },
+        "required": [
+          "domain",
+          "reason",
+          "sub_query",
+          "suggested_contact"
+        ],
+        "title": "EscalationItem",
+        "type": "object"
+      },
+      "EscalationOut": {
+        "description": "Whether any part needs a person, and the tickets.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EscalationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "required": {
+            "default": false,
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "title": "EscalationOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -176,6 +374,16 @@
             "title": "Classification Fallback",
             "type": "boolean"
           },
+          "confidence": {
+            "$ref": "#/components/schemas/ConfidenceOut"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/ConflictOut"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
           "debug": {
             "anyOf": [
               {
@@ -195,6 +403,9 @@
             },
             "title": "Domains",
             "type": "array"
+          },
+          "escalation": {
+            "$ref": "#/components/schemas/EscalationOut"
           },
           "in_scope": {
             "title": "In Scope",

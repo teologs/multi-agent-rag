@@ -60,7 +60,9 @@ the logs and the `X-Query-ID` header. Questions that need a domain without an ag
 | Command | What it does |
 |---|---|
 | `uv run poe dev` | API with auto-reload |
+| `uv run poe check-all` | every offline gate: lint, format check, mypy, import layers, tests with a coverage floor |
 | `uv run poe test` | offline tests (no Docker, key or network needed) |
+| `uv run poe test-int` / `test-live` | integration tests (Postgres) / one real-model smoke test (key, spends tokens) |
 | `uv run poe lint` / `fmt` | ruff check / format |
 | `uv run poe up` / `down` / `reset-db` | start / stop Postgres / **delete its data** |
 | `uv run poe seed` | idempotently ingest every domain under `data/` |
@@ -89,7 +91,29 @@ the logs and the `X-Query-ID` header. Questions that need a domain without an ag
 | `rag_system/ingestion.py` | front matter parsing, header-aware chunking, bounded concurrent ingestion |
 | `rag_system/api/` | FastAPI app, routes, uniform error handling, request ids |
 | `data/` | synthetic documents (`technical/`) and labelled routing probes (`probes/`) |
-| `tests/` | offline unit tests with fakes; `tests/integration/` needs Postgres |
+| `tests/` | `unit`, `flow` (graph paths on scripted models), `contract` (every store implementation), `integration` (Postgres), `live` (real models); snapshots in `tests/snapshots/` |
+
+## Development
+
+Quality gates, all run by `uv run poe check-all` (and by CI on every push):
+
+| Gate | Tool | Enforces |
+|---|---|---|
+| lint, docstrings | `ruff check` | style, bug patterns, security, async, google docstrings |
+| format | `ruff format --check` | one formatting |
+| types | `mypy` (strict, pydantic plugin) | full annotations on `rag_system`, `scripts` and `tests` |
+| import layers | `lint-imports` | `api > wiring > orchestrator > agents > strategy > stores > models`; only `wiring`, `llm`, `health` and the API touch settings or build models |
+| tests | `pytest` offline layers | 85% coverage floor |
+
+Test layers: `tests/unit` (pure logic with fakes), `tests/flow` (the real graphs on scripted
+models; a case is a few lines of data in `tests/flow/cases.py`), `tests/contract` (one suite
+that every `VectorStoreManager` must pass, plus the OpenAPI snapshot), `tests/integration`
+(needs `uv run poe up`), `tests/live` (needs `REAL_OPENAI_API_KEY`). Prompt and OpenAPI
+snapshots live in `tests/snapshots/`; after an intended change run
+`UPDATE_SNAPSHOTS=1 uv run pytest tests/unit/test_prompt_snapshots.py tests/contract/test_openapi_snapshot.py`
+and review the diff.
+
+Optional pre-commit hooks (ruff, mypy, import layers): `uv run pre-commit install`.
 
 ## Design decisions
 

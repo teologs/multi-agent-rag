@@ -16,7 +16,7 @@ the orchestrator can hand them straight to the agents.
 
 import logging
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Protocol
 
 from langchain_core.runnables import Runnable
 
@@ -29,6 +29,14 @@ from rag_system.schemas import Classification, ClassificationResult, RetrievalPa
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_QUERY_CHARS = 2000
+
+
+class RoutingHints(Protocol):
+    """Domains that users report as often missing from answers."""
+
+    async def hinted_domains(self) -> list[Domain]:
+        """The domains to hint; implementations must not raise."""
+        ...
 
 
 def guard(query: str, max_chars: int = DEFAULT_MAX_QUERY_CHARS) -> Classification | None:
@@ -68,8 +76,10 @@ class QueryClassifier:
         domain_configs: Mapping[Domain, DomainConfig],
         *,
         max_query_chars: int = DEFAULT_MAX_QUERY_CHARS,
+        hints: RoutingHints | None = None,
     ) -> None:
         """``llm`` takes messages and returns a ``Classification`` (structured output)."""
+        self._hints = hints
         self._llm = llm
         self._configs = dict(domain_configs)
         self._max_chars = max_query_chars
@@ -81,7 +91,11 @@ class QueryClassifier:
             return ClassificationResult(classification=rejected)
         try:
             raw: Classification = await self._llm.ainvoke(
-                classifier_messages(query, {d: c.description for d, c in self._configs.items()})
+                classifier_messages(
+                    query,
+                    {d: c.description for d, c in self._configs.items()},
+                    await self._hinted(),
+                )
             )
             classification = validate_classification(raw, query)
             fallback = False
@@ -93,6 +107,16 @@ class QueryClassifier:
             params=self._params(classification),
             classification_fallback=fallback,
         )
+
+    async def _hinted(self) -> list[Domain]:
+        """The hinted domains that exist here; a failing provider means no hint."""
+        if self._hints is None:
+            return []
+        try:
+            return [d for d in await self._hints.hinted_domains() if d in self._configs]
+        except Exception:  # containment boundary: a hint is optional
+            logger.exception("Reading the routing hints failed; classifying without them")
+            return []
 
     def _route_everywhere(self, query: str) -> Classification:
         return Classification(

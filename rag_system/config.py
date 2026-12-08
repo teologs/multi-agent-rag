@@ -75,10 +75,21 @@ class Settings(BaseSettings):
     conf_sim_low: float = 0.25
     conf_sim_high: float = 0.60
     conflict_timeout_s: float = Field(25, gt=0)  # the conflict detector; on expiry: skipped
+    log_timeout_s: float = Field(2, gt=0)  # recording a query log entry; on expiry: skipped
+    weights_cache_s: float = Field(10, ge=0)  # how long learned weights are reused
+    routing_hint_threshold: float | None = Field(0.3, gt=0, le=1)  # None: no routing hint
     escalation_timeout_s: float = Field(3, gt=0)  # recording tickets; on expiry: no ticket id
     authority_weight_official: float = Field(1.0, ge=0)  # source authority in conflict scoring
     authority_weight_wiki: float = Field(0.5, ge=0)
     conflict_margin: float = Field(0.15, ge=0, lt=1)  # closer scores than this stay unresolved
+
+    @field_validator("routing_hint_threshold", mode="before")
+    @classmethod
+    def _none_disables_the_hint(cls, value: object) -> object:
+        """Let ``ROUTING_HINT_THRESHOLD=none`` (or empty) switch the hint off."""
+        if isinstance(value, str) and value.strip().lower() in ("", "none", "off"):
+            return None
+        return value
 
     @field_validator("enabled_domains", "fault_injection_domains", mode="before")
     @classmethod

@@ -70,12 +70,16 @@ class FeedbackRepository(Protocol):
         ...
 
 
-class WeightRepository(Protocol):
-    """Reliability weight per domain."""
+class WeightReader(Protocol):
+    """The read side of the weights: all that answering a question needs."""
 
     async def get_all(self) -> dict[str, float]:
         """Every domain's weight."""
         ...
+
+
+class WeightRepository(WeightReader, Protocol):
+    """Reliability weight per domain, readable and updatable."""
 
     async def apply(self, steps: Sequence[CreditStep]) -> dict[str, float]:
         """Apply steps atomically (in SQL); returns the weights afterwards."""

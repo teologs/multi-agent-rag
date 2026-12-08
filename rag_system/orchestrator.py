@@ -52,6 +52,8 @@ from rag_system.assessment import (
 from rag_system.domains import DOMAINS, DomainConfig
 from rag_system.models import Domain
 from rag_system.query_classifier import QueryClassifier
+from rag_system.query_log import QueryLogger, entry_from_response
+from rag_system.records import QueryLogEntry
 from rag_system.retrieval_strategy import retrieval_params
 from rag_system.schemas import (
     AgentRequest,
@@ -65,6 +67,7 @@ from rag_system.schemas import (
     QueryResponse,
 )
 from rag_system.synthesis import SynthesisResult, Synthesizer
+from rag_system.usage import UsageRecorder, UsageSummary
 from rag_system.utils import query_id_var
 
 logger = logging.getLogger(__name__)
@@ -260,7 +263,7 @@ def build_orchestrator_graph(  # noqa: PLR0913, PLR0917 - one collaborator per n
 class Orchestrator:
     """Runs a question through classify -> agents -> synthesize and returns the API response."""
 
-    def __init__(  # noqa: PLR0913, PLR0917 - one collaborator per graph node, all injected
+    def __init__(  # noqa: PLR0913, PLR0917 - one collaborator per graph node and the logger
         self,
         classifier: QueryClassifier,
         runners: Mapping[Domain, DomainRunner],
@@ -268,7 +271,9 @@ class Orchestrator:
         assessor: Assessor,
         domain_configs: Mapping[Domain, DomainConfig] = DOMAINS,
         policy: AgentPolicy = AgentPolicy(),
+        query_logger: QueryLogger | None = None,
     ) -> None:
+        self._query_logger = query_logger
         self.graph = build_orchestrator_graph(
             classifier, runners, synthesizer, assessor, domain_configs, policy
         )
@@ -280,21 +285,50 @@ class Orchestrator:
         query_id = query_id or str(uuid.uuid4())
         token = query_id_var.set(query_id)
         started = time.perf_counter()
+        recorder = UsageRecorder()  # one per run: it sees every model call of this run only
         try:
             state = cast(
                 OrchestratorState,
                 await self.graph.ainvoke(
                     {"query_id": query_id, "query": query},
-                    config={"run_name": "query", "metadata": {"query_id": query_id}},
+                    config={
+                        "run_name": "query",
+                        "metadata": {"query_id": query_id},
+                        "callbacks": [recorder],
+                    },
                 ),
             )
         finally:
             query_id_var.reset(token)
-        return self._response(state, query_id, int((time.perf_counter() - started) * 1000), debug)
+        usage = recorder.summary()
+        total_ms = int((time.perf_counter() - started) * 1000)
+        response = self._response(state, query_id, total_ms, debug, usage)
+        if self._query_logger is not None:
+            await self._query_logger.log(self._log_entry(query, state, response, usage))
+        return response
+
+    @staticmethod
+    def _log_entry(
+        query: str, state: OrchestratorState, response: QueryResponse, usage: UsageSummary
+    ) -> QueryLogEntry:
+        assessment = state.get("assessment")
+        status = assessment.report.status if assessment else None
+        return entry_from_response(
+            query,
+            response,
+            state.get("domain_answers", []),
+            usage,
+            complexity=state["classification"].classification.complexity,
+            conflict_status=status,
+        )
 
     @staticmethod
     def _response(
-        state: OrchestratorState, query_id: str, total_ms: int, debug: bool
+        state: OrchestratorState,
+        query_id: str,
+        total_ms: int,
+        debug: bool,
+        usage: UsageSummary,
     ) -> QueryResponse:
         classification = state["classification"]
         final = state["final"]
@@ -321,7 +355,7 @@ class Orchestrator:
             confidence=confidence_out(assessment) if assessment else ConfidenceOut(),
             conflicts=conflicts_out(assessment, final.citations) if assessment else [],
             escalation=escalation_out(assessment) if assessment else EscalationOut(),
-            debug=_debug(classification, final, answers, assessment) if debug else None,
+            debug=_debug(classification, final, answers, assessment, usage) if debug else None,
         )
 
 
@@ -330,8 +364,10 @@ def _debug(
     final: SynthesisResult,
     answers: list[DomainAnswer],
     assessment: Assessment | None,
+    usage: UsageSummary,
 ) -> dict[str, Any]:
     return {
+        "usage": usage.model_dump(),
         "assessment": assessment_debug(assessment) if assessment else None,
         "classification": classification.model_dump(mode="json"),
         "signals": {a.domain: a.signals.model_dump() for a in answers},

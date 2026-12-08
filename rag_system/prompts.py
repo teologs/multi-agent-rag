@@ -8,7 +8,7 @@ Rules every prompt follows:
 """
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
@@ -105,11 +105,24 @@ Examples (question -> your answer):
 - "What's the weather in Paris?" -> in_scope false; no sub_queries; complexity simple."""
 
 
-def classifier_messages(query: str, descriptions: dict[Domain, str]) -> list[BaseMessage]:
-    """Prompt for the query classifier; domain descriptions come from the domain configs."""
+ROUTING_HINT = (
+    "Users have reported that answers often missed the {domain} perspective; include {domain} "
+    "when it is plausibly relevant."
+)
+
+
+def classifier_messages(
+    query: str, descriptions: dict[Domain, str], hinted: Sequence[Domain] = ()
+) -> list[BaseMessage]:
+    """Prompt for the query classifier; domain descriptions come from the domain configs.
+
+    ``hinted`` domains add one fixed sentence each (``ROUTING_HINT``). User comments are never
+    part of a prompt: the hint text is the only thing feedback can add.
+    """
     domains = "\n".join(f"- {domain.value}: {text}" for domain, text in descriptions.items())
+    hints = "".join(f"\n{ROUTING_HINT.format(domain=d.value)}" for d in hinted)
     return [
-        SystemMessage(f"{CLASSIFIER_RULES}\n\nDomains:\n{domains}"),
+        SystemMessage(f"{CLASSIFIER_RULES}\n\nDomains:\n{domains}{hints}"),
         HumanMessage(f"<question>\n{query}\n</question>"),
     ]
 
@@ -224,6 +237,11 @@ _SAMPLE_QUESTION = "How do I roll back payment-gateway after a bad deploy?"
 PROMPT_REGISTRY: dict[str, Callable[[], list[BaseMessage]]] = {
     "classifier": lambda: classifier_messages(
         _SAMPLE_QUESTION, {d: c.description for d, c in DOMAINS.items()}
+    ),
+    "classifier_hinted": lambda: classifier_messages(
+        _SAMPLE_QUESTION,
+        {d: c.description for d, c in DOMAINS.items()},
+        [Domain.COMPLIANCE],
     ),
     "grader": lambda: grader_messages(_SAMPLE_QUESTION, _sample_chunks()),
     "generator": lambda: generator_messages(

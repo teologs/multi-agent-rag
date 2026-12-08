@@ -5,7 +5,57 @@ own latencies. With agents running at the same time the total is close to the sl
 plus the classification and synthesis calls, far below the sum.
 """
 
-from rag_system.schemas import QueryResponse
+from collections import Counter
+from collections.abc import Sequence
+
+from rag_system.schemas import CitationOut, QueryResponse
+
+_PATH_SEPARATOR = " > "
+
+
+def section_without_title(citation: CitationOut) -> str:
+    """The section path after the document title, which section paths usually start with.
+
+    A path that does not start with the title, or is only the title, is returned unchanged.
+    """
+    prefix = citation.title + _PATH_SEPARATOR
+    if citation.section.startswith(prefix):
+        return citation.section.removeprefix(prefix)
+    return citation.section
+
+
+def part_suffixes(citations: Sequence[CitationOut]) -> list[str]:
+    """``" (part k)"`` for sources of one section of one document version, else ``""``.
+
+    Two chunks of the same section would otherwise print as identical lines. Display only: the
+    markers and the citation data are not changed.
+    """
+    key = [(c.doc_id, c.version, c.section) for c in citations]
+    repeats = Counter(key)
+    seen: Counter[tuple[str, int, str]] = Counter()
+    suffixes = []
+    for item in key:
+        seen[item] += 1
+        suffixes.append(f" (part {seen[item]})" if repeats[item] > 1 else "")
+    return suffixes
+
+
+def citation_labels(citations: Sequence[CitationOut]) -> list[str]:
+    """``title > rest of the section path``, plus the part number where sections repeat."""
+    labels = []
+    for c, suffix in zip(citations, part_suffixes(citations), strict=True):
+        rest = section_without_title(c)
+        path = c.title if c.section == c.title else f"{c.title}{_PATH_SEPARATOR}{rest}"
+        labels.append(path + suffix)
+    return labels
+
+
+def section_labels(citations: Sequence[CitationOut]) -> list[str]:
+    """The section column for a table that already shows the title: rest of the path + part."""
+    return [
+        section_without_title(c) + suffix
+        for c, suffix in zip(citations, part_suffixes(citations), strict=True)
+    ]
 
 
 def agent_ms_sum(response: QueryResponse) -> int:
@@ -18,9 +68,10 @@ def format_report(response: QueryResponse) -> str:
     lines = [response.answer, ""]
     if response.citations:
         lines.append("Citations")
+        labels = citation_labels(response.citations)
         lines += [
-            f"  [{c.marker}] {c.doc_id} v{c.version} ({c.domain}): {c.title}, {c.section}"
-            for c in response.citations
+            f"  [{c.marker}] {c.doc_id} v{c.version} ({c.domain}): {label}"
+            for c, label in zip(response.citations, labels, strict=True)
         ]
         lines.append("")
     if response.domains:

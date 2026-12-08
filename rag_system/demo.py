@@ -22,6 +22,7 @@ from rag_system.health import check_database
 from rag_system.knowledge_base import KnowledgeBaseService, UpsertResult
 from rag_system.models import Domain
 from rag_system.records import MetricsReport
+from rag_system.report import section_labels
 from rag_system.schemas import QueryResponse
 from rag_system.utils import configure_tracing
 from rag_system.vector_store import DocumentStore
@@ -135,8 +136,10 @@ def citations_table(response: QueryResponse) -> str:
     return _table(
         ["#", "document", "version", "domain", "section"],
         [
-            (c.marker, f"{c.doc_id}: {c.title}", c.version, c.domain, c.section)
-            for c in response.citations
+            (c.marker, f"{c.doc_id}: {c.title}", c.version, c.domain, section)
+            for c, section in zip(
+                response.citations, section_labels(response.citations), strict=True
+            )
         ],
     )
 

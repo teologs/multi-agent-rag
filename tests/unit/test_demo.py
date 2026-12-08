@@ -123,6 +123,17 @@ def test_the_tables_escape_html_and_show_dashes_for_missing_latency():
     assert "TECH-DEP-001: Deployment" in demo.citations_table(r)
 
 
+def test_the_citations_table_numbers_repeated_sections_and_drops_the_title_from_the_path():
+    base = response().citations[0]
+    repeated = [
+        base.model_copy(update={"section": "Deployment > Steps"}),
+        base.model_copy(update={"marker": 2, "chunk_id": "c2", "section": "Deployment > Steps"}),
+    ]
+    table = demo.citations_table(response(citations=repeated))
+    assert "<td>Steps (part 1)</td>" in table
+    assert "<td>Steps (part 2)</td>" in table
+
+
 def test_show_displays_answer_citations_domains_and_timing(shown):
     demo.show(response())
     texts = [getattr(item, "data", "") for item in shown]

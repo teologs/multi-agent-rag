@@ -10,6 +10,10 @@ import pytest
 import pytest_asyncio
 
 from rag_system.config import get_settings
+from rag_system.feedback import CachedRoutingHints, CachedWeightProvider, FeedbackService
+from rag_system.query_log import QueryLogger
+from rag_system.wiring import Learning
+from tests.fakes import InMemoryLearning, InMemoryQueryLog
 
 os.environ["OPENAI_API_KEY"] = "sk-test"
 os.environ["LLM_PRIMARY_MODEL"] = "primary-model"
@@ -54,3 +58,33 @@ async def pg_schema() -> AsyncIterator[str]:
     """An isolated schema for one test (see ``isolated_schema``)."""
     async with isolated_schema() as schema:
         yield schema
+
+
+class _NoConnections:
+    """Stands in for the application pool: the API tests must never reach a real database."""
+
+    async def close(self) -> None:
+        return None
+
+
+@pytest.fixture(autouse=True)
+def _api_lifespan_uses_in_memory_learning(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start the API with in-memory log, feedback and weights.
+
+    The lifespan builds the real learning objects; without this a test that triggers the 504
+    path would write a row into the developer's database.
+    """
+
+    def build(settings: object, connections: object) -> Learning:
+        logs, learning = InMemoryQueryLog(), InMemoryLearning()
+        return Learning(
+            logs=logs,
+            query_logger=QueryLogger(logs),
+            weights=CachedWeightProvider(learning),
+            routing_hints=CachedRoutingHints(learning.routing, threshold=None),
+            feedback=FeedbackService(logs, learning, learning),
+            metrics=None,  # type: ignore[arg-type]  # never read: the tests override the dependency
+        )
+
+    monkeypatch.setattr("rag_system.api.main.create_connections", lambda settings: _NoConnections())
+    monkeypatch.setattr("rag_system.api.main.create_learning", build)

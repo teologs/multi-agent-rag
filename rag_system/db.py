@@ -169,6 +169,74 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
             )
             """
         )
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS query_log (
+                query_id                text PRIMARY KEY,
+                created_at              timestamptz NOT NULL DEFAULT now(),
+                query                   text NOT NULL,
+                in_scope                boolean NOT NULL,
+                classification_fallback boolean NOT NULL DEFAULT false,
+                complexity              text,
+                domains                 jsonb NOT NULL DEFAULT '{}',
+                confidence_level        text,
+                conflict_status         text,
+                total_ms                integer NOT NULL DEFAULT 0,
+                models                  jsonb NOT NULL DEFAULT '{}',
+                tokens                  jsonb NOT NULL DEFAULT '{}',
+                preset                  text,
+                http_status             integer NOT NULL DEFAULT 200
+            )
+            """
+        )
+        await conn.execute(
+            "CREATE INDEX IF NOT EXISTS query_log_created_idx ON query_log (created_at)"
+        )
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS feedback (
+                query_id         text PRIMARY KEY REFERENCES query_log (query_id)
+                                 ON DELETE CASCADE,
+                rating           smallint NOT NULL CHECK (rating IN (-1, 1)),
+                domain_verdicts  jsonb NOT NULL DEFAULT '{}',
+                missing_domains  text[] NOT NULL DEFAULT '{}',
+                comment          text,
+                credit           jsonb NOT NULL DEFAULT '{}',
+                created_at       timestamptz NOT NULL DEFAULT now(),
+                updated_at       timestamptz NOT NULL DEFAULT now()
+            )
+            """
+        )
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS agent_weights (
+                domain     text PRIMARY KEY,
+                weight     double precision NOT NULL DEFAULT 1.0
+                           CHECK (weight BETWEEN 0.2 AND 1.0),
+                n_updates  integer NOT NULL DEFAULT 0,
+                updated_at timestamptz NOT NULL DEFAULT now()
+            )
+            """
+        )
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS routing_feedback (
+                domain        text PRIMARY KEY,
+                missing_count integer NOT NULL DEFAULT 0,
+                bias          double precision NOT NULL DEFAULT 0 CHECK (bias BETWEEN 0 AND 1),
+                updated_at    timestamptz NOT NULL DEFAULT now()
+            )
+            """
+        )
+        for domain in Domain:  # every domain starts fully reliable and unbiased
+            await conn.execute(
+                "INSERT INTO agent_weights (domain) VALUES (%s) ON CONFLICT DO NOTHING",
+                (domain.value,),
+            )
+            await conn.execute(
+                "INSERT INTO routing_feedback (domain) VALUES (%s) ON CONFLICT DO NOTHING",
+                (domain.value,),
+            )
     logger.info("Database schema ready (vector dimensions=%s)", dimensions)
 
 

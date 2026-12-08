@@ -6,6 +6,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any, override
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from rag_system.domains import DOMAINS
 from rag_system.errors import DocumentConflict
 from rag_system.escalation import Escalator
 from rag_system.escalation_store import EscalationRepository
+from rag_system.learning import BIAS_STEP, ema_step, ema_undo
 from rag_system.models import (
     Authority,
     ChunkInput,
@@ -30,6 +32,12 @@ from rag_system.models import (
     RetrievedChunk,
     SearchMode,
     chunk_uuid,
+)
+from rag_system.records import (
+    CreditStep,
+    FeedbackOutcome,
+    FeedbackRecord,
+    QueryLogEntry,
 )
 from rag_system.schemas import ConfidenceSignals, EscalationItem
 from rag_system.vector_store import (
@@ -350,6 +358,113 @@ class FailingEscalationRepository:
 STRONG_SIGNALS = ConfidenceSignals(
     top_dense_similarity=0.8, retrieved=2, relevant=2, citation_coverage=1.0, attempts=1
 )
+
+
+class InMemoryQueryLog:
+    """A ``QueryLogRepository`` in a dict."""
+
+    def __init__(self) -> None:
+        self.entries: dict[str, QueryLogEntry] = {}
+        self.calls = 0
+
+    async def record(self, entry: QueryLogEntry) -> None:
+        self.calls += 1
+        self.entries[entry.query_id] = entry.model_copy()
+
+    async def get(self, query_id: str) -> QueryLogEntry | None:
+        return self.entries.get(query_id)
+
+    async def prune(self, older_than: timedelta) -> int:
+        cutoff = datetime.now(UTC) - older_than
+        old = [k for k, e in self.entries.items() if e.created_at and e.created_at < cutoff]
+        for key in old:
+            del self.entries[key]
+        return len(old)
+
+
+class FailingQueryLog:
+    """A query log that raises or hangs, to prove that logging is best effort."""
+
+    def __init__(self, delay: float = 0) -> None:
+        self.delay = delay
+
+    async def record(self, entry: QueryLogEntry) -> None:
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        raise RuntimeError("log database down")
+
+
+class InMemoryLearning:
+    """Feedback, weights and routing bias in dicts: the semantics of the Postgres tables."""
+
+    def __init__(self, domains: Sequence[str] = ("technical", "business", "compliance")) -> None:
+        self.weight = dict.fromkeys(domains, 1.0)
+        self.updates = dict.fromkeys(domains, 0)
+        self.bias = dict.fromkeys(domains, 0.0)
+        self.missing = dict.fromkeys(domains, 0)
+        self.feedback: dict[str, FeedbackRecord] = {}
+
+    async def get_all(self) -> dict[str, float]:  # WeightRepository (RoutingFeedback: see .routing)
+        return dict(self.weight)
+
+    @property
+    def routing(self) -> "InMemoryRouting":
+        return InMemoryRouting(self)
+
+    async def apply(self, steps: Sequence[CreditStep]) -> dict[str, float]:
+        self._steps(steps, undo=False)
+        return dict(self.weight)
+
+    def _steps(self, steps: Sequence[CreditStep], *, undo: bool) -> None:
+        for step in steps:
+            current = self.weight.setdefault(step.domain, 1.0)
+            move = ema_undo if undo else ema_step
+            self.weight[step.domain] = move(current, step.target, step.rate)
+            delta = -1 if undo else 1
+            self.updates[step.domain] = max(self.updates.get(step.domain, 0) + delta, 0)
+
+    def _bias(self, domains: Sequence[str], *, undo: bool) -> None:
+        for domain in domains:
+            sign = -1 if undo else 1
+            self.missing[domain] = max(self.missing.get(domain, 0) + sign, 0)
+            self.bias[domain] = max(0.0, min(1.0, self.bias.get(domain, 0.0) + sign * BIAS_STEP))
+
+    async def record(self, feedback: FeedbackRecord) -> FeedbackOutcome:
+        previous = self.feedback.get(feedback.query_id)
+        if previous is not None:
+            self._steps(previous.credit.steps, undo=True)
+            self._bias(previous.credit.missing_domains, undo=True)
+        self.feedback[feedback.query_id] = feedback
+        self._steps(feedback.credit.steps, undo=False)
+        self._bias(feedback.credit.missing_domains, undo=False)
+        return "updated" if previous is not None else "created"
+
+
+class InMemoryRouting:
+    """The routing-bias view of ``InMemoryLearning``."""
+
+    def __init__(self, learning: InMemoryLearning) -> None:
+        self._learning = learning
+
+    async def get_all(self) -> dict[str, float]:
+        return dict(self._learning.bias)
+
+
+class FailingWeights:
+    """A weight source that fails, then recovers, to test the cached provider."""
+
+    def __init__(self, weights: dict[str, float]) -> None:
+        self.weights_now = weights
+        self.fail = False
+        self.reads = 0
+
+    async def get_all(self) -> dict[str, float]:
+        self.reads += 1
+        if self.fail:
+            raise RuntimeError("weights table unreachable")
+        return dict(self.weights_now)
+
+
 TEST_THRESHOLDS = ConfidenceThresholds(high=0.7, low=0.4, sim_low=0.2, sim_high=0.6)
 
 

@@ -590,5 +590,215 @@
    "policy_conflict"
   ],
   "answer_excerpt": "- Short answer: No. A purchase of 8,000 EUR does not require the Finance Director according to the Spend thresholds policy [1].\n\n- What [1] says: Under the Spend thresholds policy, an 8,000 EUR purchase falls in the 2,001 to 10,000 EUR range and requires the Department head [1].\n\n- What [2] says (co"
+ },
+ {
+  "question_id": "cal-conflict-support-tickets",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.8,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.8
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001",
+   "CMP-RET-002"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Retention period for support tickets with personal data",
+    "explanation": "Both statements refer to the same type of records (support tickets with personal data) and the same timepoint (after ticket closure), but specify different retention durations (5 years vs 3 years), so they cannot both be true for the same scope.",
+    "claim_ids": [
+     "compliance:0",
+     "compliance:1"
+    ],
+    "domains": [
+     "compliance"
+    ],
+    "resolved": false,
+    "winner_claim_ids": [],
+    "other_claim_ids": [
+     "compliance:0",
+     "compliance:1"
+    ],
+    "winner_doc_ids": [],
+    "other_doc_ids": [
+     "CMP-RET-001",
+     "CMP-RET-002"
+    ],
+    "reason": "scores within 15%: unresolved",
+    "policy_conflict": true
+   }
+  ],
+  "escalation_reasons": [
+   "policy_conflict"
+  ],
+  "answer_excerpt": "There is a conflict between the retention periods described in the findings for support tickets with personal data after closure. [1][2]\n\nRetention period versions:\n- Version A (from finding [1]): Support tickets with personal data are kept for 5 years after the ticket is closed, after which they ar"
+ },
+ {
+  "question_id": "cal-scope-logs",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-AUD-001",
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- API access logs retention: Not available in the findings (domain: compliance). Reason: The findings do not include retention information for API access logs.\n\n- Audit logs retention: Audit logs are retained for 2 years, with the first 90 days searchable online and the rest archived. [1][2]"
+ },
+ {
+  "question_id": "cal-scope-logs-backups",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.9028,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.9028
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001",
+   "SEC-POL-003"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "1) Application logs retention: Application logs are retained for 30 days from log creation. [1][2]\n\n2) Backups retention: Backups are retained for 35 days from backup creation. [1]\n\n3) Comparison: Therefore, backups are kept 5 days longer than application logs. [1][2]"
+ },
+ {
+  "question_id": "cal-scope-orders-payments",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.7635,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.7635
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Order invoices: retained for 10 years, starting from End of the financial year, tax law. [1]\n- Payment transaction records: retained for 7 years, starting from Date of the transaction. [1]"
+ },
+ {
+  "question_id": "cal-scope-approvals",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.7845,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0,
+   "technical": 0.7845
+  },
+  "domain_status": {
+   "business": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-APPR-001",
+   "BIZ-MEMO-001",
+   "TECH-CI-001",
+   "TECH-WIKI-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Approval authority for 1,500 EUR purchases",
+    "explanation": "For the same scope (a 1,500 EUR purchase in the described approval process), one statement requires Department head approval while the other requires Team lead approval, so both cannot be the required approver at the same time.",
+    "claim_ids": [
+     "business:0",
+     "business:1"
+    ],
+    "domains": [
+     "business"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "business:1"
+    ],
+    "other_claim_ids": [
+     "business:0"
+    ],
+    "winner_doc_ids": [
+     "BIZ-APPR-001"
+    ],
+    "other_doc_ids": [
+     "BIZ-MEMO-001"
+    ],
+    "reason": "newer effective date (2025-03-01 vs 2023-02-01)",
+    "policy_conflict": true
+   },
+   {
+    "topic": "Reviewer requirement for hotfixes vs code owner review for merges",
+    "explanation": "Both statements apply to the same CI/approval review mechanism, but they conflict on whether hotfixes can skip the second reviewer versus needing one approving review from a code owner for merges/hotfix-related changes.",
+    "claim_ids": [
+     "technical:0",
+     "technical:1"
+    ],
+    "domains": [
+     "technical"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "technical:0"
+    ],
+    "other_claim_ids": [
+     "technical:1"
+    ],
+    "winner_doc_ids": [
+     "TECH-CI-001"
+    ],
+    "other_doc_ids": [
+     "TECH-WIKI-001"
+    ],
+    "reason": "official policy outranks a wiki page",
+    "policy_conflict": false
+   }
+  ],
+  "escalation_reasons": [
+   "policy_conflict"
+  ],
+  "answer_excerpt": "Here are the required approvals based on the findings:\n\nProduction code changes (merges and hotfixes)\n- Standard production code merges require one approving review from a code owner [1].\n- For hotfixes, one reviewer is enough; ask the code owner of the service for a quick review and skip the second"
+ },
+ {
+  "question_id": "cal-scope-support-chat",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.85
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-002"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Chat transcripts retention: 1 year, counted from the end of the conversation [1].\n- Call notes retention: 1 year, counted from the date of the call [1].\n- Overall comparison: Both have a 1-year retention period, but chat transcripts are counted from the end of the conversation while call notes are"
  }
 ]

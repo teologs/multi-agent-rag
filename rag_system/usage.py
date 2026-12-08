@@ -7,11 +7,11 @@ model name the provider reports, so a fallback shows up as another model name. O
 run, no shared state: concurrent runs never mix.
 """
 
-from typing import Any
 from uuid import UUID
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage
+from langchain_core.messages.ai import UsageMetadata
 from langchain_core.outputs import LLMResult
 from pydantic import BaseModel, Field
 
@@ -56,7 +56,7 @@ class UsageRecorder(BaseCallbackHandler):
             name = message.response_metadata.get("model_name") or UNKNOWN_MODEL
             self._count(str(name), message.usage_metadata)
 
-    def _count(self, model: str, usage: Any) -> None:
+    def _count(self, model: str, usage: UsageMetadata | None) -> None:
         self._models[model] = self._models.get(model, 0) + 1
         if usage:
             self._input = (self._input or 0) + int(usage.get("input_tokens", 0))

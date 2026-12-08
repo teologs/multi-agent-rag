@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
-from langchain_core.outputs import ChatGeneration, LLMResult
+from langchain_core.outputs import ChatGeneration, Generation, LLMResult
 
 from rag_system.llm import build_chain
 from rag_system.usage import UNKNOWN_MODEL, UsageRecorder
@@ -58,8 +58,6 @@ def test_a_result_without_a_model_name_is_counted_as_unknown():
 
 
 def test_a_plain_text_generation_is_counted_without_tokens():
-    from langchain_core.outputs import Generation
-
     recorder = UsageRecorder()
     recorder.on_llm_end(LLMResult(generations=[[Generation(text="x")]]), run_id=uuid4())
     assert recorder.summary().models == {UNKNOWN_MODEL: 1}

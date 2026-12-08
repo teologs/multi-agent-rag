@@ -61,8 +61,8 @@ check-notebook = "python scripts/check_notebook.py"
 reqs = "uv export --format requirements.txt --no-dev --no-hashes --no-emit-project -o requirements.txt"
 
 [tool.poe.tasks.check-all]
-help = "Every offline gate: lint, format, types, import layers, tests with coverage"
-sequence = ["lint", "fmt-check", "typecheck", "imports", "test"]
+help = "Every offline gate: lint, format, types, import layers, tests with coverage, the notebook check"
+sequence = ["lint", "fmt-check", "typecheck", "imports", "test", "check-notebook"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -14,12 +14,14 @@ from langchain_core.runnables import Runnable, RunnableConfig
 
 from rag_system.domain_agents import DomainAgentDeps, make_runner
 from rag_system.domains import DOMAINS
+from rag_system.escalation_store import EscalationRepository
 from rag_system.models import Domain, RetrievedChunk, SearchMode
 from rag_system.orchestrator import AgentPolicy, Orchestrator
 from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import DomainRunner, QueryResponse
 from rag_system.synthesis import Synthesizer
 from rag_system.vector_store import Retriever
+from tests.fakes import InMemoryEscalationRepository, NoConflicts, make_assessor
 
 
 class ScriptedModel(Runnable[Any, Any]):
@@ -92,6 +94,7 @@ class FlowScript:
     grader: dict[Domain, list[Any]] = field(default_factory=dict)
     generator: dict[Domain, list[Any]] = field(default_factory=dict)
     synthesizer: list[Any] = field(default_factory=list)
+    detector: list[Any] | None = None  # None: a detector that finds no conflicts
 
 
 class FlowHarness:
@@ -101,7 +104,7 @@ class FlowHarness:
     fallback in between is the production code.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the script, the retriever and optional test hooks
         self,
         script: FlowScript,
         retriever: Retriever,
@@ -109,6 +112,7 @@ class FlowHarness:
         built_domains: tuple[Domain, ...] = (Domain.TECHNICAL,),
         policy: AgentPolicy | None = None,
         delays: Mapping[Domain, float] | None = None,
+        repository: EscalationRepository | None = None,
     ) -> None:
         if delays:
             retriever = DelayedRetriever(retriever, delays)
@@ -121,10 +125,15 @@ class FlowHarness:
             d: ScriptedModel(script.generator.get(d, []), f"{d.value} generator")
             for d in built_domains
         }
+        self.detector_model: Runnable[Any, Any] = (
+            NoConflicts() if script.detector is None else ScriptedModel(script.detector, "detector")
+        )
+        self.repository = repository or InMemoryEscalationRepository()
         self.orchestrator = Orchestrator(
             classifier=QueryClassifier(self.classifier_model, DOMAINS),
             runners={d: self._runner(d, retriever) for d in built_domains},
             synthesizer=Synthesizer(self.synthesizer_model, DOMAINS),
+            assessor=make_assessor(self.detector_model, self.repository),
             domain_configs=DOMAINS,
             policy=policy or AgentPolicy(),
         )

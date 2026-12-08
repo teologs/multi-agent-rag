@@ -60,8 +60,8 @@ def test_it_uses_the_composition_root_and_not_the_api(notebook):
     assert "localhost" not in source
 
 
-def test_the_last_cell_closes_the_store(notebook):
-    assert code_cells(notebook)[-1].strip() == "await store.close()"
+def test_the_last_cell_closes_the_store_and_the_connections(notebook):
+    assert code_cells(notebook)[-1].strip() == "await store.close()\nawait connections.close()"
 
 
 def test_the_notebook_runs_the_three_assignment_questions_and_the_fault_demo(notebook):

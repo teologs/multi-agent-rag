@@ -20,9 +20,9 @@ def fake_settings(**overrides) -> Settings:
 def test_create_orchestrator_builds_offline():
     settings = fake_settings()
     store = wiring.create_vector_store(settings)
-    orchestrator = wiring.create_orchestrator(settings, store)
+    orchestrator = wiring.create_orchestrator(settings, store, wiring.create_connections(settings))
     assert isinstance(orchestrator, Orchestrator)
-    assert {"classify", "technical_agent", "synthesize", "out_of_scope"} <= set(
+    assert {"classify", "technical_agent", "assess", "synthesize", "out_of_scope"} <= set(
         orchestrator.graph.get_graph().nodes
     )
 
@@ -82,7 +82,27 @@ def test_no_enabled_domain_is_a_configuration_error():
 
 def test_the_graph_has_an_agent_node_per_enabled_domain():
     settings = fake_settings(enabled_domains=["business"])
-    orchestrator = wiring.create_orchestrator(settings, wiring.create_vector_store(settings))
+    orchestrator = wiring.create_orchestrator(
+        settings, wiring.create_vector_store(settings), wiring.create_connections(settings)
+    )
     nodes = set(orchestrator.graph.get_graph().nodes)
     assert "business_agent" in nodes
     assert not nodes & {"technical_agent", "compliance_agent"}
+
+
+def test_thresholds_come_from_the_settings():
+    thresholds = wiring.create_thresholds(fake_settings(conf_high=0.8, conf_low=0.3))
+    assert (thresholds.high, thresholds.low) == (0.8, 0.3)
+
+
+def test_thresholds_that_cannot_be_ordered_fail_with_a_configuration_error():
+    broken = fake_settings().model_copy(update={"conf_low": 0.9})  # copies skip validation
+    with pytest.raises(ConfigurationError):
+        wiring.create_thresholds(broken)
+
+
+def test_the_assessor_is_built_offline_with_the_configured_scoring():
+    settings = fake_settings(authority_weight_wiki=0.25, conflict_margin=0.3)
+    assessor = wiring.create_assessor(settings, wiring.create_connections(settings))
+    assert assessor._resolution.authority_weights == {"official": 1.0, "wiki": 0.25}
+    assert assessor._resolution.margin == 0.3

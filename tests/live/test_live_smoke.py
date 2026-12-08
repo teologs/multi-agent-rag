@@ -31,10 +31,12 @@ async def test_a_real_question_gets_a_cited_answer():
         postgres_dsn=os.environ.get("POSTGRES_DSN", TEST_DSN),
     )
     store = wiring.create_vector_store(settings)
+    connections = wiring.create_connections(settings)
     try:
-        response = await wiring.create_orchestrator(settings, store).run(QUESTION)
+        response = await wiring.create_orchestrator(settings, store, connections).run(QUESTION)
     finally:
         await store.close()
+        await connections.close()
 
     assert response.in_scope
     assert not response.all_agents_failed()

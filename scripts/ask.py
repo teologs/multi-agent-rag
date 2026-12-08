@@ -18,7 +18,7 @@ from rag_system.config import get_settings
 from rag_system.errors import RagError
 from rag_system.report import format_report
 from rag_system.utils import configure_logging
-from rag_system.wiring import create_orchestrator, create_vector_store
+from rag_system.wiring import create_connections, create_orchestrator, create_vector_store
 
 EXIT_UNAVAILABLE = 3  # an expected failure (database or model provider down)
 
@@ -34,13 +34,16 @@ async def main() -> int:
     settings = get_settings()
     configure_logging("WARNING")
     store = create_vector_store(settings)
+    connections = create_connections(settings)
     try:
-        response = await create_orchestrator(settings, store).run(args.question, debug=args.debug)
+        orchestrator = create_orchestrator(settings, store, connections)
+        response = await orchestrator.run(args.question, debug=args.debug)
     except RagError as exc:  # expected failures: a message, not a traceback
         print(f"error ({exc.code}): {exc}", file=sys.stderr)
         return EXIT_UNAVAILABLE
     finally:
         await store.close()
+        await connections.close()
     if args.json:
         print(response.model_dump_json(indent=2))
         return 0

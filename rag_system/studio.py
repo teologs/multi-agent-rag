@@ -12,7 +12,12 @@ Inputs: ``technical_agent`` (and ``business_agent``, ``compliance_agent``) take
 from rag_system.config import get_settings
 from rag_system.domain_agents import build_domain_agent
 from rag_system.domains import BUSINESS, COMPLIANCE, TECHNICAL
-from rag_system.wiring import create_domain_agent_deps, create_orchestrator, create_vector_store
+from rag_system.wiring import (
+    create_connections,
+    create_domain_agent_deps,
+    create_orchestrator,
+    create_vector_store,
+)
 
 _settings = get_settings()
 _store = create_vector_store(_settings)
@@ -20,4 +25,4 @@ _deps = create_domain_agent_deps(_settings, _store)
 technical_agent = build_domain_agent(TECHNICAL, _deps)
 business_agent = build_domain_agent(BUSINESS, _deps)
 compliance_agent = build_domain_agent(COMPLIANCE, _deps)
-orchestrator = create_orchestrator(_settings, _store).graph
+orchestrator = create_orchestrator(_settings, _store, create_connections(_settings)).graph

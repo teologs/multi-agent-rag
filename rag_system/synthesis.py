@@ -17,7 +17,8 @@ and if the LLM fails the findings are concatenated deterministically.
 import logging
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from langchain_core.runnables import Runnable
@@ -26,7 +27,14 @@ from pydantic import BaseModel, Field
 from rag_system.domains import DomainConfig
 from rag_system.models import Domain
 from rag_system.prompts import synthesis_messages
-from rag_system.schemas import CitationOut, DomainAnswer
+from rag_system.schemas import (
+    CitationOut,
+    ConflictResolution,
+    DomainAnswer,
+    EscalationItem,
+    EscalationReason,
+    Level,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +47,87 @@ _MIN_SENTENCE_CHARS = 25  # shorter fragments (headings, labels) are not counted
 MAX_CLAIMS_PER_DOMAIN = 12
 MAX_CLAIM_CHARS = 600
 _ELLIPSIS = "..."
+
+
+REASON_TEXT: dict[EscalationReason, str] = {
+    "no_evidence": "the knowledge base has no information on this",
+    "low_confidence": "the evidence found was too weak to state reliably",
+    "policy_conflict": "official documents contradict each other",
+}
+MEDIUM_LINE = "Confidence is medium: please verify the cited sources."
+
+
+@dataclass(frozen=True)
+class SynthesisGuidance:
+    """What the assessment tells the synthesizer (all decided by code, none by the LLM)."""
+
+    excluded: frozenset[str] = frozenset()  # low-confidence domains: their claims are left out
+    verify: frozenset[str] = frozenset()  # medium-confidence domains: ask the user to verify
+    resolutions: Sequence[ConflictResolution] = ()
+    footer: list[str] = field(default_factory=list)  # appended after the text, verbatim
+
+
+def escalation_footer(items: Sequence[EscalationItem], overall: Level | None) -> list[str]:
+    """The deterministic closing lines: one per escalation, and one for medium confidence."""
+    lines = []
+    for item in items:
+        contact = item.suggested_contact or "the domain owner"
+        action = (
+            f"Ticket {item.ticket_id} opened with {contact}."
+            if item.ticket_id
+            else f"Please contact {contact}."
+        )
+        lines.append(f"Not confirmed for {item.domain}: {REASON_TEXT[item.reason]}. {action}")
+    if overall == "medium":
+        lines.append(MEDIUM_LINE)
+    return lines
+
+
+def _markers(
+    claim_ids: Sequence[str], answers: Sequence[DomainAnswer], citations: Sequence[CitationOut]
+) -> list[int]:
+    """The citation markers of the given claims (only claims that made it into the findings)."""
+    marker_of = {c.chunk_id: c.marker for c in citations}
+    wanted = set(claim_ids)
+    return sorted(
+        {
+            marker_of[c.chunk_id]
+            for a in answers
+            for claim in a.claims
+            if claim.claim_id in wanted
+            for c in claim.citations
+            if c.chunk_id in marker_of
+        }
+    )
+
+
+def _join(markers: Sequence[int]) -> str:
+    return "".join(f"[{m}]" for m in markers)
+
+
+def conflict_notes(
+    resolutions: Sequence[ConflictResolution],
+    answers: Sequence[DomainAnswer],
+    citations: Sequence[CitationOut],
+) -> list[str]:
+    """One instruction per conflict that both sides of which appear in the findings."""
+    notes = []
+    for r in resolutions:
+        winner = _markers(r.winner_claim_ids, answers, citations)
+        others = _markers(r.other_claim_ids, answers, citations)
+        if not others or (r.resolved and not winner):
+            continue
+        if r.resolved:
+            notes.append(
+                f"Conflict on '{r.topic}': prefer {_join(winner)} ({r.reason}); mention that "
+                f"{_join(others)} says otherwise."
+            )
+        else:
+            notes.append(
+                f"Conflict on '{r.topic}': {_join(others)} disagree and cannot be ranked "
+                f"({r.reason}); present both versions and say they conflict."
+            )
+    return notes
 
 
 class SynthesisResult(BaseModel):
@@ -181,26 +270,48 @@ class Synthesizer:
         self._llm = llm
         self._configs = dict(domain_configs)
 
-    async def synthesize(self, question: str, answers: list[DomainAnswer]) -> SynthesisResult:
-        """Combine ``answers`` into one cited answer to ``question``."""
+    async def synthesize(
+        self,
+        question: str,
+        answers: list[DomainAnswer],
+        guidance: SynthesisGuidance | None = None,
+    ) -> SynthesisResult:
+        """Combine ``answers`` into one cited answer to ``question``.
+
+        ``guidance`` (from the assessment) removes low-confidence domains from the findings,
+        tells the model how to present conflicts and which parts to verify, and supplies the
+        deterministic closing lines.
+        """
+        guidance = guidance or SynthesisGuidance()
         answers = limit_findings(answers)
-        citations = number_citations(answers)
+        usable = [a for a in answers if a.domain not in guidance.excluded]
+        citations = number_citations(usable)
+        footer = "".join(
+            f"\n\n{line}" if n == 0 else f"\n{line}" for n, line in enumerate(guidance.footer)
+        )
+        gaps = self._gaps(answers, guidance.excluded)
         if not citations:
-            return SynthesisResult(answer=self._nothing_found(answers))
-        gaps = self._gaps(answers)
-        findings = render_findings(answers, citations)
+            return SynthesisResult(answer=self._nothing_found(answers, guidance.excluded) + footer)
+        findings = render_findings(usable, citations)
+        notes = [
+            *conflict_notes(guidance.resolutions, usable, citations),
+            *(
+                f"The {domain} findings have medium confidence: tell the user to verify them."
+                for domain in sorted(guidance.verify)
+            ),
+        ]
         try:
-            message = await self._llm.ainvoke(synthesis_messages(question, findings, gaps))
+            message = await self._llm.ainvoke(synthesis_messages(question, findings, gaps, notes))
         except Exception:
             logger.exception("Synthesis failed; concatenating the findings instead")
-            return self._concatenated(answers, citations, gaps)
+            return self._concatenated(usable, citations, gaps, footer)
         text = _message_text(message).strip()
         if not text:
             logger.error("Synthesis returned no text; concatenating the findings instead")
-            return self._concatenated(answers, citations, gaps)
+            return self._concatenated(usable, citations, gaps, footer)
         cleaned, used, removed = check_markers(text, citations)
         return SynthesisResult(
-            answer=cleaned,
+            answer=cleaned + footer,
             citations=used,
             removed_markers=removed,
             uncited_sentences=count_uncited_sentences(cleaned),
@@ -209,7 +320,7 @@ class Synthesizer:
 
     # ---- templates (no LLM) ---------------------------------------------------------------
 
-    def _gaps(self, answers: list[DomainAnswer]) -> list[str]:
+    def _gaps(self, answers: list[DomainAnswer], excluded: frozenset[str]) -> list[str]:
         """One line per domain that could not contribute, with the reason."""
         reasons = {
             "no_evidence": "no matching documentation was found",
@@ -217,15 +328,17 @@ class Synthesizer:
             "timeout": "the knowledge base took too long to respond",
             "unavailable": "this knowledge base is not available yet",
         }
+        weak = "the evidence found was too weak to state reliably"
         return [
-            f"{a.domain} (question: {a.sub_query}): {reasons[a.status]}"
+            f"{a.domain} (question: {a.sub_query}): "
+            f"{weak if a.domain in excluded and a.status == 'answered' else reasons[a.status]}"
             for a in sorted(answers, key=lambda a: a.domain)
-            if a.status != "answered"
+            if a.status != "answered" or a.domain in excluded
         ]
 
-    def _nothing_found(self, answers: list[DomainAnswer]) -> str:
+    def _nothing_found(self, answers: list[DomainAnswer], excluded: frozenset[str]) -> str:
         lines = ["I could not answer this from the available knowledge bases."]
-        lines += [f"- {gap}" for gap in self._gaps(answers)]
+        lines += [f"- {gap}" for gap in self._gaps(answers, excluded)]
         contacts = {
             self._configs[Domain(a.domain)].escalation_contact
             for a in answers
@@ -236,9 +349,13 @@ class Synthesizer:
         return "\n".join(lines)
 
     def _concatenated(
-        self, answers: list[DomainAnswer], citations: list[CitationOut], gaps: list[str]
+        self,
+        answers: list[DomainAnswer],
+        citations: list[CitationOut],
+        gaps: list[str],
+        footer: str,
     ) -> SynthesisResult:
         text = render_findings(answers, citations)
         text += "".join(f"\n\nNot available: {gap}" for gap in gaps)
         cleaned, used, _ = check_markers(text, citations)
-        return SynthesisResult(answer=cleaned, citations=used, used_llm=False)
+        return SynthesisResult(answer=cleaned + footer, citations=used, used_llm=False)

@@ -2,17 +2,21 @@
 
 from typing import Any
 
+import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
 from rag_system.domains import DOMAINS, TECHNICAL
-from rag_system.schemas import Citation, Claim, DomainAnswer
+from rag_system.schemas import Citation, Claim, ConflictResolution, DomainAnswer, EscalationItem
 from rag_system.synthesis import (
     MAX_CLAIM_CHARS,
     MAX_CLAIMS_PER_DOMAIN,
+    MEDIUM_LINE,
+    SynthesisGuidance,
     Synthesizer,
     check_markers,
     count_uncited_sentences,
+    escalation_footer,
     limit_findings,
     number_citations,
     truncate_claim,
@@ -269,3 +273,144 @@ async def test_the_findings_order_does_not_depend_on_the_order_of_the_answers():
     await synth.synthesize("q", answers)
     await synth.synthesize("q", list(reversed(answers)))
     assert prompts[0][1].content == prompts[1][1].content
+
+
+# ---- guidance from the assessment: exclusions, conflict notes, footer ---------------------
+
+
+def item(domain="compliance", reason="no_evidence", ticket="T-1", contact="Compliance office"):
+    return EscalationItem(
+        domain=domain,
+        reason=reason,
+        sub_query="q",
+        suggested_contact=contact,
+        ticket_id=ticket,
+    )
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        (
+            "no_evidence",
+            "Not confirmed for compliance: the knowledge base has no information on this. "
+            "Ticket T-1 opened with Compliance office.",
+        ),
+        (
+            "low_confidence",
+            "Not confirmed for compliance: the evidence found was too weak to state reliably. "
+            "Ticket T-1 opened with Compliance office.",
+        ),
+        (
+            "policy_conflict",
+            "Not confirmed for compliance: official documents contradict each other. "
+            "Ticket T-1 opened with Compliance office.",
+        ),
+    ],
+)
+def test_the_footer_line_of_each_reason(reason, expected):
+    assert escalation_footer([item(reason=reason)], "high") == [expected]
+
+
+def test_a_missing_ticket_asks_to_contact_and_a_missing_contact_names_the_domain_owner():
+    lines = escalation_footer([item(ticket=None), item(domain="business", contact="")], "low")
+    assert lines[0].endswith("Please contact Compliance office.")
+    assert lines[1].endswith("Ticket T-1 opened with the domain owner.")
+
+
+def test_medium_overall_confidence_adds_one_line_and_other_levels_none():
+    assert escalation_footer([], "medium") == [MEDIUM_LINE]
+    assert escalation_footer([], "high") == escalation_footer([], None) == []
+    assert escalation_footer([item()], "medium")[-1] == MEDIUM_LINE
+
+
+def resolution(resolved=True, winner=("technical:0",), others=("compliance:0",)):
+    return ConflictResolution(
+        topic="reviewers",
+        claim_ids=[*winner, *others],
+        domains=["compliance", "technical"],
+        resolved=resolved,
+        winner_claim_ids=list(winner) if resolved else [],
+        other_claim_ids=list(others) if resolved else [*winner, *others],
+        reason="official policy outranks a wiki page" if resolved else "scores within 15%",
+    )
+
+
+async def test_excluded_domains_leave_the_findings_and_become_a_gap():
+    sut, prompts = synthesizer("Roll back [1].")
+    answers = [
+        answered("technical", ("Roll back.", ["c1"])),
+        answered("compliance", ("Secret.", ["c2"])),
+    ]
+    result = await sut.synthesize(
+        "q", answers, SynthesisGuidance(excluded=frozenset({"compliance"}))
+    )
+    prompt = prompts[0][1].content
+    assert "Secret." not in prompt
+    assert "compliance (question: compliance question): the evidence found was too weak" in prompt
+    assert [c.chunk_id for c in result.citations] == ["c1"]
+
+
+async def test_when_every_domain_is_excluded_no_llm_is_called():
+    sut, prompts = synthesizer("never used")
+    result = await sut.synthesize(
+        "q",
+        [answered("technical", ("Fact.", ["c1"]))],
+        SynthesisGuidance(excluded=frozenset({"technical"}), footer=["Footer line."]),
+    )
+    assert prompts == []
+    assert "too weak to state reliably" in result.answer
+    assert result.answer.endswith("\n\nFooter line.")
+
+
+async def test_conflict_notes_tell_the_model_which_side_to_prefer_or_to_present_both():
+    sut, prompts = synthesizer("Text [1][2].")
+    answers = [
+        answered("compliance", ("Two approvals.", ["c1"])),
+        answered("technical", ("One reviewer.", ["c2"])),
+    ]
+    await sut.synthesize(
+        "q",
+        answers,
+        SynthesisGuidance(
+            resolutions=[resolution(winner=("compliance:0",), others=("technical:0",))]
+        ),
+    )
+    assert (
+        "Conflict on 'reviewers': prefer [1] (official policy outranks a wiki page); "
+        "mention that [2] says otherwise."
+    ) in prompts[0][1].content
+    sut, prompts = synthesizer("Text [1][2].")
+    await sut.synthesize("q", answers, SynthesisGuidance(resolutions=[resolution(resolved=False)]))
+    assert "[1][2] disagree and cannot be ranked (scores within 15%)" in prompts[0][1].content
+
+
+async def test_a_conflict_with_a_side_missing_from_the_findings_makes_no_note():
+    sut, prompts = synthesizer("Text [1].")
+    answers = [answered("technical", ("One reviewer.", ["c2"]))]
+    await sut.synthesize("q", answers, SynthesisGuidance(resolutions=[resolution()]))
+    assert "Conflict on" not in prompts[0][1].content
+
+
+async def test_medium_domains_are_flagged_for_verification():
+    sut, prompts = synthesizer("Text [1].")
+    await sut.synthesize(
+        "q",
+        [answered("technical", ("Fact.", ["c1"]))],
+        SynthesisGuidance(verify=frozenset({"technical"})),
+    )
+    assert "The technical findings have medium confidence: tell the user to verify them." in (
+        prompts[0][1].content
+    )
+
+
+async def test_the_footer_comes_after_the_checked_text_and_after_a_fallback_text():
+    guidance = SynthesisGuidance(footer=["Line one.", "Line two."])
+    sut, _ = synthesizer("Fact [1] [7].")
+    result = await sut.synthesize("q", [answered("technical", ("Fact.", ["c1"]))], guidance)
+    assert result.answer == "Fact [1].\n\nLine one.\nLine two."
+    assert result.removed_markers == [7]
+    broken, _ = synthesizer(RuntimeError("down"))
+    fallback = await broken.synthesize("q", [answered("technical", ("Fact.", ["c1"]))], guidance)
+    assert fallback.answer.endswith("\n\nLine one.\nLine two.")
+    assert not fallback.used_llm

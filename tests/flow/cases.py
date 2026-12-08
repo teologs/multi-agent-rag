@@ -8,7 +8,8 @@ from typing import Any
 
 from langchain_core.messages import AIMessage
 
-from rag_system.models import Domain
+from rag_system.conflicts import DetectedConflict, DetectedConflicts
+from rag_system.models import Authority, Domain, RetrievedChunk
 from rag_system.schemas import (
     Classification,
     GeneratedAnswer,
@@ -16,6 +17,7 @@ from rag_system.schemas import (
     GradeResult,
     SubQuery,
 )
+from tests.fakes import make_chunk
 
 T, B, C = Domain.TECHNICAL, Domain.BUSINESS, Domain.COMPLIANCE
 
@@ -43,6 +45,24 @@ class FlowCase:
     fault_domains: frozenset[Domain] = frozenset()
     citations_used: dict[str, int] | None = None  # domain -> contribution share
     prompt_mentions: tuple[str, ...] = ()  # text the synthesis prompt must contain
+    prompt_excludes: tuple[str, ...] = ()  # text the synthesis prompt must not contain
+    detector: list[Any] | None = None  # scripted conflict detector (None: finds nothing)
+    detector_calls: int | None = None  # how often the detector model must be called
+    chunks: dict[Domain, list[RetrievedChunk]] | None = None  # replaces the default knowledge
+    repository_down: bool = False  # the escalation repository raises
+    overall_level: str | None = None
+    # (resolved, policy_conflict, winner markers, other markers) per reported conflict
+    conflicts: list[tuple[bool, bool, list[int], list[int]]] | None = None
+    escalations: list[tuple[str, str, bool]] | None = None  # (domain, reason, has a ticket)
+    degraded: list[str] | None = None  # assessment steps that failed
+    answer_contains: tuple[str, ...] = ()  # text the final answer must contain
+
+
+def conflict(*ids: str, topic: str = "hotfix reviewers") -> DetectedConflicts:
+    """A scripted detector verdict with one conflict."""
+    return DetectedConflicts(
+        conflicts=[DetectedConflict(topic=topic, claim_ids=list(ids), explanation="they differ")]
+    )
 
 
 def classify(*routes: tuple[Domain, str], in_scope: bool = True) -> Classification:
@@ -84,6 +104,7 @@ OK_PATH = [
     "technical_agent/grade",
     "technical_agent/generate",
     "technical_agent/finalize",
+    "assess",
     "synthesize",
 ]
 RETRY = [
@@ -110,6 +131,29 @@ PARALLEL_OK = [
     *agent_steps(B, *ANSWERED),
     *agent_steps(C, *ANSWERED),
     *agent_steps(T, *ANSWERED),
+    "assess",
+    "synthesize",
+]
+HOTFIX = "How many reviewers does a production hotfix need?"
+WIKI_CHUNK = make_chunk(
+    "TECH-WIKI-001", "One reviewer is enough for hotfixes.", authority=Authority.WIKI
+)
+POLICY_CHUNK = make_chunk("SEC-POL-009", "Every production change needs two approvals.")
+POLICY_CHUNK_B = make_chunk("SEC-POL-001", "One code owner review is enforced.")
+WIKI_CLAIM = ("One reviewer is enough for hotfixes.", ["c1"])
+POLICY_CLAIM = ("Every production change needs two approvals.", ["c1"])
+PAIR_OK = [
+    "classify",
+    *agent_steps(C, *ANSWERED),
+    *agent_steps(T, *ANSWERED),
+    "assess",
+    "synthesize",
+]
+NO_EVIDENCE_PAIR = [
+    "classify",
+    *agent_steps(C, "retrieve", "grade", "widen", "retrieve", "grade", "no_evidence"),
+    *agent_steps(T, *ANSWERED),
+    "assess",
     "synthesize",
 ]
 CASES = [
@@ -143,7 +187,7 @@ CASES = [
         grader={T: [relevant(), relevant()]},
         generator={},
         synthesizer=[],
-        expected_path=["classify", *RETRY, "technical_agent/no_evidence", "synthesize"],
+        expected_path=["classify", *RETRY, "technical_agent/no_evidence", "assess", "synthesize"],
         expected_status={"technical": "no_evidence"},
         synthesizer_calls=0,
     ),
@@ -159,6 +203,7 @@ CASES = [
             *RETRY,
             "technical_agent/generate",
             "technical_agent/finalize",
+            "assess",
             "synthesize",
         ],
         expected_status={"technical": "answered"},
@@ -176,6 +221,7 @@ CASES = [
             "technical_agent/retrieve",
             "technical_agent/grade",
             "technical_agent/finalize",
+            "assess",
             "synthesize",
         ],
         expected_status={"technical": "error"},
@@ -253,7 +299,7 @@ CASES = [
         grader={},
         generator={},
         synthesizer=[],
-        expected_path=["classify", "synthesize"],
+        expected_path=["classify", "assess", "synthesize"],
         expected_status={"business": "unavailable"},
         synthesizer_calls=0,
     ),
@@ -293,6 +339,7 @@ CASES = [
             "classify",
             *agent_steps(B, *ANSWERED),
             *agent_steps(T, *ANSWERED),
+            "assess",
             "synthesize",
         ],
         expected_status={"technical": "answered", "business": "answered", "compliance": "timeout"},
@@ -341,6 +388,7 @@ CASES = [
             "classify",
             *agent_steps(B, *ANSWERED),
             *agent_steps(T, *ANSWERED),
+            "assess",
             "synthesize",
         ],
         expected_status={"technical": "answered", "business": "answered", "compliance": "error"},
@@ -360,6 +408,7 @@ CASES = [
             "classify",
             *agent_steps(C, *ANSWERED),
             *agent_steps(T, *ANSWERED),
+            "assess",
             "synthesize",
         ],
         expected_status={
@@ -381,5 +430,145 @@ CASES = [
         expected_path=OK_PATH,
         expected_status={"technical": "answered"},
         synthesizer_calls=1,
+    ),
+    # ---- confidence, conflicts and escalation ------------------------------------------
+    FlowCase(
+        name="conflict_resolved_official_wins",
+        query=HOTFIX,
+        classifier=[classify((T, "Reviewers for a hotfix?"), (C, "Approvals for a change?"))],
+        grader={T: [relevant("c1")], C: [relevant("c1")]},
+        generator={T: [answer(WIKI_CLAIM)], C: [answer(POLICY_CLAIM)]},
+        synthesizer=[text("Two approvals are needed [1]; a wiki page says one reviewer [2].")],
+        detector=[conflict("technical:0", "compliance:0")],
+        chunks={T: [WIKI_CHUNK], C: [POLICY_CHUNK]},
+        expected_path=PAIR_OK,
+        expected_status={"technical": "answered", "compliance": "answered"},
+        built=(T, C),
+        synthesizer_calls=1,
+        detector_calls=1,
+        conflicts=[(True, False, [1], [2])],
+        overall_level="high",
+        escalations=[],
+        prompt_mentions=("prefer [1] (official policy outranks a wiki page)", "[2] says otherwise"),
+    ),
+    FlowCase(
+        name="conflict_unresolved",
+        query=HOTFIX,
+        classifier=[classify((T, "Reviewers for a hotfix?"), (C, "Approvals for a change?"))],
+        grader={T: [relevant("c1")], C: [relevant("c1")]},
+        generator={T: [answer(WIKI_CLAIM)], C: [answer(POLICY_CLAIM)]},
+        synthesizer=[text("The sources disagree: two approvals [1] or one reviewer [2].")],
+        detector=[conflict("technical:0", "compliance:0")],
+        chunks={T: [POLICY_CHUNK_B], C: [POLICY_CHUNK]},
+        expected_path=PAIR_OK,
+        expected_status={"technical": "answered", "compliance": "answered"},
+        built=(T, C),
+        synthesizer_calls=1,
+        conflicts=[(False, True, [], [1, 2])],
+        overall_level="medium",
+        escalations=[
+            ("compliance", "policy_conflict", True),
+            ("technical", "policy_conflict", True),
+        ],
+        prompt_mentions=("cannot be ranked", "present both versions and say they conflict"),
+        answer_contains=(
+            "Not confirmed for compliance: official documents contradict each other",
+            "Confidence is medium: please verify the cited sources.",
+        ),
+    ),
+    FlowCase(
+        name="scope_trap_not_flagged",
+        query="How long are API access logs and audit logs kept?",
+        classifier=[classify((T, "API access log retention?"), (C, "Audit log retention?"))],
+        grader={T: [relevant("c1")], C: [relevant("c1")]},
+        generator={
+            T: [answer(("Access logs are kept 30 days.", ["c1"]))],
+            C: [answer(("Audit logs are kept 2 years.", ["c1"]))],
+        },
+        synthesizer=[text("Access logs: 30 days [2]. Audit logs: 2 years [1].")],
+        detector=[DetectedConflicts(conflicts=[])],
+        chunks={T: [WIKI_CHUNK], C: [POLICY_CHUNK]},
+        expected_path=PAIR_OK,
+        expected_status={"technical": "answered", "compliance": "answered"},
+        built=(T, C),
+        synthesizer_calls=1,
+        detector_calls=1,
+        conflicts=[],
+        overall_level="high",
+        escalations=[],
+    ),
+    FlowCase(
+        name="low_confidence_domain_excluded_and_escalated",
+        query=QUESTION,
+        classifier=[classify((T, "Deploy steps?"), (C, "Which checks?"))],
+        grader={T: [relevant("c1")], C: [relevant("c1")]},
+        generator={T: [answer(ROLLBACK)], C: [answer(("A security review is required.", ["c9"]))]},
+        synthesizer=[text("Run rollctl rollback [1]. The checks could not be confirmed.")],
+        chunks={
+            T: [make_chunk("TECH-DEP-002", "Run rollctl rollback.")],
+            C: [make_chunk("SEC-POL-001", "A security review.", similarity=0.2)],
+        },
+        expected_path=PAIR_OK,
+        expected_status={"technical": "answered", "compliance": "answered"},
+        built=(T, C),
+        synthesizer_calls=1,
+        detector_calls=0,
+        overall_level="low",
+        citations_used={"technical": 1, "compliance": 0},
+        escalations=[("compliance", "low_confidence", True)],
+        prompt_mentions=("compliance (question: Which checks?): the evidence found was too weak",),
+        prompt_excludes=("A security review is required.",),
+        answer_contains=(
+            "Not confirmed for compliance: the evidence found was too weak",
+            "Ticket ticket-1 opened with Compliance office (#compliance).",
+        ),
+    ),
+    FlowCase(
+        name="no_evidence_escalated",
+        query=QUESTION,
+        classifier=[classify((T, "Deploy steps?"), (C, "Which checks?"))],
+        grader={T: [relevant("c1")], C: [relevant(), relevant()]},
+        generator={T: [answer(ROLLBACK)]},
+        synthesizer=[text("Run rollctl rollback [1]. The checks are not documented.")],
+        expected_path=NO_EVIDENCE_PAIR,
+        expected_status={"technical": "answered", "compliance": "no_evidence"},
+        built=(T, C),
+        synthesizer_calls=1,
+        overall_level="low",
+        escalations=[("compliance", "no_evidence", True)],
+        answer_contains=("Not confirmed for compliance: the knowledge base has no information",),
+    ),
+    FlowCase(
+        name="detector_fails_answer_continues",
+        query=HOTFIX,
+        classifier=[classify((T, "Reviewers for a hotfix?"), (C, "Approvals for a change?"))],
+        grader={T: [relevant("c1")], C: [relevant("c1")]},
+        generator={T: [answer(WIKI_CLAIM)], C: [answer(POLICY_CLAIM)]},
+        synthesizer=[text("Two approvals [1]; a wiki says one [2].")],
+        detector=[RuntimeError("provider down")],
+        chunks={T: [WIKI_CHUNK], C: [POLICY_CHUNK]},
+        expected_path=PAIR_OK,
+        expected_status={"technical": "answered", "compliance": "answered"},
+        built=(T, C),
+        synthesizer_calls=1,
+        detector_calls=1,
+        conflicts=[],
+        degraded=["conflict_detection"],
+        overall_level="high",
+    ),
+    FlowCase(
+        name="escalation_repo_down",
+        query=QUESTION,
+        classifier=[classify((T, "Deploy steps?"), (C, "Which checks?"))],
+        grader={T: [relevant("c1")], C: [relevant(), relevant()]},
+        generator={T: [answer(ROLLBACK)]},
+        synthesizer=[text("Run rollctl rollback [1]. The checks are not documented.")],
+        expected_path=NO_EVIDENCE_PAIR,
+        expected_status={"technical": "answered", "compliance": "no_evidence"},
+        built=(T, C),
+        synthesizer_calls=1,
+        repository_down=True,
+        escalations=[("compliance", "no_evidence", False)],
+        answer_contains=("Please contact Compliance office (#compliance).",),
     ),
 ]

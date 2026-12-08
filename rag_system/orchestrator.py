@@ -3,8 +3,8 @@
 The graph (LangGraph)::
 
     START -> classify -+- out of scope ---------------------> out_of_scope -> END
-                       +- built domains are needed --------> <domain>_agent -> synthesize -> END
-                       +- only unbuilt domains ------------> synthesize -> END
+                       +- built domains are needed --------> <domain>_agent -> assess -> synthesize
+                       +- only unbuilt domains ------------> assess -> synthesize -> END
 
 The routing edge returns the list of agent nodes to run; LangGraph runs them concurrently in
 one step and ``synthesize`` waits for all of them. There is exactly one sub-question per
@@ -20,8 +20,11 @@ Design points:
   run over its time limit ``status="timeout"``. Cancellation is never contained.
 - ``domain_answers`` has an ``operator.add`` reducer, so nodes *append* their answers; several
   agents can write to it in the same step without overwriting each other.
-- Domains the classifier asks for that have no agent yet are reported as ``unavailable``,
-  so the answer says honestly which part cannot be answered.
+- Domains the classifier asks for that have no agent yet are reported as ``unavailable``
+  (added by ``assess``), so the answer says honestly which part cannot be answered.
+- ``assess`` detects and resolves conflicts, scores confidence and records escalations (see
+  ``assessment.py``); ``synthesize`` then leaves out low-confidence domains and appends the
+  deterministic footer.
 - ``Orchestrator.run`` is the only entry point; the API, scripts and tests all use it.
 """
 
@@ -37,6 +40,15 @@ from typing import Annotated, Any, Protocol, TypedDict, cast
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from rag_system.assessment import (
+    Assessment,
+    Assessor,
+    assessment_debug,
+    confidence_out,
+    conflicts_out,
+    escalation_out,
+    synthesis_guidance,
+)
 from rag_system.domains import DOMAINS, DomainConfig
 from rag_system.models import Domain
 from rag_system.query_classifier import QueryClassifier
@@ -45,9 +57,11 @@ from rag_system.schemas import (
     AgentRequest,
     AnswerStatus,
     ClassificationResult,
+    ConfidenceOut,
     DomainAnswer,
     DomainRunner,
     DomainStatus,
+    EscalationOut,
     QueryResponse,
 )
 from rag_system.synthesis import SynthesisResult, Synthesizer
@@ -63,6 +77,7 @@ class OrchestratorState(TypedDict, total=False):
     query: str
     classification: ClassificationResult
     domain_answers: Annotated[list[DomainAnswer], operator.add]
+    assessment: Assessment
     final: SynthesisResult
 
 
@@ -172,10 +187,11 @@ def make_agent_node(
     return _ContainedAgent(domain, runner, config, policy)
 
 
-def build_orchestrator_graph(
+def build_orchestrator_graph(  # noqa: PLR0913, PLR0917 - one collaborator per node, all injected
     classifier: QueryClassifier,
     runners: Mapping[Domain, DomainRunner],
     synthesizer: Synthesizer,
+    assessor: Assessor,
     domain_configs: Mapping[Domain, DomainConfig],
     policy: AgentPolicy = AgentPolicy(),
 ) -> OrchestratorGraph:
@@ -195,7 +211,7 @@ def build_orchestrator_graph(
     async def out_of_scope(state: OrchestratorState) -> dict[str, Any]:
         return {"final": SynthesisResult(answer=out_of_scope_text(domain_configs))}
 
-    async def synthesize(state: OrchestratorState) -> dict[str, Any]:
+    async def assess(state: OrchestratorState) -> dict[str, Any]:
         classification = state["classification"].classification
         unavailable = [
             DomainAnswer(
@@ -205,28 +221,37 @@ def build_orchestrator_graph(
             if sq.domain not in runners
         ]
         answers = [*state.get("domain_answers", []), *unavailable]
-        final = await synthesizer.synthesize(state["query"], answers)
-        return {"domain_answers": unavailable, "final": final}
+        assessment = await assessor.assess(state["query_id"], answers)
+        return {"domain_answers": unavailable, "assessment": assessment}
+
+    async def synthesize(state: OrchestratorState) -> dict[str, Any]:
+        assessment = state["assessment"]
+        final = await synthesizer.synthesize(
+            state["query"], assessment.answers, synthesis_guidance(assessment)
+        )
+        return {"final": final}
 
     def route(state: OrchestratorState) -> list[str] | str:
         classification = state["classification"].classification
         if not classification.in_scope:
             return "out_of_scope"
         built = [node_name(d) for d in classification.domains if d in runners]
-        return built or "synthesize"
+        return built or "assess"
 
     graph = StateGraph(OrchestratorState)
     graph.add_node("classify", classify)
     graph.add_node("out_of_scope", out_of_scope)
+    graph.add_node("assess", assess)
     graph.add_node("synthesize", synthesize)
     agent_nodes = [node_name(d) for d in runners]
     for domain, runner in runners.items():
         graph.add_node(
             node_name(domain), make_agent_node(domain, runner, domain_configs[domain], policy)
         )
-        graph.add_edge(node_name(domain), "synthesize")
+        graph.add_edge(node_name(domain), "assess")
     graph.add_edge(START, "classify")
-    graph.add_conditional_edges("classify", route, ["out_of_scope", "synthesize", *agent_nodes])
+    graph.add_conditional_edges("classify", route, ["out_of_scope", "assess", *agent_nodes])
+    graph.add_edge("assess", "synthesize")
     graph.add_edge("out_of_scope", END)
     graph.add_edge("synthesize", END)
     return graph.compile()
@@ -235,16 +260,17 @@ def build_orchestrator_graph(
 class Orchestrator:
     """Runs a question through classify -> agents -> synthesize and returns the API response."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - one collaborator per graph node, all injected
         self,
         classifier: QueryClassifier,
         runners: Mapping[Domain, DomainRunner],
         synthesizer: Synthesizer,
+        assessor: Assessor,
         domain_configs: Mapping[Domain, DomainConfig] = DOMAINS,
         policy: AgentPolicy = AgentPolicy(),
     ) -> None:
         self.graph = build_orchestrator_graph(
-            classifier, runners, synthesizer, domain_configs, policy
+            classifier, runners, synthesizer, assessor, domain_configs, policy
         )
 
     async def run(
@@ -274,6 +300,7 @@ class Orchestrator:
         final = state["final"]
         answers = sorted(state.get("domain_answers", []), key=lambda a: a.domain)
         citations_used = final.citations_by_domain()
+        assessment = state.get("assessment")
         return QueryResponse(
             query_id=query_id,
             in_scope=classification.classification.in_scope,
@@ -291,14 +318,21 @@ class Orchestrator:
             ],
             classification_fallback=classification.classification_fallback,
             total_ms=total_ms,
-            debug=_debug(classification, final, answers) if debug else None,
+            confidence=confidence_out(assessment) if assessment else ConfidenceOut(),
+            conflicts=conflicts_out(assessment, final.citations) if assessment else [],
+            escalation=escalation_out(assessment) if assessment else EscalationOut(),
+            debug=_debug(classification, final, answers, assessment) if debug else None,
         )
 
 
 def _debug(
-    classification: ClassificationResult, final: SynthesisResult, answers: list[DomainAnswer]
+    classification: ClassificationResult,
+    final: SynthesisResult,
+    answers: list[DomainAnswer],
+    assessment: Assessment | None,
 ) -> dict[str, Any]:
     return {
+        "assessment": assessment_debug(assessment) if assessment else None,
         "classification": classification.model_dump(mode="json"),
         "signals": {a.domain: a.signals.model_dump() for a in answers},
         "errors": {a.domain: a.error for a in answers if a.error},

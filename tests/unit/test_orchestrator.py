@@ -14,6 +14,7 @@ from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import Citation, Claim, Classification, DomainAnswer, SubQuery
 from rag_system.synthesis import Synthesizer
 from rag_system.utils import QueryIdFilter, query_id_var
+from tests.fakes import STRONG_SIGNALS, make_assessor
 
 
 def classification(*routes: tuple[Domain, str], in_scope: bool = True) -> Classification:
@@ -42,7 +43,12 @@ def technical_answer(sub_query: str = "tech question") -> DomainAnswer:
         ],
     )
     return DomainAnswer(
-        domain="technical", sub_query=sub_query, status="answered", answer="x", claims=[claim]
+        domain="technical",
+        sub_query=sub_query,
+        status="answered",
+        answer="x",
+        claims=[claim],
+        signals=STRONG_SIGNALS,
     )
 
 
@@ -69,6 +75,7 @@ class Harness:
             classifier=QueryClassifier(RunnableLambda(lambda _: verdict), DOMAINS),
             runners={Domain.TECHNICAL: technical},
             synthesizer=Synthesizer(RunnableLambda(synthesis_llm), DOMAINS),
+            assessor=make_assessor(),
         )
 
     async def ask(self, query="How do I roll back?", **kwargs):

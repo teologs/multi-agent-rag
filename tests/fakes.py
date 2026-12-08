@@ -10,7 +10,14 @@ from typing import Any, override
 from uuid import UUID
 
 from langchain_core.embeddings import Embeddings
+from langchain_core.runnables import Runnable, RunnableConfig
 
+from rag_system.assessment import Assessor, ResolutionSettings, WeightProvider
+from rag_system.confidence import ConfidenceThresholds
+from rag_system.conflicts import ConflictDetector, DetectedConflicts
+from rag_system.domains import DOMAINS
+from rag_system.escalation import Escalator
+from rag_system.escalation_store import EscalationRepository
 from rag_system.models import (
     Authority,
     ChunkInput,
@@ -21,7 +28,7 @@ from rag_system.models import (
     SearchMode,
     chunk_uuid,
 )
-from rag_system.schemas import EscalationItem
+from rag_system.schemas import ConfidenceSignals, EscalationItem
 from rag_system.vector_store import VectorStoreManager, check_search_args, rrf_fuse
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -252,6 +259,38 @@ class FailingEscalationRepository:
         if self.delay:
             await asyncio.sleep(self.delay)
         raise self.error
+
+
+# Evidence that scores high under ``TEST_THRESHOLDS``: tests that are not about confidence use it.
+STRONG_SIGNALS = ConfidenceSignals(
+    top_dense_similarity=0.8, retrieved=2, relevant=2, citation_coverage=1.0, attempts=1
+)
+TEST_THRESHOLDS = ConfidenceThresholds(high=0.7, low=0.4, sim_low=0.2, sim_high=0.6)
+
+
+class NoConflicts(Runnable[Any, Any]):
+    """A conflict-detector model that always reports no conflicts, and counts its calls."""
+
+    def __init__(self) -> None:
+        self.calls: list[Any] = []
+
+    def invoke(self, input: Any, config: RunnableConfig | None = None, **kwargs: Any) -> Any:
+        self.calls.append(input)
+        return DetectedConflicts(conflicts=[])
+
+
+def make_assessor(
+    detector_llm: Runnable[Any, Any] | None = None,
+    repository: EscalationRepository | None = None,
+    weights: WeightProvider | None = None,
+) -> Assessor:
+    """A real ``Assessor`` on fakes: no conflicts found, tickets kept in memory, weights 1.0."""
+    return Assessor(
+        ConflictDetector(detector_llm or NoConflicts()),
+        Escalator(repository or InMemoryEscalationRepository(), DOMAINS),
+        ResolutionSettings({"official": 1.0, "wiki": 0.5}, 0.15, TEST_THRESHOLDS),
+        weights,
+    )
 
 
 def make_chunk(  # noqa: PLR0913 - a test factory with one keyword per field

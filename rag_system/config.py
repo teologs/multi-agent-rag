@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     request_timeout_s: float = Field(60, gt=0)  # one whole request (504 when exceeded)
     vector_backend: Literal["pgvector"] = "pgvector"  # which VectorStoreManager strategy to use
     db_pool_max_size: int = Field(12, ge=1)  # pool connections; see the sizing rule above
+    db_app_pool_size: int = Field(3, ge=1)  # pool for tickets and logs (separate from searches)
     db_pool_timeout_s: float = Field(10, gt=0)  # waiting for a free connection
     db_connect_timeout_s: int = Field(3, ge=1)  # one connection attempt (whole seconds)
     db_statement_timeout_ms: int = Field(5000, gt=0)  # one SQL statement

@@ -13,11 +13,16 @@ import logging
 from collections.abc import Awaitable, Callable
 from functools import partial
 
+from rag_system.assessment import Assessor, ResolutionSettings, WeightProvider
+from rag_system.confidence import ConfidenceThresholds
 from rag_system.config import Settings
-from rag_system.db import DbLimits
+from rag_system.conflicts import ConflictDetector, DetectedConflicts
+from rag_system.db import ConnectionSource, DbLimits, LazyPool
 from rag_system.domain_agents import DomainAgentDeps, make_runner
 from rag_system.domains import DOMAINS
 from rag_system.errors import ConfigurationError
+from rag_system.escalation import Escalator
+from rag_system.escalation_store import PgEscalationRepository
 from rag_system.llm import (
     PROVIDER_OUTAGE_ERRORS,
     get_chat_model,
@@ -59,6 +64,20 @@ async def _open_pgvector(settings: Settings) -> VectorStoreManager:
 _BACKENDS: dict[str, Callable[[Settings], Awaitable[VectorStoreManager]]] = {
     "pgvector": _open_pgvector,
 }
+
+
+def create_connections(settings: Settings) -> LazyPool:
+    """A small lazily opened pool for the application's own tables (tickets and, later, logs)."""
+    return LazyPool(
+        settings.postgres_dsn,
+        dimensions=settings.embedding_dimensions,
+        limits=DbLimits(
+            pool_max_size=settings.db_app_pool_size,
+            pool_timeout_s=settings.db_pool_timeout_s,
+            connect_timeout_s=settings.db_connect_timeout_s,
+            statement_timeout_ms=settings.db_statement_timeout_ms,
+        ),
+    )
 
 
 def create_vector_store(settings: Settings) -> VectorStoreManager:
@@ -127,12 +146,53 @@ def create_agent_policy(settings: Settings) -> AgentPolicy:
     return AgentPolicy(timeout_s=settings.agent_timeout_s, fault_domains=faults)
 
 
-def create_orchestrator(settings: Settings, retriever: Retriever) -> Orchestrator:
-    """The production orchestrator: real models, the enabled domains' agents, the retriever."""
+def create_thresholds(settings: Settings) -> ConfidenceThresholds:
+    """The calibrated confidence boundaries; ``ConfigurationError`` if they cannot be ordered."""
+    return ConfidenceThresholds(
+        high=settings.conf_high,
+        low=settings.conf_low,
+        sim_low=settings.conf_sim_low,
+        sim_high=settings.conf_sim_high,
+    )
+
+
+def create_assessor(
+    settings: Settings,
+    connections: ConnectionSource,
+    weights: WeightProvider | None = None,
+) -> Assessor:
+    """The assess step: conflict detector, resolution settings, escalator and weights."""
+    detector = ConflictDetector(
+        get_structured_model(settings, DetectedConflicts), timeout_s=settings.conflict_timeout_s
+    )
+    escalator = Escalator(
+        PgEscalationRepository(connections),
+        DOMAINS,
+        timeout_s=settings.escalation_timeout_s,
+    )
+    resolution = ResolutionSettings(
+        authority_weights={
+            "official": settings.authority_weight_official,
+            "wiki": settings.authority_weight_wiki,
+        },
+        margin=settings.conflict_margin,
+        thresholds=create_thresholds(settings),
+    )
+    return Assessor(detector, escalator, resolution, weights)
+
+
+def create_orchestrator(
+    settings: Settings, retriever: Retriever, connections: ConnectionSource
+) -> Orchestrator:
+    """The production orchestrator: real models, the enabled domains' agents, the retriever.
+
+    ``connections`` serve the application's own tables (tickets); the caller closes them.
+    """
     return Orchestrator(
         classifier=create_classifier(settings),
         runners=create_runners(settings, retriever),
         synthesizer=create_synthesizer(settings),
+        assessor=create_assessor(settings, connections),
         domain_configs=DOMAINS,
         policy=create_agent_policy(settings),
     )

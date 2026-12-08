@@ -7,8 +7,10 @@ Tables:
   filter mistake cannot leak chunks across domains.
 """
 
+import asyncio
 import logging
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -148,3 +150,47 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
             """
         )
     logger.info("Database schema ready (vector dimensions=%s)", dimensions)
+
+
+class LazyPool:
+    """A pool that opens on first use, inside the running event loop, and creates the schema.
+
+    The application's own tables (tickets, logs) use this so that building the object graph
+    needs neither the network nor a running database. Opening failures are not cached: the
+    next call tries again. ``close`` is harmless when called twice or before any use.
+    """
+
+    def __init__(self, dsn: str, *, dimensions: int = 1536, limits: DbLimits = DbLimits()) -> None:
+        self._dsn = dsn
+        self._dimensions = dimensions
+        self._limits = limits
+        self._pool: AsyncConnectionPool[Any] | None = None
+        self._lock = asyncio.Lock()
+
+    async def _open(self) -> AsyncConnectionPool[Any]:
+        if self._pool is not None:
+            return self._pool
+        async with self._lock:
+            if self._pool is None:
+                pool = await create_pool(self._dsn, limits=self._limits)
+                try:
+                    await init_schema(pool, self._dimensions)
+                except BaseException:
+                    await pool.close()
+                    raise
+                self._pool = pool
+            return self._pool
+
+    @asynccontextmanager
+    async def connection(self) -> AsyncIterator[Any]:
+        """Borrow a connection, opening the pool first when needed."""
+        pool = await self._open()
+        async with pool.connection() as conn:
+            yield conn
+
+    async def close(self) -> None:
+        """Close the pool if it was ever opened."""
+        async with self._lock:
+            pool, self._pool = self._pool, None
+        if pool is not None:
+            await pool.close()

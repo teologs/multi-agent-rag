@@ -4,14 +4,15 @@ import pytest
 
 from rag_system.models import Domain
 from rag_system.orchestrator import AgentPolicy
-from tests.fakes import CannedRetriever, make_chunk
+from tests.fakes import CannedRetriever, FailingEscalationRepository, make_chunk
 from tests.flow.cases import CASES, FlowCase
 from tests.flow.scripted import FlowHarness, FlowScript
 
 
 def build(case: FlowCase) -> FlowHarness:
     retriever = CannedRetriever(
-        {
+        case.chunks
+        or {
             Domain.TECHNICAL: [
                 make_chunk("TECH-DEP-002", "Run rollctl rollback <service> --to-previous."),
                 make_chunk("TECH-API-002", "ERR-5021 means a downstream gateway timeout."),
@@ -24,10 +25,18 @@ def build(case: FlowCase) -> FlowHarness:
             ],
         }
     )
-    script = FlowScript(case.classifier, case.grader, case.generator, case.synthesizer)
+    script = FlowScript(
+        case.classifier, case.grader, case.generator, case.synthesizer, case.detector
+    )
     policy = AgentPolicy(timeout_s=case.agent_timeout_s, fault_domains=case.fault_domains)
+    repository = FailingEscalationRepository() if case.repository_down else None
     return FlowHarness(
-        script, retriever, built_domains=case.built, policy=policy, delays=case.delays
+        script,
+        retriever,
+        built_domains=case.built,
+        policy=policy,
+        delays=case.delays,
+        repository=repository,
     )
 
 
@@ -54,6 +63,31 @@ async def test_the_response_matches_the_case(case: FlowCase):
         assert {d.domain: d.citations_used for d in response.domains} == case.citations_used
     for expected_text in case.prompt_mentions:
         assert expected_text in harness.synthesizer_model.calls[0][1].content
+    for unexpected_text in case.prompt_excludes:
+        assert unexpected_text not in harness.synthesizer_model.calls[0][1].content
+    for expected_text in case.answer_contains:
+        assert expected_text in response.answer
+    assert_assessment(case, response, harness)
+
+
+def assert_assessment(case: FlowCase, response, harness: FlowHarness) -> None:
+    """The confidence, conflict and escalation facts of a case, where it states them."""
+    if case.overall_level is not None:
+        assert response.confidence.level == case.overall_level
+    if case.conflicts is not None:
+        assert [
+            (c.resolved, c.policy_conflict, c.winner_markers, c.other_markers)
+            for c in response.conflicts
+        ] == case.conflicts
+    if case.escalations is not None:
+        assert [
+            (i.domain, i.reason, i.ticket_id is not None) for i in response.escalation.items
+        ] == case.escalations
+        assert response.escalation.required is bool(case.escalations)
+    if case.detector_calls is not None:
+        assert len(getattr(harness.detector_model, "calls", [])) == case.detector_calls
+    if case.degraded is not None:
+        assert response.debug["assessment"]["degraded"] == case.degraded
 
 
 def test_there_are_at_least_ten_cases_with_unique_names():

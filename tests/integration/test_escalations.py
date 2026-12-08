@@ -5,7 +5,7 @@ import asyncio
 import psycopg
 import pytest
 
-from rag_system.db import create_pool, init_schema
+from rag_system.db import LazyPool, create_pool, init_schema
 from rag_system.errors import KnowledgeBaseUnavailable
 from rag_system.escalation_store import PgEscalationRepository
 from rag_system.schemas import EscalationItem
@@ -57,3 +57,14 @@ async def test_a_closed_pool_is_reported_as_knowledge_base_unavailable():
         await pool.close()
         with pytest.raises(KnowledgeBaseUnavailable):
             await PgEscalationRepository(pool).record("q1", [item()])
+
+
+async def test_a_lazy_pool_opens_on_first_use_creates_the_schema_and_closes_twice():
+    async with isolated_schema() as schema:
+        pool = LazyPool(f"{TEST_DSN}?options=-csearch_path%3D{schema}")
+        await pool.close()  # before any use: harmless
+        async with pool.connection() as conn:
+            cur = await conn.execute("SELECT count(*) AS n FROM escalations")
+            assert (await cur.fetchone())["n"] == 0
+        await pool.close()
+        await pool.close()

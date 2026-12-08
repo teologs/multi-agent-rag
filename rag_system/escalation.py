@@ -28,12 +28,6 @@ from rag_system.schemas import ConflictResolution, EscalationItem, EscalationRea
 
 logger = logging.getLogger(__name__)
 
-REASON_TEXT: dict[EscalationReason, str] = {
-    "no_evidence": "the knowledge base has no information on this",
-    "low_confidence": "the evidence found was too weak to state reliably",
-    "policy_conflict": "official documents contradict each other",
-}
-
 
 def _contact(configs: Mapping[Domain, DomainConfig], domain: str) -> str:
     try:

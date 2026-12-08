@@ -27,6 +27,7 @@ from rag_system.schemas import (
     DomainRunner,
 )
 from rag_system.synthesis import Synthesizer
+from tests.fakes import STRONG_SIGNALS, make_assessor
 from tests.unit.test_orchestrator import classification
 
 T, B, C = Domain.TECHNICAL, Domain.BUSINESS, Domain.COMPLIANCE
@@ -47,7 +48,12 @@ def answered(domain: Domain, sub_query: str = "q") -> DomainAnswer:
         claim_id=f"{domain.value}:0", text=f"A {domain.value} fact.", citations=[citation]
     )
     return DomainAnswer(
-        domain=domain.value, sub_query=sub_query, status="answered", answer="x", claims=[claim]
+        domain=domain.value,
+        sub_query=sub_query,
+        status="answered",
+        answer="x",
+        claims=[claim],
+        signals=STRONG_SIGNALS,
     )
 
 
@@ -74,6 +80,7 @@ def build(
         classifier=QueryClassifier(RunnableLambda(lambda _: verdict), DOMAINS),
         runners=runners,
         synthesizer=Synthesizer(synthesis, DOMAINS),
+        assessor=make_assessor(),
         policy=policy or AgentPolicy(),
     )
 

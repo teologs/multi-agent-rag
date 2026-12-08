@@ -103,9 +103,29 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
                 source_path    text,
                 created_at     timestamptz NOT NULL DEFAULT now(),
                 retired_at     timestamptz,
+                content_hash   text,
                 PRIMARY KEY (doc_id, version)
             )
             """
+        )
+        await conn.execute("ALTER TABLE documents ADD COLUMN IF NOT EXISTS content_hash text")
+        # At most one active version per document, enforced by the database. Data written before
+        # this rule may hold several: keep the newest active version of each and retire the rest,
+        # otherwise the index cannot be created.
+        repaired = await conn.execute(
+            """
+            UPDATE documents d SET status = 'retired', retired_at = now()
+            WHERE status = 'active' AND version < (
+                SELECT max(x.version) FROM documents x
+                WHERE x.doc_id = d.doc_id AND x.status = 'active'
+            )
+            """
+        )
+        if repaired.rowcount:
+            logger.warning("Retired %d older active document versions", repaired.rowcount)
+        await conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS documents_one_active_idx "
+            "ON documents (doc_id) WHERE status = 'active'"
         )
         for domain in Domain:
             table = chunk_table(domain)
@@ -160,10 +180,18 @@ class LazyPool:
     next call tries again. ``close`` is harmless when called twice or before any use.
     """
 
-    def __init__(self, dsn: str, *, dimensions: int = 1536, limits: DbLimits = DbLimits()) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        dimensions: int = 1536,
+        limits: DbLimits = DbLimits(),
+        schema: str | None = None,
+    ) -> None:
         self._dsn = dsn
         self._dimensions = dimensions
         self._limits = limits
+        self._schema = schema
         self._pool: AsyncConnectionPool[Any] | None = None
         self._lock = asyncio.Lock()
 
@@ -172,7 +200,7 @@ class LazyPool:
             return self._pool
         async with self._lock:
             if self._pool is None:
-                pool = await create_pool(self._dsn, limits=self._limits)
+                pool = await create_pool(self._dsn, schema=self._schema, limits=self._limits)
                 try:
                     await init_schema(pool, self._dimensions)
                 except BaseException:

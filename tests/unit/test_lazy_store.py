@@ -6,7 +6,14 @@ from collections.abc import Sequence
 import pytest
 
 from rag_system.errors import EmbeddingUnavailable, KnowledgeBaseUnavailable
-from rag_system.models import ChunkInput, DocStatus, DocumentRecord, Domain, RetrievedChunk
+from rag_system.models import (
+    ChunkInput,
+    DocStatus,
+    DocumentRecord,
+    Domain,
+    ReplaceResult,
+    RetrievedChunk,
+)
 from rag_system.vector_store import LazyVectorStore, VectorStoreManager
 
 
@@ -23,6 +30,15 @@ class FakeStore(VectorStoreManager):
     async def search(self, domain, query, **kwargs) -> list[RetrievedChunk]:
         self.searches += 1
         return []
+
+    async def replace_document(self, doc, chunks, *, content_hash, explicit_version=False):
+        return ReplaceResult(outcome="created", version=1)
+
+    async def get_versions(self, doc_id: str) -> list[DocumentRecord]:
+        return []
+
+    async def get_chunk(self, chunk_id):
+        return None
 
     async def retire_document(self, doc_id: str, version: int | None = None) -> int:
         return 0

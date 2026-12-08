@@ -163,7 +163,10 @@ def create_assessor(
 ) -> Assessor:
     """The assess step: conflict detector, resolution settings, escalator and weights."""
     detector = ConflictDetector(
-        get_structured_model(settings, DetectedConflicts), timeout_s=settings.conflict_timeout_s
+        get_structured_model(
+            settings, DetectedConflicts, primary_model=settings.llm_conflict_model
+        ),
+        timeout_s=settings.conflict_timeout_s,
     )
     escalator = Escalator(
         PgEscalationRepository(connections),

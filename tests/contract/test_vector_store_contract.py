@@ -5,9 +5,11 @@ function.
 """
 
 import asyncio
+from uuid import uuid4
 
 import pytest
 
+from rag_system.errors import DocumentConflict
 from rag_system.models import (
     Authority,
     ChunkInput,
@@ -72,9 +74,8 @@ async def test_a_retired_version_is_never_returned(store):
 
 
 async def test_retiring_one_version_leaves_other_versions_searchable(store):
-    await store.add_document(doc("A", version=1), chunks(ROLLBACK))
+    await store.add_document(doc("A", version=1, status=DocStatus.RETIRED), chunks(ROLLBACK))
     await store.add_document(doc("A", version=2), chunks(ROLLBACK))
-    assert await store.retire_document("A", version=1) == 1
     versions = {h.version for h in await store.search(T, "rollctl rollback canary", k=MAX_K)}
     assert versions == {2}
 
@@ -177,3 +178,117 @@ async def test_twenty_concurrent_searches_succeed_with_a_pool_of_four(
         *(pg_store.search(T, "rollctl rollback canary") for _ in range(20))
     )
     assert all(r and r[0].doc_id == "A" for r in results)
+
+
+# ---- replace_document: atomic, idempotent, one active version -----------------------------
+
+
+def replace(
+    store, text: str, *, version: int = 1, explicit: bool = False, digest: str | None = None
+):
+    return store.replace_document(
+        doc("A", version=version),
+        chunks(text),
+        content_hash=digest or f"hash-of-{text}",
+        explicit_version=explicit,
+    )
+
+
+async def test_the_first_replace_creates_version_one(store):
+    result = await replace(store, ROLLBACK)
+    assert (result.outcome, result.version, result.retired_versions, result.chunks) == (
+        "created",
+        1,
+        [],
+        1,
+    )
+    assert (await store.get_versions("A"))[0].content_hash == f"hash-of-{ROLLBACK}"
+
+
+async def test_the_same_content_again_is_unchanged_and_writes_nothing(store):
+    await replace(store, ROLLBACK)
+    result = await replace(store, ROLLBACK)
+    assert (result.outcome, result.version, result.chunks) == ("unchanged", 1, 0)
+    assert [d.version for d in await store.get_versions("A")] == [1]
+
+
+async def test_changed_content_makes_version_two_active_and_retires_version_one(store):
+    await replace(store, ROLLBACK)
+    result = await replace(store, TIMEOUT)
+    assert (result.outcome, result.version, result.retired_versions) == ("new_version", 2, [1])
+    versions = await store.get_versions("A")
+    assert [(d.version, d.status) for d in versions] == [
+        (1, DocStatus.RETIRED),
+        (2, DocStatus.ACTIVE),
+    ]
+    hits = await store.search(T, "rollctl rollback gateway timed out", k=MAX_K)
+    assert {h.version for h in hits} == {2}
+    assert {h.content for h in hits} == {TIMEOUT}
+
+
+async def test_an_explicit_stale_or_clashing_version_is_a_conflict(store):
+    await replace(store, ROLLBACK)
+    await replace(store, TIMEOUT)  # now version 2
+    with pytest.raises(DocumentConflict, match="version 2 already exists"):
+        await replace(store, "different", version=2, explicit=True)
+    with pytest.raises(DocumentConflict, match="version 1 already exists"):
+        await replace(store, "different", version=1, explicit=True)
+    await replace(store, "jump ahead", version=5, explicit=True)
+    with pytest.raises(DocumentConflict, match="older than the existing version 5"):
+        await replace(store, "into the gap", version=3, explicit=True)
+    assert [d.version for d in await store.get_versions("A")] == [1, 2, 5]
+
+
+async def test_an_explicit_version_with_the_same_hash_is_unchanged(store):
+    await replace(store, ROLLBACK)
+    result = await replace(store, ROLLBACK, version=1, explicit=True)
+    assert result.outcome == "unchanged"
+
+
+async def test_an_explicit_newer_version_is_used(store):
+    await replace(store, ROLLBACK)
+    result = await replace(store, TIMEOUT, version=5, explicit=True)
+    assert (result.version, result.retired_versions) == (5, [1])
+
+
+async def test_content_of_a_retired_document_is_new_again_after_a_retire(store):
+    await replace(store, ROLLBACK)
+    await store.retire_document("A")
+    result = await replace(store, ROLLBACK)
+    assert (result.outcome, result.version) == ("new_version", 2)
+    assert await doc_ids(store, "rollctl rollback canary") == ["A"]
+
+
+async def test_a_second_active_version_through_add_document_is_a_conflict(store):
+    await store.add_document(doc("A", version=1), chunks(ROLLBACK))
+    with pytest.raises(DocumentConflict):
+        await store.add_document(doc("A", version=2), chunks(TIMEOUT))
+
+
+async def test_get_versions_of_an_unknown_document_is_empty(store):
+    assert await store.get_versions("NOPE") == []
+
+
+async def test_a_chunk_is_found_by_id_also_after_its_document_was_retired(store):
+    await replace(store, ROLLBACK)
+    hit = (await store.search(T, "rollctl rollback canary"))[0]
+    found = await store.get_chunk(hit.chunk_id)
+    assert (found.doc_id, found.version, found.document_status) == ("A", 1, DocStatus.ACTIVE)
+    assert found.content == ROLLBACK
+    assert found.domain == T
+    await replace(store, TIMEOUT)  # retires version 1
+    old = await store.get_chunk(hit.chunk_id)
+    assert old.document_status == DocStatus.RETIRED
+    assert old.version == 1
+
+
+async def test_an_unknown_chunk_id_is_none(store):
+    assert await store.get_chunk(uuid4()) is None
+
+
+async def test_concurrent_replaces_of_one_document_give_distinct_versions_and_one_active(store):
+    results = await asyncio.gather(*(replace(store, f"content number {n}") for n in range(5)))
+    assert sorted(r.version for r in results) == [1, 2, 3, 4, 5]
+    versions = await store.get_versions("A")
+    assert [d.version for d in versions] == [1, 2, 3, 4, 5]
+    assert [d.version for d in versions if d.status == DocStatus.ACTIVE] == [5]

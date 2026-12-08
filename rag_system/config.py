@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     postgres_dsn: str = "postgresql://rag:rag@localhost:5433/rag"
     log_level: str = "INFO"
     llm_classifier_model: str | None = None  # a smaller model for routing; default: primary
+    llm_conflict_model: str | None = None  # model for conflict detection; default: primary
     max_query_chars: int = Field(2000, gt=0)
     request_timeout_s: float = Field(60, gt=0)  # one whole request (504 when exceeded)
     vector_backend: Literal["pgvector"] = "pgvector"  # which VectorStoreManager strategy to use
@@ -70,7 +71,7 @@ class Settings(BaseSettings):
     conf_low: float = Field(0.40, ge=0)
     conf_sim_low: float = 0.25
     conf_sim_high: float = 0.60
-    conflict_timeout_s: float = Field(15, gt=0)  # the conflict detector; on expiry: skipped
+    conflict_timeout_s: float = Field(25, gt=0)  # the conflict detector; on expiry: skipped
     escalation_timeout_s: float = Field(3, gt=0)  # recording tickets; on expiry: no ticket id
     authority_weight_official: float = Field(1.0, ge=0)  # source authority in conflict scoring
     authority_weight_wiki: float = Field(0.5, ge=0)

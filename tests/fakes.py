@@ -16,20 +16,28 @@ from rag_system.assessment import Assessor, ResolutionSettings, WeightProvider
 from rag_system.confidence import ConfidenceThresholds
 from rag_system.conflicts import ConflictDetector, DetectedConflicts
 from rag_system.domains import DOMAINS
+from rag_system.errors import DocumentConflict
 from rag_system.escalation import Escalator
 from rag_system.escalation_store import EscalationRepository
 from rag_system.models import (
     Authority,
     ChunkInput,
+    ChunkRecord,
     DocStatus,
     DocumentRecord,
     Domain,
+    ReplaceResult,
     RetrievedChunk,
     SearchMode,
     chunk_uuid,
 )
 from rag_system.schemas import ConfidenceSignals, EscalationItem
-from rag_system.vector_store import VectorStoreManager, check_search_args, rrf_fuse
+from rag_system.vector_store import (
+    VectorStoreManager,
+    check_search_args,
+    plan_replacement,
+    rrf_fuse,
+)
 
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -119,12 +127,21 @@ class InMemoryVectorStore(VectorStoreManager):
         self._embeddings = embeddings or HashingEmbeddings()
         self._documents: dict[tuple[str, int], DocumentRecord] = {}
         self._chunks: dict[tuple[str, int], list[_StoredChunk]] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    async def _embed(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> list[list[float]]:
+        texts = [f"{doc.title}\n{c.content}" for c in chunks]
+        return await self._embeddings.aembed_documents(texts) if texts else []
 
     @override
     async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
-        texts = [f"{doc.title}\n{c.content}" for c in chunks]
-        vectors = await self._embeddings.aembed_documents(texts) if texts else []
+        vectors = await self._embed(doc, chunks)
         key = (doc.doc_id, doc.version)
+        if doc.status == DocStatus.ACTIVE and any(
+            d.doc_id == doc.doc_id and d.version != doc.version and d.status == DocStatus.ACTIVE
+            for d in self._documents.values()
+        ):
+            raise DocumentConflict(f"{doc.doc_id} already has another active version")
         stored = doc.model_copy()  # one record shared by the document and its chunks
         self._documents[key] = stored
         self._chunks[key] = [
@@ -197,6 +214,74 @@ class InMemoryVectorStore(VectorStoreManager):
             )
             for cid in top
         ]
+
+    @override
+    async def replace_document(
+        self,
+        doc: DocumentRecord,
+        chunks: Sequence[ChunkInput],
+        *,
+        content_hash: str,
+        explicit_version: bool = False,
+    ) -> ReplaceResult:
+        vectors = await self._embed(doc, chunks)
+        async with self._locks.setdefault(doc.doc_id, asyncio.Lock()):
+            existing = [
+                (version, stored.status, stored.content_hash)
+                for (stored_id, version), stored in self._documents.items()
+                if stored_id == doc.doc_id
+            ]
+            plan = plan_replacement(
+                existing, doc.version if explicit_version else None, content_hash
+            )
+            if plan.outcome == "unchanged":
+                return ReplaceResult(outcome="unchanged", version=plan.version)
+            for version in plan.retire:
+                self._documents[(doc.doc_id, version)].status = DocStatus.RETIRED
+            stored = doc.model_copy(
+                update={
+                    "version": plan.version,
+                    "status": DocStatus.ACTIVE,
+                    "content_hash": content_hash,
+                }
+            )
+            key = (doc.doc_id, plan.version)
+            self._documents[key] = stored
+            self._chunks[key] = [
+                _StoredChunk(stored, c, v) for c, v in zip(chunks, vectors, strict=True)
+            ]
+        return ReplaceResult(
+            outcome=plan.outcome,
+            version=plan.version,
+            retired_versions=list(plan.retire),
+            chunks=len(chunks),
+        )
+
+    @override
+    async def get_versions(self, doc_id: str) -> list[DocumentRecord]:
+        return [
+            d.model_copy()
+            for (stored_id, _), d in sorted(self._documents.items())
+            if stored_id == doc_id
+        ]
+
+    @override
+    async def get_chunk(self, chunk_id: UUID) -> ChunkRecord | None:
+        for stored_chunks in self._chunks.values():
+            for stored in stored_chunks:
+                if stored.chunk_id == chunk_id:
+                    doc = stored.doc
+                    return ChunkRecord(
+                        chunk_id=chunk_id,
+                        doc_id=doc.doc_id,
+                        version=doc.version,
+                        domain=doc.domain,
+                        title=doc.title,
+                        section=stored.chunk.section,
+                        content=stored.chunk.content,
+                        document_status=doc.status,
+                    )
+        return None
 
     @override
     async def retire_document(self, doc_id: str, version: int | None = None) -> int:

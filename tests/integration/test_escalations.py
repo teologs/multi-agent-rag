@@ -61,7 +61,7 @@ async def test_a_closed_pool_is_reported_as_knowledge_base_unavailable():
 
 async def test_a_lazy_pool_opens_on_first_use_creates_the_schema_and_closes_twice():
     async with isolated_schema() as schema:
-        pool = LazyPool(f"{TEST_DSN}?options=-csearch_path%3D{schema}")
+        pool = LazyPool(TEST_DSN, schema=schema)
         await pool.close()  # before any use: harmless
         async with pool.connection() as conn:
             cur = await conn.execute("SELECT count(*) AS n FROM escalations")

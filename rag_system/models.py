@@ -6,6 +6,7 @@ These Pydantic classes are the contract between components: the vector store ret
 
 from datetime import date
 from enum import StrEnum
+from typing import Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, Field
@@ -98,3 +99,15 @@ class ChunkRecord(BaseModel):
     section: str
     content: str
     document_status: DocStatus
+
+
+ReplaceOutcome = Literal["created", "new_version", "unchanged"]
+
+
+class ReplaceResult(BaseModel):
+    """What ``replace_document`` did."""
+
+    outcome: ReplaceOutcome
+    version: int = Field(description="The active version after the call")
+    retired_versions: list[int] = Field(default_factory=list)
+    chunks: int = Field(default=0, description="Chunks stored (0 when unchanged)")

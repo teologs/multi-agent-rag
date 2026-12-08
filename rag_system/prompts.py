@@ -33,6 +33,9 @@ GENERATOR_RULES = f"""Answer the question using ONLY the provided chunks.
 - Write a concise answer.
 - List the facts of your answer as claims. Each claim is one self-contained statement and
   must list the ids of the chunks that support it. Never cite an id you were not given.
+- If chunks from different documents say different things about the same point, write one
+  separate claim for each version, each with its own chunk ids. Never merge them into one
+  claim and never pick one silently: a later step compares the claims.
 - If the chunks do not answer part of the question, say so in missing_info. Never fill gaps
   with outside knowledge or guesses.
 - Keep identifiers (error codes, policy ids, command names) exactly as written in the chunks.

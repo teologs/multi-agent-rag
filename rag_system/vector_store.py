@@ -25,20 +25,30 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol, Self, cast, override
+from typing import Any, Literal, Protocol, Self, cast, override
+from uuid import UUID
 
 import psycopg
+import psycopg.errors
 from langchain_core.embeddings import Embeddings
+from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
 from rag_system.db import DbLimits, chunk_table, create_pool, init_schema
-from rag_system.errors import EmbeddingUnavailable, KnowledgeBaseUnavailable, RagError
+from rag_system.errors import (
+    DocumentConflict,
+    EmbeddingUnavailable,
+    KnowledgeBaseUnavailable,
+    RagError,
+)
 from rag_system.models import (
     Authority,
     ChunkInput,
+    ChunkRecord,
     DocStatus,
     DocumentRecord,
     Domain,
+    ReplaceResult,
     RetrievedChunk,
     SearchMode,
     chunk_uuid,
@@ -52,6 +62,10 @@ MAX_K = 20  # most chunks one search may return
 MAX_FETCH_K = 60  # most candidates a search leg may fetch when an agent widens its search
 DEFAULT_K = 4
 MIN_FETCH_K = 10
+
+_DOCUMENT_COLUMNS = (
+    "doc_id, version, domain, title, status, authority, effective_date, source_path, content_hash"
+)
 
 # Words, IDs and codes: "SEC-POL-012", "ERR-5021", "payment-gateway-v2", "v1.2".
 _TOKEN = re.compile(r"[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
@@ -147,6 +161,51 @@ def check_search_args(
     return max(fetch_k or max(3 * k, MIN_FETCH_K), k)
 
 
+@dataclass(frozen=True)
+class ReplacePlan:
+    """What ``replace_document`` will do, decided from the versions that already exist."""
+
+    outcome: Literal["created", "new_version", "unchanged"]
+    version: int  # the version that is active afterwards
+    retire: tuple[int, ...] = ()
+
+
+def plan_replacement(
+    existing: Sequence[tuple[int, DocStatus, str | None]],
+    explicit_version: int | None,
+    content_hash: str,
+) -> ReplacePlan:
+    """Decide how a document with ``content_hash`` replaces the stored versions (pure).
+
+    ``existing`` is ``(version, status, content_hash)`` of every stored version. The rules:
+
+    - the newest active version has the same hash: unchanged (nothing is written);
+    - an explicit version that exists: unchanged if the hash is equal, otherwise a conflict;
+    - an explicit version below the highest existing one: a conflict (history is never rewritten);
+    - otherwise the new version is the explicit one, or the highest existing plus one, and
+      every active version is retired.
+
+    Raises ``DocumentConflict``.
+    """
+    active = sorted(v for v, s, _ in existing if s == DocStatus.ACTIVE)
+    hashes = {v: h for v, _, h in existing}
+    if active and hashes[active[-1]] == content_hash:
+        return ReplacePlan("unchanged", active[-1])
+    highest = max(hashes, default=0)
+    version = highest + 1
+    if explicit_version is not None:
+        if explicit_version in hashes:
+            if hashes[explicit_version] == content_hash:
+                return ReplacePlan("unchanged", explicit_version)
+            raise DocumentConflict(f"version {explicit_version} already exists")
+        if explicit_version < highest:
+            raise DocumentConflict(
+                f"version {explicit_version} is older than the existing version {highest}"
+            )
+        version = explicit_version
+    return ReplacePlan("new_version" if existing else "created", version, tuple(active))
+
+
 class Retriever(Protocol):
     """The read role: what a domain agent may do with the knowledge base."""
 
@@ -169,6 +228,25 @@ class DocumentStore(Protocol):
 
     async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
         """Store (or update) one document version and its chunks, atomically."""
+        ...
+
+    async def replace_document(
+        self,
+        doc: DocumentRecord,
+        chunks: Sequence[ChunkInput],
+        *,
+        content_hash: str,
+        explicit_version: bool = False,
+    ) -> ReplaceResult:
+        """Atomically make ``doc`` the one active version (see ``plan_replacement``)."""
+        ...
+
+    async def get_versions(self, doc_id: str) -> list[DocumentRecord]:
+        """Every stored version of a document, oldest first."""
+        ...
+
+    async def get_chunk(self, chunk_id: UUID) -> ChunkRecord | None:
+        """One chunk with its document's status, retired or not; None when unknown."""
         ...
 
     async def retire_document(self, doc_id: str, version: int | None = None) -> int:
@@ -209,6 +287,25 @@ class VectorStoreManager(ABC):
         filters: Mapping[str, str] | None = None,
     ) -> list[RetrievedChunk]:
         """Return the top ``k`` active chunks of ``domain`` for ``query``."""
+
+    @abstractmethod
+    async def replace_document(
+        self,
+        doc: DocumentRecord,
+        chunks: Sequence[ChunkInput],
+        *,
+        content_hash: str,
+        explicit_version: bool = False,
+    ) -> ReplaceResult:
+        """Atomically make ``doc`` the one active version (see ``plan_replacement``)."""
+
+    @abstractmethod
+    async def get_versions(self, doc_id: str) -> list[DocumentRecord]:
+        """Every stored version of a document, oldest first."""
+
+    @abstractmethod
+    async def get_chunk(self, chunk_id: UUID) -> ChunkRecord | None:
+        """One chunk with its document's status, retired or not; None when unknown."""
 
     @abstractmethod
     async def retire_document(self, doc_id: str, version: int | None = None) -> int:
@@ -283,6 +380,100 @@ class PgVectorStoreManager(VectorStoreManager):
     @_translate_db_errors
     async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
         # 1. Embed first: a slow network call must not happen inside a transaction.
+        vectors = await self._embed_chunks(doc, chunks)
+        # 2. One transaction: either the document and all its chunks are stored, or nothing.
+        try:
+            async with self._pool.connection() as conn, conn.transaction():
+                await conn.execute(
+                    """
+                    INSERT INTO documents
+                        (doc_id, version, domain, title, status, authority, effective_date,
+                         source_path, content_hash, retired_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NULL)
+                    ON CONFLICT (doc_id, version) DO UPDATE SET
+                        domain = EXCLUDED.domain, title = EXCLUDED.title,
+                        status = EXCLUDED.status, authority = EXCLUDED.authority,
+                        effective_date = EXCLUDED.effective_date,
+                        source_path = EXCLUDED.source_path,
+                        content_hash = EXCLUDED.content_hash, retired_at = NULL
+                    """,
+                    self._document_values(doc),
+                )
+                # Replace the chunk set (a re-ingested document may have fewer chunks than before).
+                await self._delete_chunks(conn, doc)
+                await self._insert_chunks(conn, doc, chunks, vectors)
+        except psycopg.errors.UniqueViolation as exc:
+            raise DocumentConflict(
+                f"{doc.doc_id} already has another active version; use replace_document"
+            ) from exc
+        logger.info("Stored %s v%s: %d chunks", doc.doc_id, doc.version, len(chunks))
+
+    @override
+    @_translate_db_errors
+    async def replace_document(
+        self,
+        doc: DocumentRecord,
+        chunks: Sequence[ChunkInput],
+        *,
+        content_hash: str,
+        explicit_version: bool = False,
+    ) -> ReplaceResult:
+        # Embeddings are computed before the lock: the lock must never wait on the network.
+        vectors = await self._embed_chunks(doc, chunks)
+        async with self._pool.connection() as conn, conn.transaction():
+            # One writer per document at a time; released at commit or rollback.
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (doc.doc_id,))
+            cur = await conn.execute(
+                "SELECT version, status, content_hash FROM documents WHERE doc_id = %s",
+                (doc.doc_id,),
+            )
+            existing = [
+                (r["version"], DocStatus(r["status"]), r["content_hash"])
+                for r in await cur.fetchall()
+            ]
+            plan = plan_replacement(
+                existing, doc.version if explicit_version else None, content_hash
+            )
+            if plan.outcome == "unchanged":
+                return ReplaceResult(outcome="unchanged", version=plan.version)
+            if plan.retire:  # before the insert: only one active version may exist at a time
+                await conn.execute(
+                    """
+                    UPDATE documents SET status = 'retired', retired_at = now()
+                    WHERE doc_id = %s AND status = 'active'
+                    """,
+                    (doc.doc_id,),
+                )
+            stored = doc.model_copy(
+                update={
+                    "version": plan.version,
+                    "status": DocStatus.ACTIVE,
+                    "content_hash": content_hash,
+                }
+            )
+            await conn.execute(
+                """
+                INSERT INTO documents
+                    (doc_id, version, domain, title, status, authority, effective_date,
+                     source_path, content_hash)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                self._document_values(stored),
+            )
+            await self._insert_chunks(conn, stored, chunks, vectors)
+        logger.info(
+            "Replaced %s: %s v%s, retired %s", doc.doc_id, plan.outcome, plan.version, plan.retire
+        )
+        return ReplaceResult(
+            outcome=plan.outcome,
+            version=plan.version,
+            retired_versions=list(plan.retire),
+            chunks=len(chunks),
+        )
+
+    async def _embed_chunks(
+        self, doc: DocumentRecord, chunks: Sequence[ChunkInput]
+    ) -> list[list[float]]:
         texts = [self._embedding_text(doc, c) for c in chunks]
         vectors = await self._embed_documents(texts) if texts else []
         for vector in vectors:
@@ -290,6 +481,36 @@ class PgVectorStoreManager(VectorStoreManager):
                 raise ValueError(
                     f"Embedding has {len(vector)} dimensions, tables expect {self._dimensions}"
                 )
+        return vectors
+
+    @staticmethod
+    def _document_values(doc: DocumentRecord) -> tuple[Any, ...]:
+        return (
+            doc.doc_id,
+            doc.version,
+            doc.domain.value,
+            doc.title,
+            doc.status.value,
+            doc.authority.value,
+            doc.effective_date,
+            doc.source_path,
+            doc.content_hash,
+        )
+
+    @staticmethod
+    async def _delete_chunks(conn: AsyncConnection[Any], doc: DocumentRecord) -> None:
+        await conn.execute(
+            f"DELETE FROM {chunk_table(doc.domain)} WHERE doc_id = %s AND version = %s",  # noqa: S608 - table from the Domain enum
+            (doc.doc_id, doc.version),
+        )
+
+    async def _insert_chunks(
+        self,
+        conn: AsyncConnection[Any],
+        doc: DocumentRecord,
+        chunks: Sequence[ChunkInput],
+        vectors: list[list[float]],
+    ) -> None:
         rows = [
             (
                 chunk_uuid(doc.doc_id, doc.version, c.chunk_index),
@@ -303,46 +524,39 @@ class PgVectorStoreManager(VectorStoreManager):
             )
             for c, vector in zip(chunks, vectors, strict=True)
         ]
-        table = chunk_table(doc.domain)
-        # 2. One transaction: either the document and all its chunks are stored, or nothing.
-        async with self._pool.connection() as conn, conn.transaction():
-            await conn.execute(
-                """
-                INSERT INTO documents
-                    (doc_id, version, domain, title, status, authority, effective_date,
-                     source_path, retired_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NULL)
-                ON CONFLICT (doc_id, version) DO UPDATE SET
-                    domain = EXCLUDED.domain, title = EXCLUDED.title, status = EXCLUDED.status,
-                    authority = EXCLUDED.authority, effective_date = EXCLUDED.effective_date,
-                    source_path = EXCLUDED.source_path, retired_at = NULL
-                """,
-                (
-                    doc.doc_id,
-                    doc.version,
-                    doc.domain.value,
-                    doc.title,
-                    doc.status.value,
-                    doc.authority.value,
-                    doc.effective_date,
-                    doc.source_path,
-                ),
+        async with conn.cursor() as cur:
+            await cur.executemany(
+                f"""
+                INSERT INTO {chunk_table(doc.domain)}
+                    (chunk_id, doc_id, version, chunk_index, section, content, embedding, tsv)
+                VALUES (%s, %s, %s, %s, %s, %s, %s::vector, to_tsvector('english', %s))
+                """,  # noqa: S608 - table from the Domain enum, values bound
+                rows,
             )
-            # Replace the chunk set (a re-ingested document may have fewer chunks than before).
-            await conn.execute(
-                f"DELETE FROM {table} WHERE doc_id = %s AND version = %s",  # noqa: S608 - table from the Domain enum
-                (doc.doc_id, doc.version),
-            )
-            async with conn.cursor() as cur:
-                await cur.executemany(
-                    f"""
-                    INSERT INTO {table}
-                        (chunk_id, doc_id, version, chunk_index, section, content, embedding, tsv)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s::vector, to_tsvector('english', %s))
-                    """,  # noqa: S608 - table from the Domain enum, values bound
-                    rows,
-                )
-        logger.info("Stored %s v%s: %d chunks", doc.doc_id, doc.version, len(rows))
+
+    @override
+    @_translate_db_errors
+    async def get_versions(self, doc_id: str) -> list[DocumentRecord]:
+        rows = await self._fetch(
+            f"SELECT {_DOCUMENT_COLUMNS} FROM documents WHERE doc_id = %s ORDER BY version",  # noqa: S608 - constant column list
+            (doc_id,),
+        )
+        return [DocumentRecord(**row) for row in rows]
+
+    @override
+    @_translate_db_errors
+    async def get_chunk(self, chunk_id: UUID) -> ChunkRecord | None:
+        selects = " UNION ALL ".join(
+            f"""
+            SELECT c.chunk_id, c.doc_id, c.version, c.section, c.content,
+                   d.domain, d.title, d.status AS document_status
+            FROM {chunk_table(domain)} c JOIN documents d USING (doc_id, version)
+            WHERE c.chunk_id = %(id)s
+            """  # noqa: S608 - table names come from the Domain enum
+            for domain in Domain
+        )
+        rows = await self._fetch(selects, {"id": chunk_id})
+        return ChunkRecord(**rows[0]) if rows else None
 
     @override
     @_translate_db_errors
@@ -371,7 +585,6 @@ class PgVectorStoreManager(VectorStoreManager):
             return deleted
 
     @override
-    @override
     @_translate_db_errors
     async def list_documents(
         self, domain: Domain | None = None, status: DocStatus | None = None
@@ -379,12 +592,12 @@ class PgVectorStoreManager(VectorStoreManager):
         domain_value = domain.value if domain else None
         status_value = status.value if status else None
         rows = await self._fetch(
-            """
-            SELECT doc_id, version, domain, title, status, authority, effective_date, source_path
+            f"""
+            SELECT {_DOCUMENT_COLUMNS}
             FROM documents
             WHERE (%s::text IS NULL OR domain = %s) AND (%s::text IS NULL OR status = %s)
             ORDER BY doc_id, version
-            """,
+            """,  # noqa: S608 - constant column list, values bound
             (domain_value, domain_value, status_value, status_value),
         )
         return [DocumentRecord(**row) for row in rows]
@@ -636,6 +849,27 @@ class LazyVectorStore(VectorStoreManager):
         return await (await self._store()).search(
             domain, query, k=k, fetch_k=fetch_k, mode=mode, filters=filters
         )
+
+    @override
+    async def replace_document(
+        self,
+        doc: DocumentRecord,
+        chunks: Sequence[ChunkInput],
+        *,
+        content_hash: str,
+        explicit_version: bool = False,
+    ) -> ReplaceResult:
+        return await (await self._store()).replace_document(
+            doc, chunks, content_hash=content_hash, explicit_version=explicit_version
+        )
+
+    @override
+    async def get_versions(self, doc_id: str) -> list[DocumentRecord]:
+        return await (await self._store()).get_versions(doc_id)
+
+    @override
+    async def get_chunk(self, chunk_id: UUID) -> ChunkRecord | None:
+        return await (await self._store()).get_chunk(chunk_id)
 
     @override
     async def retire_document(self, doc_id: str, version: int | None = None) -> int:

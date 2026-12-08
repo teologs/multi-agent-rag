@@ -12,7 +12,7 @@ that label to numbers, so the choice is deterministic, unit-testable and easy to
 
 import re
 
-from rag_system.domain_agents import DomainConfig
+from rag_system.domains import DomainConfig
 from rag_system.schemas import Complexity, RetrievalParams
 
 BASE_PARAMS: dict[Complexity, RetrievalParams] = {

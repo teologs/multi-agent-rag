@@ -6,13 +6,18 @@ details of unexpected failures stay in the server log, tagged with the same ``qu
 
 import logging
 from dataclasses import dataclass
+from http import HTTPStatus
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from rag_system.errors import RagError
+
 logger = logging.getLogger(__name__)
+
+RETRY_AFTER_S = "5"
 
 
 class ApiError(Exception):
@@ -60,6 +65,18 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def api_error(request: Request, exc: ApiError) -> JSONResponse:
         return _response(request, exc.status_code, _ErrorBody(exc.code, exc.message), exc.headers)
+
+    @app.exception_handler(RagError)
+    async def domain_error(request: Request, exc: RagError) -> JSONResponse:
+        # The one place where domain exceptions become HTTP responses.
+        if exc.http_status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            logger.error("%s: %s", exc.code, exc, exc_info=exc)
+        headers = (
+            {"Retry-After": RETRY_AFTER_S}
+            if exc.http_status == HTTPStatus.SERVICE_UNAVAILABLE
+            else None
+        )
+        return _response(request, exc.http_status, _ErrorBody(exc.code, str(exc)), headers)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -7,7 +7,7 @@ import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
-from rag_system.domain_agents import DOMAINS
+from rag_system.domains import DOMAINS
 from rag_system.models import Domain
 from rag_system.orchestrator import Orchestrator, out_of_scope_text
 from rag_system.query_classifier import QueryClassifier

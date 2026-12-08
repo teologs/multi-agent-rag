@@ -7,11 +7,11 @@ from langchain_core.runnables import RunnableLambda
 
 from rag_system.domain_agents import (
     NO_EVIDENCE_TEXT,
-    TECHNICAL,
     DomainAgentDeps,
     build_domain_agent,
     run_domain_agent,
 )
+from rag_system.domains import TECHNICAL
 from rag_system.models import Domain
 from rag_system.prompts import chunk_aliases, format_chunks, generator_messages, grader_messages
 from rag_system.schemas import GeneratedAnswer, GeneratedClaim, GradeResult, RetrievalParams

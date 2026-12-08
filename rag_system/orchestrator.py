@@ -29,18 +29,9 @@ from typing import Annotated, Any, Protocol, TypedDict, cast
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from rag_system.config import Settings
-from rag_system.domain_agents import (
-    DOMAINS,
-    TECHNICAL,
-    DomainConfig,
-    build_domain_agent,
-    default_deps,
-    run_domain_agent,
-)
-from rag_system.llm import get_chat_model
+from rag_system.domains import DOMAINS, DomainConfig
 from rag_system.models import Domain
-from rag_system.query_classifier import QueryClassifier, build_default_classifier
+from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import (
     ClassificationResult,
     DomainAnswer,
@@ -50,7 +41,6 @@ from rag_system.schemas import (
 )
 from rag_system.synthesis import SynthesisResult, Synthesizer
 from rag_system.utils import query_id_var
-from rag_system.vector_store import VectorStoreManager
 
 logger = logging.getLogger(__name__)
 
@@ -245,18 +235,3 @@ def _debug(
         "uncited_sentences": final.uncited_sentences,
         "synthesized_by_llm": final.used_llm,
     }
-
-
-def build_orchestrator(settings: Settings, store: VectorStoreManager) -> Orchestrator:
-    """Production wiring: real models and the given vector store."""
-    deps = default_deps(store)
-    agent = build_domain_agent(TECHNICAL, deps)
-
-    async def run_technical(sub_query: str, params: RetrievalParams) -> DomainAnswer:
-        return await run_domain_agent(agent, TECHNICAL, sub_query, params=params)
-
-    return Orchestrator(
-        classifier=build_default_classifier(DOMAINS, settings),
-        runners={Domain.TECHNICAL: run_technical},
-        synthesizer=Synthesizer(get_chat_model(), DOMAINS),
-    )

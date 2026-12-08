@@ -1,8 +1,8 @@
 """Model access layer: the only place that creates chat models and embeddings.
 
 Fallback chain: primary model (with built-in retries) -> same-provider fallback
-model -> optional second-provider model. Everything else calls ``get_chat_model()`` or
-``get_embeddings()``.
+model -> optional second-provider model. The composition root (``wiring``) calls
+``get_chat_model``, ``get_structured_model`` and ``get_embeddings``; nothing else builds models.
 """
 
 import importlib
@@ -16,7 +16,7 @@ from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from pydantic import BaseModel
 
-from rag_system.config import Settings, get_settings
+from rag_system.config import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -82,14 +82,14 @@ def _chat_models(settings: Settings, primary_model: str | None = None) -> list[B
     return models
 
 
-def get_chat_model() -> Runnable[Any, Any]:
+def get_chat_model(settings: Settings) -> Runnable[Any, Any]:
     """Chat model with the full fallback chain."""
-    primary, *fallbacks = _chat_models(get_settings())
+    primary, *fallbacks = _chat_models(settings)
     return build_chain(primary, fallbacks)
 
 
 def get_structured_model(
-    schema: type[BaseModel], *, primary_model: str | None = None
+    settings: Settings, schema: type[BaseModel], *, primary_model: str | None = None
 ) -> Runnable[Any, Any]:
     """Chat model that returns a validated ``schema`` object, with the full fallback chain.
 
@@ -99,18 +99,17 @@ def get_structured_model(
     ``with_structured_output`` is applied to **each** model *before* chaining the fallbacks:
     a fallback chain built first would hand the fallback models a plain-text request.
     """
-    models = _chat_models(get_settings(), primary_model)
+    models = _chat_models(settings, primary_model)
     primary, *fallbacks = (m.with_structured_output(schema) for m in models)
     return build_chain(primary, fallbacks)
 
 
-def get_embeddings() -> Embeddings:
+def get_embeddings(settings: Settings) -> Embeddings:
     """Embedding model (changing it means re-embedding every chunk)."""
-    s = get_settings()
     # `dimensions` shortens text-embedding-3-* vectors to the size our tables use (1536),
     # so the large model fits the same schema and stays indexable by HNSW (limit 2000).
     return OpenAIEmbeddings(
-        model=s.embedding_model,
-        openai_api_key=s.openai_api_key,  # the field name; "api_key" is only its alias
-        dimensions=s.embedding_dimensions,
+        model=settings.embedding_model,
+        openai_api_key=settings.openai_api_key,  # the field name; "api_key" is only its alias
+        dimensions=settings.embedding_dimensions,
     )

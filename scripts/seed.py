@@ -12,17 +12,17 @@ from pathlib import Path
 
 from rag_system.config import get_settings
 from rag_system.ingestion import domains_present, ingest_directory
-from rag_system.llm import get_embeddings
 from rag_system.utils import configure_logging
-from rag_system.vector_store import PgVectorStoreManager
+from rag_system.wiring import create_vector_store
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 async def main() -> int:
     """Create the schema and ingest every document under ``data/``."""
-    configure_logging(get_settings().log_level)
-    manager = await PgVectorStoreManager.from_settings(get_embeddings())
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    manager = create_vector_store(settings)
     try:
         records = await ingest_directory(manager, DATA_DIR)
     finally:

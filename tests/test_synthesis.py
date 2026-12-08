@@ -5,7 +5,7 @@ from typing import Any
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
-from rag_system.domain_agents import DOMAINS, TECHNICAL
+from rag_system.domains import DOMAINS, TECHNICAL
 from rag_system.schemas import Citation, Claim, DomainAnswer
 from rag_system.synthesis import (
     Synthesizer,

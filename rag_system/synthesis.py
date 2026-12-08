@@ -22,7 +22,7 @@ from typing import Any
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel, Field
 
-from rag_system.domain_agents import DomainConfig
+from rag_system.domains import DomainConfig
 from rag_system.models import Domain
 from rag_system.prompts import synthesis_messages
 from rag_system.schemas import CitationOut, DomainAnswer

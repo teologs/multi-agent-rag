@@ -9,11 +9,10 @@ recall and precision, and every mistake with the classifier's reasoning.
 import asyncio
 
 from rag_system.config import get_settings
-from rag_system.domain_agents import DOMAINS
-from rag_system.query_classifier import build_default_classifier
 from rag_system.routing_eval import RoutingCase, load_cases, score_routing
 from rag_system.schemas import ClassificationResult
 from rag_system.utils import configure_logging
+from rag_system.wiring import create_classifier
 
 CONCURRENCY = 4
 
@@ -21,7 +20,7 @@ CONCURRENCY = 4
 async def main() -> None:
     """Classify every labelled question and print the scores."""
     configure_logging("WARNING")
-    classifier = build_default_classifier(DOMAINS, get_settings())
+    classifier = create_classifier(get_settings())
     cases = load_cases()
     limit = asyncio.Semaphore(CONCURRENCY)
 

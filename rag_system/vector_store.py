@@ -15,18 +15,20 @@ Rules enforced here, in one place:
 """
 
 import asyncio
+import functools
 import logging
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, cast, override
+from typing import Any, Self, cast, override
 
+import psycopg
 from langchain_core.embeddings import Embeddings
 from psycopg_pool import AsyncConnectionPool
 
-from rag_system.config import get_settings
 from rag_system.db import chunk_table, create_pool, init_schema
+from rag_system.errors import EmbeddingUnavailable, KnowledgeBaseUnavailable
 from rag_system.models import (
     Authority,
     ChunkInput,
@@ -71,6 +73,26 @@ def rrf_fuse(rankings: Sequence[Sequence[Any]], k: int = RRF_K) -> dict[Any, flo
         for position, item in enumerate(ranking, start=1):
             scores[item] = scores.get(item, 0.0) + 1.0 / (k + position)
     return scores
+
+
+def _translate_db_errors[**P, R](
+    method: Callable[P, Coroutine[Any, Any, R]],
+) -> Callable[P, Coroutine[Any, Any, R]]:
+    """Turn "the database did not answer" into ``KnowledgeBaseUnavailable``.
+
+    ``psycopg.OperationalError`` covers a refused connection, a pool that timed out waiting for
+    a free connection (``PoolTimeout``), a closed pool and a statement that hit the timeout.
+    Errors in the data itself (bad values, constraint violations) are not translated.
+    """
+
+    @functools.wraps(method)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return await method(*args, **kwargs)
+        except psycopg.OperationalError as exc:
+            raise KnowledgeBaseUnavailable("The knowledge base is unavailable.") from exc
+
+    return wrapper
 
 
 def _vector_literal(vector: list[float]) -> str:
@@ -136,12 +158,18 @@ class PgVectorStoreManager(VectorStoreManager):
         self._dimensions = dimensions
 
     @classmethod
-    async def from_settings(cls, embeddings: Embeddings) -> "PgVectorStoreManager":
+    @_translate_db_errors
+    async def open(cls, embeddings: Embeddings, *, dsn: str, dimensions: int) -> Self:
         """Open the pool, make sure the schema exists, and return a ready manager."""
-        settings = get_settings()
-        pool = await create_pool(settings.postgres_dsn)
-        await init_schema(pool, settings.embedding_dimensions)
-        return cls(pool, embeddings, settings.embedding_dimensions)
+        pool = await create_pool(dsn)
+        ready = False
+        try:
+            await init_schema(pool, dimensions)
+            ready = True
+        finally:
+            if not ready:  # do not leak the pool when the schema step fails or is cancelled
+                await pool.close()
+        return cls(pool, embeddings, dimensions)
 
     @override
     async def close(self) -> None:
@@ -150,10 +178,11 @@ class PgVectorStoreManager(VectorStoreManager):
     # ---- writes -------------------------------------------------------------------------
 
     @override
+    @_translate_db_errors
     async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
         # 1. Embed first: a slow network call must not happen inside a transaction.
         texts = [self._embedding_text(doc, c) for c in chunks]
-        vectors = await self._embeddings.aembed_documents(texts) if texts else []
+        vectors = await self._embed_documents(texts) if texts else []
         for vector in vectors:
             if len(vector) != self._dimensions:
                 raise ValueError(
@@ -214,6 +243,7 @@ class PgVectorStoreManager(VectorStoreManager):
         logger.info("Stored %s v%s: %d chunks", doc.doc_id, doc.version, len(rows))
 
     @override
+    @_translate_db_errors
     async def retire_document(self, doc_id: str, version: int | None = None) -> int:
         async with self._pool.connection() as conn:
             cur = await conn.execute(
@@ -227,6 +257,7 @@ class PgVectorStoreManager(VectorStoreManager):
             return changed
 
     @override
+    @_translate_db_errors
     async def delete_document(self, doc_id: str, version: int | None = None) -> int:
         # Chunks go too: the foreign key is ON DELETE CASCADE.
         async with self._pool.connection() as conn:
@@ -239,6 +270,7 @@ class PgVectorStoreManager(VectorStoreManager):
 
     @override
     @override
+    @_translate_db_errors
     async def list_documents(
         self, domain: Domain | None = None, status: DocStatus | None = None
     ) -> list[DocumentRecord]:
@@ -258,6 +290,7 @@ class PgVectorStoreManager(VectorStoreManager):
     # ---- search -------------------------------------------------------------------------
 
     @override
+    @_translate_db_errors
     async def search(
         self,
         domain: Domain,
@@ -342,7 +375,7 @@ class PgVectorStoreManager(VectorStoreManager):
         self, scope: _Scope, query: str, n: int
     ) -> tuple[str, list[dict[str, Any]]]:
         """Embed the query (network), then rank chunks by cosine distance (database)."""
-        vector = _vector_literal(await self._embeddings.aembed_query(query))
+        vector = _vector_literal(await self._embed_query(query))
         rows = await self._fetch(
             f"""
             SELECT c.chunk_id, 1 - (c.embedding <=> %(vec)s::vector) AS similarity
@@ -371,6 +404,18 @@ class PgVectorStoreManager(VectorStoreManager):
             """,  # noqa: S608 - table from the Domain enum, values bound
             {**scope.params, "q": keyword_query, "n": n},
         )
+
+    async def _embed_documents(self, texts: list[str]) -> list[list[float]]:
+        try:
+            return await self._embeddings.aembed_documents(texts)
+        except Exception as exc:  # the provider's client raises its own error types
+            raise EmbeddingUnavailable("The embedding service is unavailable.") from exc
+
+    async def _embed_query(self, text: str) -> list[float]:
+        try:
+            return await self._embeddings.aembed_query(text)
+        except Exception as exc:  # the provider's client raises its own error types
+            raise EmbeddingUnavailable("The embedding service is unavailable.") from exc
 
     @staticmethod
     async def _no_dense() -> tuple[None, list[dict[str, Any]]]:
@@ -424,15 +469,21 @@ class LazyPgVectorStore(VectorStoreManager):
     the graph with this wrapper is safe at import time.
     """
 
-    def __init__(self, embeddings_factory: Callable[[], Embeddings]) -> None:
+    def __init__(
+        self, embeddings_factory: Callable[[], Embeddings], *, dsn: str, dimensions: int
+    ) -> None:
         self._embeddings_factory = embeddings_factory
+        self._dsn = dsn
+        self._dimensions = dimensions
         self._inner: PgVectorStoreManager | None = None
         self._lock = asyncio.Lock()
 
     async def _store(self) -> PgVectorStoreManager:
         async with self._lock:
             if self._inner is None:
-                self._inner = await PgVectorStoreManager.from_settings(self._embeddings_factory())
+                self._inner = await PgVectorStoreManager.open(
+                    self._embeddings_factory(), dsn=self._dsn, dimensions=self._dimensions
+                )
             return self._inner
 
     @override

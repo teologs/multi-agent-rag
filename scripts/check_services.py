@@ -56,7 +56,7 @@ async def main() -> int:
 
     section("Chat call (through the fallback chain)")
     try:
-        reply = await get_chat_model().ainvoke("Reply with the single word: pong")
+        reply = await get_chat_model(settings).ainvoke("Reply with the single word: pong")
         print("reply:", reply.content)
         print("answered by:", reply.response_metadata.get("model_name"))
         print(f"(primary={settings.llm_primary_model}, fallback={settings.llm_fallback_model})")
@@ -66,7 +66,7 @@ async def main() -> int:
 
     section("Embedding call")
     try:
-        vector = await get_embeddings().aembed_query("hello")
+        vector = await get_embeddings(settings).aembed_query("hello")
         print(f"model={settings.embedding_model} vector length={len(vector)}")
     except Exception as exc:
         failures += 1

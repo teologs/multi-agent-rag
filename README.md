@@ -76,6 +76,9 @@ the logs and the `X-Query-ID` header. Questions that need a domain without an ag
 
 | Path | Responsibility |
 |---|---|
+| `rag_system/wiring.py` | composition root: the only module that reads settings to build models, the store and the orchestrator |
+| `rag_system/domains.py` | per-domain configuration (description, prompt, retrieval bonus) |
+| `rag_system/errors.py` | typed domain exceptions with a stable `code` and HTTP status |
 | `rag_system/query_classifier.py` | scope check, routing and decomposition in one structured LLM call, validated by code, with an all-domains fallback |
 | `rag_system/retrieval_strategy.py` | maps complexity, domain and identifiers to `k`, `fetch_k` and retry count |
 | `rag_system/domain_agents.py` | LangGraph agent factory: retrieve, grade, optional widened retry, generate, finalize |

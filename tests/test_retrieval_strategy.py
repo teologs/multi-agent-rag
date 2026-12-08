@@ -1,6 +1,6 @@
 import pytest
 
-from rag_system.domain_agents import BUSINESS, COMPLIANCE, TECHNICAL
+from rag_system.domains import BUSINESS, COMPLIANCE, TECHNICAL
 from rag_system.retrieval_strategy import has_identifier, retrieval_params
 
 

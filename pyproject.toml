@@ -122,16 +122,31 @@ name = "Layers: each layer may import only from the layers below it"
 type = "layers"
 layers = [
     "rag_system.api",
+    "rag_system.wiring",
     "rag_system.orchestrator",
     "rag_system.query_classifier | rag_system.synthesis | rag_system.domain_agents",
     "rag_system.retrieval_strategy | rag_system.ingestion | rag_system.prompts",
     "rag_system.vector_store : rag_system.llm : rag_system.db : rag_system.health",
-    "rag_system.schemas : rag_system.models : rag_system.config : rag_system.utils",
+    "rag_system.domains : rag_system.schemas : rag_system.models : rag_system.errors : rag_system.config : rag_system.utils",
 ]
-# These three modules still import the domain configuration from the agent module; the
-# configuration moves to its own module next, and these exceptions go with it.
-ignore_imports = [
-    "rag_system.synthesis -> rag_system.domain_agents",
-    "rag_system.retrieval_strategy -> rag_system.domain_agents",
-    "rag_system.query_classifier -> rag_system.domain_agents",
+
+[[tool.importlinter.contracts]]
+name = "Only the composition root, the API and the model layer read settings or build models"
+type = "forbidden"
+source_modules = [
+    "rag_system.orchestrator",
+    "rag_system.query_classifier",
+    "rag_system.synthesis",
+    "rag_system.domain_agents",
+    "rag_system.retrieval_strategy",
+    "rag_system.ingestion",
+    "rag_system.prompts",
+    "rag_system.vector_store",
+    "rag_system.db",
+    "rag_system.domains",
+    "rag_system.schemas",
+    "rag_system.models",
+    "rag_system.errors",
+    "rag_system.utils",
 ]
+forbidden_modules = ["rag_system.llm", "rag_system.config"]

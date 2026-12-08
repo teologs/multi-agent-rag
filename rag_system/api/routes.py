@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, field_validator
 
 from rag_system import health as health_checks
-from rag_system.api.errors import ApiError
+from rag_system.api.errors import RETRY_AFTER_S, ApiError
 from rag_system.config import Settings, get_settings
 from rag_system.orchestrator import Orchestrator
 from rag_system.schemas import QueryResponse
@@ -95,6 +95,6 @@ async def query(
             503,
             "knowledge_base_unavailable",
             "The knowledge bases needed for this question are unavailable. Try again shortly.",
-            headers={"Retry-After": "5"},
+            headers={"Retry-After": RETRY_AFTER_S},
         )
     return result

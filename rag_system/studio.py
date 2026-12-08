@@ -9,11 +9,11 @@ Inputs: ``technical_agent`` takes ``{"sub_query": "How do I roll back a service?
 """
 
 from rag_system.config import get_settings
-from rag_system.domain_agents import TECHNICAL, build_domain_agent, default_deps
-from rag_system.llm import get_embeddings
-from rag_system.orchestrator import build_orchestrator
-from rag_system.vector_store import LazyPgVectorStore
+from rag_system.domain_agents import build_domain_agent
+from rag_system.domains import TECHNICAL
+from rag_system.wiring import create_domain_agent_deps, create_orchestrator, create_vector_store
 
-_store = LazyPgVectorStore(get_embeddings)
-technical_agent = build_domain_agent(TECHNICAL, default_deps(_store))
-orchestrator = build_orchestrator(get_settings(), _store).graph
+_settings = get_settings()
+_store = create_vector_store(_settings)
+technical_agent = build_domain_agent(TECHNICAL, create_domain_agent_deps(_settings, _store))
+orchestrator = create_orchestrator(_settings, _store).graph

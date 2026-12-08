@@ -55,11 +55,11 @@ class Harness:
         self.agent_calls: list[tuple[str, Any]] = []
         self.synthesis_calls: list[Any] = []
 
-        async def technical(sub_query, params):
-            self.agent_calls.append((sub_query, params))
+        async def technical(request):
+            self.agent_calls.append((request.sub_query, request.params))
             if isinstance(agent, Exception):
                 raise agent
-            return agent or technical_answer(sub_query)
+            return agent or technical_answer(request.sub_query)
 
         def synthesis_llm(messages):
             self.synthesis_calls.append(messages)

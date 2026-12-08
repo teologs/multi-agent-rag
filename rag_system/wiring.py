@@ -14,20 +14,14 @@ from functools import partial
 
 from rag_system.config import Settings
 from rag_system.db import DbLimits
-from rag_system.domain_agents import DomainAgentDeps, build_domain_agent, run_domain_agent
-from rag_system.domains import DOMAINS, TECHNICAL
+from rag_system.domain_agents import DomainAgentDeps, make_runner
+from rag_system.domains import DOMAINS
 from rag_system.errors import ConfigurationError
 from rag_system.llm import get_chat_model, get_embeddings, get_structured_model
 from rag_system.models import Domain
 from rag_system.orchestrator import Orchestrator
 from rag_system.query_classifier import QueryClassifier
-from rag_system.schemas import (
-    Classification,
-    DomainAnswer,
-    GeneratedAnswer,
-    GradeResult,
-    RetrievalParams,
-)
+from rag_system.schemas import Classification, DomainRunner, GeneratedAnswer, GradeResult
 from rag_system.synthesis import Synthesizer
 from rag_system.vector_store import (
     LazyVectorStore,
@@ -93,16 +87,24 @@ def create_synthesizer(settings: Settings) -> Synthesizer:
     return Synthesizer(get_chat_model(settings), DOMAINS)
 
 
+def create_runners(settings: Settings, retriever: Retriever) -> dict[Domain, DomainRunner]:
+    """One agent per enabled domain, all built by the same factory from the domain configs.
+
+    Duplicates in ``enabled_domains`` are ignored. Raises ``ConfigurationError`` when no
+    domain is enabled: a system without agents is a configuration mistake.
+    """
+    enabled = list(dict.fromkeys(settings.enabled_domains))
+    if not enabled:
+        raise ConfigurationError("ENABLED_DOMAINS is empty; enable at least one domain")
+    deps = create_domain_agent_deps(settings, retriever)
+    return {domain: make_runner(DOMAINS[domain], deps) for domain in enabled}
+
+
 def create_orchestrator(settings: Settings, retriever: Retriever) -> Orchestrator:
-    """The production orchestrator: real models and the given retriever."""
-    agent = build_domain_agent(TECHNICAL, create_domain_agent_deps(settings, retriever))
-
-    async def run_technical(sub_query: str, params: RetrievalParams) -> DomainAnswer:
-        return await run_domain_agent(agent, TECHNICAL, sub_query, params=params)
-
+    """The production orchestrator: real models, the enabled domains' agents, the retriever."""
     return Orchestrator(
         classifier=create_classifier(settings),
-        runners={Domain.TECHNICAL: run_technical},
+        runners=create_runners(settings, retriever),
         synthesizer=create_synthesizer(settings),
         domain_configs=DOMAINS,
     )

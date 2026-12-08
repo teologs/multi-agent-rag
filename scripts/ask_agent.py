@@ -13,6 +13,7 @@ from rag_system.config import get_settings
 from rag_system.domain_agents import build_domain_agent, run_domain_agent
 from rag_system.domains import TECHNICAL
 from rag_system.retrieval_strategy import retrieval_params
+from rag_system.schemas import AgentRequest
 from rag_system.utils import configure_logging
 from rag_system.wiring import create_domain_agent_deps, create_vector_store
 
@@ -35,7 +36,7 @@ async def main() -> None:
     try:
         agent = build_domain_agent(TECHNICAL, create_domain_agent_deps(settings, store))
         params = retrieval_params(args.complexity, TECHNICAL, args.question)
-        answer = await run_domain_agent(agent, TECHNICAL, args.question, params=params)
+        answer = await run_domain_agent(agent, TECHNICAL, AgentRequest(args.question, params))
     finally:
         await store.close()
     print(answer.model_dump_json(indent=2))

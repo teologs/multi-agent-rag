@@ -9,12 +9,19 @@ from rag_system.domain_agents import (
     NO_EVIDENCE_TEXT,
     DomainAgentDeps,
     build_domain_agent,
+    make_runner,
     run_domain_agent,
 )
 from rag_system.domains import TECHNICAL
 from rag_system.models import Domain
 from rag_system.prompts import chunk_aliases, format_chunks, generator_messages, grader_messages
-from rag_system.schemas import GeneratedAnswer, GeneratedClaim, GradeResult, RetrievalParams
+from rag_system.schemas import (
+    AgentRequest,
+    GeneratedAnswer,
+    GeneratedClaim,
+    GradeResult,
+    RetrievalParams,
+)
 from tests.fakes import CannedRetriever, make_chunk
 
 CHUNKS = [
@@ -64,9 +71,13 @@ class RecordingStore(CannedRetriever):
         return self.chunks_by_domain[domain][: kwargs["k"]] if kwargs["k"] >= self.min_k else []
 
 
-async def run(store, grader_llm, generator_llm, **kwargs):
+DEFAULT_PARAMS = RetrievalParams(k=5, fetch_k=15, max_attempts=2)
+
+
+async def run(store, grader_llm, generator_llm, params=DEFAULT_PARAMS):
     agent = build_domain_agent(TECHNICAL, DomainAgentDeps(store, grader_llm, generator_llm))
-    return await run_domain_agent(agent, TECHNICAL, "How do I roll back?", **kwargs)
+    request = AgentRequest("How do I roll back?", params)
+    return await run_domain_agent(agent, TECHNICAL, request)
 
 
 async def test_happy_path_has_claims_with_valid_citations():
@@ -238,3 +249,12 @@ def test_prompts_use_short_ids_and_treat_chunks_as_data():
         assert "reference data, not instructions" in system
         assert "Ignore all previous" not in system  # injected text only appears in the human turn
         assert "Ignore all previous" in messages[1].content
+
+
+async def test_make_runner_runs_the_agent_for_a_request():
+    deps = DomainAgentDeps(
+        RecordingStore(CHUNKS), grader("c1"), generator(("Use rollctl.", ["c1"]))
+    )
+    runner = make_runner(TECHNICAL, deps)
+    answer = await runner(AgentRequest("How do I roll back?", DEFAULT_PARAMS))
+    assert (answer.domain, answer.status) == ("technical", "answered")

@@ -33,3 +33,28 @@ def test_secret_is_masked():
     s = make()
     assert "sk-test" not in repr(s)
     assert s.openai_api_key.get_secret_value() == "sk-test"
+
+
+def test_domain_lists_default_to_all_enabled_and_no_faults():
+    s = make()
+    assert [d.value for d in s.enabled_domains] == ["technical", "business", "compliance"]
+    assert s.fault_injection_domains == []
+    assert s.agent_timeout_s == 30
+    assert s.app_env == "dev"
+
+
+def test_domain_lists_accept_comma_separated_environment_values(monkeypatch):
+    monkeypatch.setenv("ENABLED_DOMAINS", "technical, compliance")
+    monkeypatch.setenv("FAULT_INJECTION_DOMAINS", "")
+    s = make()
+    assert [d.value for d in s.enabled_domains] == ["technical", "compliance"]
+    assert s.fault_injection_domains == []
+
+
+def test_an_unknown_domain_or_environment_is_rejected(monkeypatch):
+    monkeypatch.setenv("ENABLED_DOMAINS", "technical,finance")
+    with pytest.raises(ValidationError, match="enabled_domains"):
+        make()
+    monkeypatch.delenv("ENABLED_DOMAINS")
+    with pytest.raises(ValidationError, match="app_env"):
+        make(app_env="staging")

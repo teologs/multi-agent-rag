@@ -26,14 +26,15 @@ from rag_system.domains import DomainConfig
 from rag_system.models import Domain, RetrievedChunk, SearchMode
 from rag_system.prompts import chunk_aliases, generator_messages, grader_messages
 from rag_system.schemas import (
+    AgentRequest,
     AnswerStatus,
     Citation,
     Claim,
     ConfidenceSignals,
     DomainAnswer,
+    DomainRunner,
     GeneratedAnswer,
     GradeResult,
-    RetrievalParams,
 )
 from rag_system.vector_store import MAX_FETCH_K, MAX_K, Retriever
 
@@ -276,21 +277,31 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> AgentGrap
 
 
 async def run_domain_agent(
-    agent: AgentGraph,
-    config: DomainConfig,
-    sub_query: str,
-    *,
-    params: RetrievalParams | None = None,
+    agent: AgentGraph, config: DomainConfig, request: AgentRequest
 ) -> DomainAnswer:
-    """Run a compiled agent for one sub-question and return its typed answer.
+    """Run a compiled agent for one request and return its typed answer.
 
-    ``params`` (from the retrieval strategy) override the domain's default search settings.
+    The request's retrieval parameters (from the retrieval strategy) override the domain's
+    default search settings.
     """
-    initial: DomainAgentState = {"domain": config.name, "sub_query": sub_query, "attempt": 1}
-    if params is not None:
-        initial["k"] = params.k
-        initial["fetch_k"] = params.fetch_k
-        initial["max_attempts"] = params.max_attempts
+    initial: DomainAgentState = {
+        "domain": config.name,
+        "sub_query": request.sub_query,
+        "attempt": 1,
+        "k": request.params.k,
+        "fetch_k": request.params.fetch_k,
+        "max_attempts": request.params.max_attempts,
+    }
     final = await agent.ainvoke(initial)
     answer: DomainAnswer = final["answer"]
     return answer
+
+
+def make_runner(config: DomainConfig, deps: DomainAgentDeps) -> DomainRunner:
+    """Build a domain's agent once and return the callable the orchestrator invokes."""
+    agent = build_domain_agent(config, deps)
+
+    async def run(request: AgentRequest) -> DomainAnswer:
+        return await run_domain_agent(agent, config, request)
+
+    return run

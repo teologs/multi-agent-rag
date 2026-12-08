@@ -2,7 +2,9 @@
   "dependencies": ["."],
   "graphs": {
     "orchestrator": "./rag_system/studio.py:orchestrator",
-    "technical_agent": "./rag_system/studio.py:technical_agent"
+    "technical_agent": "./rag_system/studio.py:technical_agent",
+    "business_agent": "./rag_system/studio.py:business_agent",
+    "compliance_agent": "./rag_system/studio.py:compliance_agent"
   },
   "env": ".env"
 }

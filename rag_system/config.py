@@ -1,10 +1,12 @@
 """Typed application settings, read from environment variables and ``.env``."""
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from rag_system.models import Domain
 
 
 class Settings(BaseSettings):
@@ -35,6 +37,21 @@ class Settings(BaseSettings):
     db_connect_timeout_s: int = 3  # one connection attempt
     db_statement_timeout_ms: int = 5000  # one SQL statement
     store_retry_after_s: float = 5  # after the store failed to open, fail fast for this long
+    agent_timeout_s: float = 30  # one domain agent; on expiry the domain is reported as timeout
+    # Domains that get an agent. A domain the classifier asks for that is not enabled is
+    # reported as unavailable. Environment form: ``ENABLED_DOMAINS=technical,compliance``.
+    enabled_domains: Annotated[list[Domain], NoDecode] = list(Domain)
+    # Domains whose agent fails on purpose (to demonstrate partial answers); ignored in prod.
+    fault_injection_domains: Annotated[list[Domain], NoDecode] = []
+    app_env: Literal["dev", "test", "prod"] = "dev"
+
+    @field_validator("enabled_domains", "fault_injection_domains", mode="before")
+    @classmethod
+    def _split_domain_list(cls, value: object) -> object:
+        """Accept a comma-separated string (the natural environment variable form)."""
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
 
 
 @lru_cache

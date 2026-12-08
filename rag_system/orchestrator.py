@@ -23,7 +23,7 @@ import logging
 import operator
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Mapping
 from typing import Annotated, Any, Protocol, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -33,19 +33,17 @@ from rag_system.domains import DOMAINS, DomainConfig
 from rag_system.models import Domain
 from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import (
+    AgentRequest,
     ClassificationResult,
     DomainAnswer,
+    DomainRunner,
     DomainStatus,
     QueryResponse,
-    RetrievalParams,
 )
 from rag_system.synthesis import SynthesisResult, Synthesizer
 from rag_system.utils import query_id_var
 
 logger = logging.getLogger(__name__)
-
-# Calls one domain agent: (sub-question, search parameters) -> its typed answer.
-DomainRunner = Callable[[str, RetrievalParams], Awaitable[DomainAnswer]]
 
 
 class OrchestratorState(TypedDict, total=False):
@@ -93,7 +91,7 @@ def make_agent_node(domain: Domain, runner: DomainRunner) -> AgentNode:
         )
         started = time.perf_counter()
         try:
-            answer = await runner(sub_query, result.params[domain])
+            answer = await runner(AgentRequest(sub_query, result.params[domain]))
         except Exception as exc:
             logger.exception("Agent %s failed", domain.value)
             answer = DomainAnswer(

@@ -11,12 +11,12 @@ from typing import Any
 
 from langchain_core.runnables import Runnable, RunnableConfig
 
-from rag_system.domain_agents import DomainAgentDeps, build_domain_agent, run_domain_agent
+from rag_system.domain_agents import DomainAgentDeps, make_runner
 from rag_system.domains import DOMAINS
 from rag_system.models import Domain
 from rag_system.orchestrator import Orchestrator
 from rag_system.query_classifier import QueryClassifier
-from rag_system.schemas import DomainAnswer, QueryResponse, RetrievalParams
+from rag_system.schemas import DomainRunner, QueryResponse
 from rag_system.synthesis import Synthesizer
 from rag_system.vector_store import Retriever
 
@@ -99,17 +99,9 @@ class FlowHarness:
             domain_configs=DOMAINS,
         )
 
-    def _runner(self, domain: Domain, retriever: Retriever) -> Any:
-        config = DOMAINS[domain]
-        agent = build_domain_agent(
-            config,
-            DomainAgentDeps(retriever, self.grader_models[domain], self.generator_models[domain]),
-        )
-
-        async def run(sub_query: str, params: RetrievalParams) -> DomainAnswer:
-            return await run_domain_agent(agent, config, sub_query, params=params)
-
-        return run
+    def _runner(self, domain: Domain, retriever: Retriever) -> DomainRunner:
+        deps = DomainAgentDeps(retriever, self.grader_models[domain], self.generator_models[domain])
+        return make_runner(DOMAINS[domain], deps)
 
     async def ask(self, query: str, **kwargs: Any) -> QueryResponse:
         """Run the whole orchestrator, as the API does."""

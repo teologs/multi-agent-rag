@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from rag_system import wiring
 from rag_system.config import Settings
 from rag_system.errors import ConfigurationError
+from rag_system.models import Domain
 from rag_system.orchestrator import Orchestrator
 from rag_system.query_classifier import QueryClassifier
 from rag_system.synthesis import Synthesizer
@@ -46,3 +47,39 @@ def test_unknown_vector_backend_fails_at_startup():
 def test_the_settings_reject_an_unknown_backend_before_wiring_sees_it():
     with pytest.raises(ValidationError, match="vector_backend"):
         fake_settings(vector_backend="qdrant")
+
+
+def domains_of(**overrides):
+    settings = fake_settings(**overrides)
+    return set(wiring.create_runners(settings, wiring.create_vector_store(settings)))
+
+
+def test_every_domain_has_a_runner_by_default():
+    assert domains_of() == {Domain.TECHNICAL, Domain.BUSINESS, Domain.COMPLIANCE}
+
+
+def test_only_enabled_domains_get_a_runner():
+    assert domains_of(enabled_domains=["technical", "compliance"]) == {
+        Domain.TECHNICAL,
+        Domain.COMPLIANCE,
+    }
+
+
+def test_duplicate_enabled_domains_are_ignored():
+    assert domains_of(enabled_domains=["business", "business", "technical"]) == {
+        Domain.BUSINESS,
+        Domain.TECHNICAL,
+    }
+
+
+def test_no_enabled_domain_is_a_configuration_error():
+    with pytest.raises(ConfigurationError, match="ENABLED_DOMAINS"):
+        domains_of(enabled_domains=[])
+
+
+def test_the_graph_has_an_agent_node_per_enabled_domain():
+    settings = fake_settings(enabled_domains=["business"])
+    orchestrator = wiring.create_orchestrator(settings, wiring.create_vector_store(settings))
+    nodes = set(orchestrator.graph.get_graph().nodes)
+    assert "business_agent" in nodes
+    assert not nodes & {"technical_agent", "compliance_agent"}

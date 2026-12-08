@@ -8,6 +8,8 @@ Principle: **the LLM writes words; code computes numbers and checks references.*
   citations are verified and every number is computed, never self-reported by the model.
 """
 
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -25,6 +27,17 @@ class RetrievalParams(BaseModel):
     k: int = Field(description="Chunks kept after search")
     fetch_k: int = Field(description="Candidates each search leg fetches before fusion")
     max_attempts: int = Field(description="Retrieval rounds before giving up (1 = no retry)")
+
+
+@dataclass(frozen=True)
+class AgentRequest:
+    """What one domain agent run needs.
+
+    New options become fields here, so the runner signature never changes.
+    """
+
+    sub_query: str
+    params: RetrievalParams
 
 
 # --------------------------------------------------------------------------------------
@@ -160,6 +173,10 @@ class DomainAnswer(BaseModel):
     signals: ConfidenceSignals = Field(default_factory=ConfidenceSignals)
     latency_ms: int = 0
     error: str | None = Field(default=None, description="Short reason when status is error")
+
+
+# Runs one domain agent: its request in, its typed answer out.
+DomainRunner = Callable[[AgentRequest], Awaitable[DomainAnswer]]
 
 
 # --------------------------------------------------------------------------------------

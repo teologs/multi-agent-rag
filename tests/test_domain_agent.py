@@ -1,6 +1,6 @@
 """Domain agent graph, fully offline: fake store, fake structured LLMs (RunnableLambda)."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from langchain_core.runnables import RunnableLambda
@@ -205,6 +205,14 @@ async def test_a_failing_step_gives_status_error_not_a_crash(failing, message):
     assert answer.error
     assert answer.error.startswith(message)
     assert answer.claims == []
+
+
+if TYPE_CHECKING:
+
+    def _agents_cannot_write_to_the_store(deps: DomainAgentDeps) -> None:
+        """Static proof (checked by mypy, never run): the agents' store is a read-only role."""
+        _ = deps.store.add_document  # type: ignore[attr-defined]
+        _ = deps.store.delete_document  # type: ignore[attr-defined]
 
 
 def test_graph_has_the_expected_nodes():

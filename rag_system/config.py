@@ -1,6 +1,7 @@
 """Typed application settings, read from environment variables and ``.env``."""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,6 +30,11 @@ class Settings(BaseSettings):
     llm_classifier_model: str | None = None  # a smaller model for routing; default: primary
     max_query_chars: int = 2000
     request_timeout_s: float = 60
+    vector_backend: Literal["pgvector"] = "pgvector"  # which VectorStoreManager strategy to use
+    db_pool_timeout_s: float = 10  # waiting for a free connection
+    db_connect_timeout_s: int = 3  # one connection attempt
+    db_statement_timeout_ms: int = 5000  # one SQL statement
+    store_retry_after_s: float = 5  # after the store failed to open, fail fast for this long
 
 
 @lru_cache

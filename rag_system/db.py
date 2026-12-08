@@ -8,6 +8,7 @@ Tables:
 """
 
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from psycopg.rows import dict_row
@@ -23,19 +24,46 @@ def chunk_table(domain: Domain) -> str:
     return f"chunks_{Domain(domain).value}"
 
 
+@dataclass(frozen=True)
+class DbLimits:
+    """Time limits that keep a slow or dead database from hanging a request."""
+
+    pool_timeout_s: float = 10.0  # waiting for a free connection, and for the pool to open
+    connect_timeout_s: int = 3  # one connection attempt (libpq accepts whole seconds)
+    statement_timeout_ms: int = 5000  # one SQL statement, enforced by the server
+
+
 async def create_pool(
-    dsn: str, *, schema: str | None = None, max_size: int = 8
+    dsn: str,
+    *,
+    schema: str | None = None,
+    max_size: int = 8,
+    limits: DbLimits = DbLimits(),
 ) -> AsyncConnectionPool[Any]:
     """Open an async connection pool. ``schema`` (tests) sets the search_path for isolation.
 
     The pool must be created and used inside a running event loop; close it with
-    ``await pool.close()``.
+    ``await pool.close()``. Waiting for a connection raises ``PoolTimeout`` after
+    ``limits.pool_timeout_s``; a statement running longer than ``limits.statement_timeout_ms``
+    is cancelled by the server.
     """
-    kwargs: dict[str, Any] = {"row_factory": dict_row}
+    options = [f"-c statement_timeout={int(limits.statement_timeout_ms)}"]
     if schema:
-        kwargs["options"] = f"-c search_path={schema},public"
-    pool = AsyncConnectionPool(dsn, min_size=1, max_size=max_size, kwargs=kwargs, open=False)
-    await pool.open(wait=True, timeout=10)
+        options.append(f"-c search_path={schema},public")
+    kwargs: dict[str, Any] = {
+        "row_factory": dict_row,
+        "connect_timeout": limits.connect_timeout_s,
+        "options": " ".join(options),
+    }
+    pool = AsyncConnectionPool(
+        dsn,
+        min_size=1,
+        max_size=max_size,
+        kwargs=kwargs,
+        timeout=limits.pool_timeout_s,
+        open=False,
+    )
+    await pool.open(wait=True, timeout=limits.pool_timeout_s)
     return pool
 
 

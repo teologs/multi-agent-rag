@@ -25,7 +25,7 @@ import yaml
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
 
 from rag_system.models import ChunkInput, DocumentRecord, Domain
-from rag_system.vector_store import VectorStoreManager
+from rag_system.vector_store import DocumentStore
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ def chunk_body(
     return chunks
 
 
-async def ingest_file(manager: VectorStoreManager, path: Path) -> DocumentRecord:
+async def ingest_file(manager: DocumentStore, path: Path) -> DocumentRecord:
     """Read, chunk and store one file. The blocking file read runs in a worker thread."""
     text = await asyncio.to_thread(path.read_text, encoding="utf-8")
     parsed = parse_document(text, source_path=path.as_posix())
@@ -76,7 +76,7 @@ async def ingest_file(manager: VectorStoreManager, path: Path) -> DocumentRecord
 
 
 async def ingest_directory(
-    manager: VectorStoreManager, root: Path, *, concurrency: int = 4
+    manager: DocumentStore, root: Path, *, concurrency: int = 4
 ) -> list[DocumentRecord]:
     """Ingest every ``*.md`` under ``root`` (one subfolder per domain, by convention).
 

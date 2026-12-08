@@ -35,13 +35,11 @@ from rag_system.schemas import (
     GradeResult,
     RetrievalParams,
 )
-from rag_system.vector_store import VectorStoreManager
+from rag_system.vector_store import MAX_FETCH_K, MAX_K, Retriever
 
 logger = logging.getLogger(__name__)
 
 NO_EVIDENCE_TEXT = "The knowledge base has no information that answers this question."
-MAX_K = 20
-MAX_FETCH_K = 60
 SNIPPET_CHARS = 200
 
 
@@ -49,7 +47,7 @@ SNIPPET_CHARS = 200
 class DomainAgentDeps:
     """Long-lived resources, injected so tests can pass fakes."""
 
-    store: VectorStoreManager
+    store: Retriever
     grader_llm: Runnable[Any, Any]  # messages -> GradeResult
     generator_llm: Runnable[Any, Any]  # messages -> GeneratedAnswer
 

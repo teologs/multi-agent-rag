@@ -11,7 +11,7 @@ import pytest_asyncio
 from rag_system.db import create_pool, init_schema
 from rag_system.ingestion import chunk_body, ingest_directory, parse_document
 from rag_system.models import DocStatus, Domain, SearchMode
-from rag_system.vector_store import PgVectorStoreManager
+from rag_system.vector_store import MAX_K, PgVectorStoreManager
 from tests.fakes import HashingEmbeddings
 
 pytestmark = pytest.mark.integration
@@ -48,7 +48,9 @@ async def test_all_documents_stored(manager):
 
 async def test_reingest_is_idempotent(manager):
     async def count():
-        hits = await manager.search(Domain.TECHNICAL, "deployment", k=50, mode=SearchMode.KEYWORD)
+        hits = await manager.search(
+            Domain.TECHNICAL, "deployment", k=MAX_K, mode=SearchMode.KEYWORD
+        )
         return len(hits)
 
     before = await count()

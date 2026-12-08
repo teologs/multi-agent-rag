@@ -1,9 +1,12 @@
 """Vector Store Manager: document storage plus dense / keyword / hybrid search.
 
-Agents depend only on the ``VectorStoreManager`` interface. The first implementation,
-``PgVectorStoreManager``, keeps everything in one Postgres database (pgvector for dense
-search, Postgres full-text search for the keyword side) and fuses both lists with
-Reciprocal Rank Fusion. A Qdrant implementation could replace it without touching agents.
+The system sees the store through two narrow roles, so each caller depends only on what it
+uses: ``Retriever`` (agents can only search) and ``DocumentStore`` (ingestion writes).
+``VectorStoreManager`` is both roles plus ``close()``: the Strategy interface a backend
+implements. The first implementation, ``PgVectorStoreManager``, keeps everything in one
+Postgres database (pgvector for dense search, Postgres full-text search for the keyword side)
+and fuses both lists with Reciprocal Rank Fusion. ``LazyVectorStore`` is a proxy that opens
+any strategy on first use and fails fast while it cannot be opened.
 
 Everything is async (psycopg 3 ``AsyncConnectionPool`` + async embedding calls), so many
 queries can be in flight while the event loop waits on the network or the database.
@@ -18,17 +21,18 @@ import asyncio
 import functools
 import logging
 import re
+import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Coroutine, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Self, cast, override
+from typing import Any, Protocol, Self, cast, override
 
 import psycopg
 from langchain_core.embeddings import Embeddings
 from psycopg_pool import AsyncConnectionPool
 
-from rag_system.db import chunk_table, create_pool, init_schema
-from rag_system.errors import EmbeddingUnavailable, KnowledgeBaseUnavailable
+from rag_system.db import DbLimits, chunk_table, create_pool, init_schema
+from rag_system.errors import EmbeddingUnavailable, KnowledgeBaseUnavailable, RagError
 from rag_system.models import (
     Authority,
     ChunkInput,
@@ -43,7 +47,11 @@ from rag_system.models import (
 logger = logging.getLogger(__name__)
 
 RRF_K = 60
-ALLOWED_FILTERS = {"doc_id", "authority"}
+ALLOWED_FILTERS = frozenset({"doc_id", "authority"})
+MAX_K = 20  # most chunks one search may return
+MAX_FETCH_K = 60  # most candidates a search leg may fetch when an agent widens its search
+DEFAULT_K = 4
+MIN_FETCH_K = 10
 
 # Words, IDs and codes: "SEC-POL-012", "ERR-5021", "payment-gateway-v2", "v1.2".
 _TOKEN = re.compile(r"[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
@@ -100,6 +108,18 @@ def _vector_literal(vector: list[float]) -> str:
     return "[" + ",".join(f"{x:.8g}" for x in vector) + "]"
 
 
+async def _gather_legs[A, B](first: Awaitable[A], second: Awaitable[B]) -> tuple[A, B]:
+    """Run two search legs concurrently; if one fails, cancel the other instead of leaking it."""
+    tasks = (asyncio.ensure_future(first), asyncio.ensure_future(second))
+    try:
+        results = await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+    return results[0], results[1]
+
+
 @dataclass(frozen=True)
 class _Scope:
     """Where one search looks: the domain's table plus the ``WHERE`` clause and its parameters."""
@@ -109,11 +129,72 @@ class _Scope:
     params: dict[str, Any]
 
 
+def check_search_args(
+    query: str, k: int, fetch_k: int | None, filters: Mapping[str, str] | None
+) -> int:
+    """Validate the arguments of ``search`` for every implementation; return the final ``fetch_k``.
+
+    Raises ``ValueError`` for an empty query, ``k`` outside ``1..MAX_K`` or an unknown filter.
+    ``fetch_k`` defaults to ``max(3 * k, 10)`` and is never smaller than ``k``.
+    """
+    if not query.strip():
+        raise ValueError("query must not be empty")
+    if not 1 <= k <= MAX_K:
+        raise ValueError(f"k must be between 1 and {MAX_K}, got {k}")
+    unknown = set(filters or {}) - ALLOWED_FILTERS
+    if unknown:
+        raise ValueError(f"Unsupported filters: {sorted(unknown)}")
+    return max(fetch_k or max(3 * k, MIN_FETCH_K), k)
+
+
+class Retriever(Protocol):
+    """The read role: what a domain agent may do with the knowledge base."""
+
+    async def search(  # noqa: PLR0913 - the query plus its tuning options
+        self,
+        domain: Domain,
+        query: str,
+        *,
+        k: int = DEFAULT_K,
+        fetch_k: int | None = None,
+        mode: SearchMode = SearchMode.HYBRID,
+        filters: Mapping[str, str] | None = None,
+    ) -> list[RetrievedChunk]:
+        """Return the top ``k`` active chunks of ``domain`` for ``query``."""
+        ...
+
+
+class DocumentStore(Protocol):
+    """The write role: what ingestion and knowledge updates may do."""
+
+    async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
+        """Store (or update) one document version and its chunks, atomically."""
+        ...
+
+    async def retire_document(self, doc_id: str, version: int | None = None) -> int:
+        """Soft delete: hide a document (all versions, or one) from search. Returns rows changed."""
+        ...
+
+    async def delete_document(self, doc_id: str, version: int | None = None) -> int:
+        """Hard delete: remove a document and its chunks. Returns rows deleted."""
+        ...
+
+    async def list_documents(
+        self, domain: Domain | None = None, status: DocStatus | None = None
+    ) -> list[DocumentRecord]:
+        """List document versions, optionally filtered."""
+        ...
+
+
 class VectorStoreManager(ABC):
-    """What the rest of the system may do with the knowledge base."""
+    """The assignment's Vector Store Manager: both roles plus ``close``.
+
+    This is the Strategy interface of the storage backend. A new backend is correct when it
+    passes the contract suite in ``tests/contract``.
+    """
 
     @abstractmethod
-    async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
+    async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
         """Store (or update) one document version and its chunks, atomically."""
 
     @abstractmethod
@@ -122,10 +203,10 @@ class VectorStoreManager(ABC):
         domain: Domain,
         query: str,
         *,
-        k: int = 4,
+        k: int = DEFAULT_K,
         fetch_k: int | None = None,
         mode: SearchMode = SearchMode.HYBRID,
-        filters: dict[str, str] | None = None,
+        filters: Mapping[str, str] | None = None,
     ) -> list[RetrievedChunk]:
         """Return the top ``k`` active chunks of ``domain`` for ``query``."""
 
@@ -143,8 +224,9 @@ class VectorStoreManager(ABC):
     ) -> list[DocumentRecord]:
         """List document versions, optionally filtered."""
 
-    async def close(self) -> None:  # noqa: B027 - optional hook, nothing to release by default
-        """Release resources (connections)."""
+    @abstractmethod
+    async def close(self) -> None:
+        """Release resources (connections). Calling it twice is harmless."""
 
 
 class PgVectorStoreManager(VectorStoreManager):
@@ -159,9 +241,16 @@ class PgVectorStoreManager(VectorStoreManager):
 
     @classmethod
     @_translate_db_errors
-    async def open(cls, embeddings: Embeddings, *, dsn: str, dimensions: int) -> Self:
+    async def open(
+        cls,
+        embeddings: Embeddings,
+        *,
+        dsn: str,
+        dimensions: int,
+        limits: DbLimits = DbLimits(),  # noqa: B008
+    ) -> Self:
         """Open the pool, make sure the schema exists, and return a ready manager."""
-        pool = await create_pool(dsn)
+        pool = await create_pool(dsn, limits=limits)
         ready = False
         try:
             await init_schema(pool, dimensions)
@@ -179,7 +268,7 @@ class PgVectorStoreManager(VectorStoreManager):
 
     @override
     @_translate_db_errors
-    async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
+    async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
         # 1. Embed first: a slow network call must not happen inside a transaction.
         texts = [self._embedding_text(doc, c) for c in chunks]
         vectors = await self._embed_documents(texts) if texts else []
@@ -296,23 +385,17 @@ class PgVectorStoreManager(VectorStoreManager):
         domain: Domain,
         query: str,
         *,
-        k: int = 4,
+        k: int = DEFAULT_K,
         fetch_k: int | None = None,
         mode: SearchMode = SearchMode.HYBRID,
-        filters: dict[str, str] | None = None,
+        filters: Mapping[str, str] | None = None,
     ) -> list[RetrievedChunk]:
-        unknown = set(filters or {}) - ALLOWED_FILTERS
-        if unknown:
-            raise ValueError(f"Unsupported filters: {sorted(unknown)}")
-        if k < 1:
-            raise ValueError("k must be at least 1")
-        fetch_k = max(fetch_k or max(3 * k, 10), k)
-        table = chunk_table(domain)
-        scope = _Scope(table, *self._where(filters))
+        fetch_k = check_search_args(query, k, fetch_k, filters)
+        scope = _Scope(chunk_table(domain), *self._where(filters))
 
         # The two legs are independent, so run them concurrently: the dense leg waits on the
         # embedding API and then the database; the keyword leg only waits on the database.
-        (vector, dense), keyword = await asyncio.gather(
+        (vector, dense), keyword = await _gather_legs(
             self._dense_leg(scope, query, fetch_k)
             if mode in (SearchMode.DENSE, SearchMode.HYBRID)
             else self._no_dense(),
@@ -347,7 +430,7 @@ class PgVectorStoreManager(VectorStoreManager):
                 f"""
                 SELECT c.chunk_id, c.doc_id, c.version, c.section, c.content,
                        d.title, d.authority, d.effective_date, {similarity_sql} AS similarity
-                FROM {table} c JOIN documents d USING (doc_id, version)
+                FROM {chunk_table(domain)} c JOIN documents d USING (doc_id, version)
                 WHERE c.chunk_id = ANY(%(ids)s)
                 """,  # noqa: S608 - table from the Domain enum, values bound
                 detail_params,
@@ -439,7 +522,7 @@ class PgVectorStoreManager(VectorStoreManager):
             return cast("list[dict[str, Any]]", await cur.fetchall())  # the pool uses dict_row
 
     @staticmethod
-    def _where(filters: dict[str, str] | None) -> tuple[str, dict[str, Any]]:
+    def _where(filters: Mapping[str, str] | None) -> tuple[str, dict[str, Any]]:
         """The one place the ``status = 'active'`` rule is enforced."""
         clauses = ["d.status = 'active'"]
         params: dict[str, Any] = {}
@@ -461,33 +544,69 @@ class PgVectorStoreManager(VectorStoreManager):
         return f"{doc.doc_id} {doc.title} {chunk.section} {chunk.content}"
 
 
-class LazyPgVectorStore(VectorStoreManager):
-    """Opens the real ``PgVectorStoreManager`` on first use, inside the running event loop.
+class LazyVectorStore(VectorStoreManager):
+    """A virtual proxy that opens any ``VectorStoreManager`` on first use.
 
-    An async connection pool belongs to one event loop, so it cannot be created while a module
-    is imported (LangGraph Studio imports the graph first and starts its loop later). Building
-    the graph with this wrapper is safe at import time.
+    - **Lazy**: an async connection pool belongs to one event loop, so it cannot be created
+      while a module is imported (LangGraph Studio imports the graph first and starts its loop
+      later). Building the graph with this proxy is safe at import time.
+    - **Single open**: concurrent first callers share one open (a lock).
+    - **Fail fast**: when opening fails, the failure is remembered for ``retry_after_s``.
+      Calls in that window raise ``KnowledgeBaseUnavailable`` at once instead of each waiting
+      for the open to time out; the next call after the window tries again, so recovery is
+      automatic.
+    - ``close`` waits for an open in progress, then closes the store; closing twice is a no-op
+      and later calls raise ``KnowledgeBaseUnavailable``.
     """
 
     def __init__(
-        self, embeddings_factory: Callable[[], Embeddings], *, dsn: str, dimensions: int
+        self,
+        factory: Callable[[], Awaitable[VectorStoreManager]],
+        *,
+        retry_after_s: float = 5.0,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self._embeddings_factory = embeddings_factory
-        self._dsn = dsn
-        self._dimensions = dimensions
-        self._inner: PgVectorStoreManager | None = None
+        self._factory = factory
+        self._retry_after_s = retry_after_s
+        self._clock = clock
+        self._inner: VectorStoreManager | None = None
+        self._closed = False
         self._lock = asyncio.Lock()
+        self._failed_until = 0.0
+        self._last_error: Exception | None = None
 
-    async def _store(self) -> PgVectorStoreManager:
+    def _opened(self) -> VectorStoreManager | None:
+        """The open store, if any (a method so type narrowing does not outlive an ``await``)."""
+        return self._inner
+
+    async def _store(self) -> VectorStoreManager:
+        if self._inner is not None:  # fast path: already open, no lock needed
+            return self._inner
         async with self._lock:
-            if self._inner is None:
-                self._inner = await PgVectorStoreManager.open(
-                    self._embeddings_factory(), dsn=self._dsn, dimensions=self._dimensions
+            if self._closed:
+                raise KnowledgeBaseUnavailable("The vector store is closed.")
+            if (opened := self._opened()) is not None:  # opened by the previous lock holder
+                return opened
+            if self._clock() < self._failed_until:
+                raise KnowledgeBaseUnavailable(
+                    "The knowledge base is unavailable (a recent attempt to open it failed)."
+                ) from self._last_error
+            try:
+                self._inner = await self._factory()
+            except Exception as exc:
+                self._failed_until = self._clock() + self._retry_after_s
+                self._last_error = exc
+                logger.exception(
+                    "Opening the vector store failed; retrying in %gs", self._retry_after_s
                 )
+                if isinstance(exc, RagError):
+                    raise
+                raise KnowledgeBaseUnavailable("The knowledge base is unavailable.") from exc
+            self._last_error = None
             return self._inner
 
     @override
-    async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
+    async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
         await (await self._store()).add_document(doc, chunks)
 
     @override
@@ -496,10 +615,10 @@ class LazyPgVectorStore(VectorStoreManager):
         domain: Domain,
         query: str,
         *,
-        k: int = 4,
+        k: int = DEFAULT_K,
         fetch_k: int | None = None,
         mode: SearchMode = SearchMode.HYBRID,
-        filters: dict[str, str] | None = None,
+        filters: Mapping[str, str] | None = None,
     ) -> list[RetrievedChunk]:
         return await (await self._store()).search(
             domain, query, k=k, fetch_k=fetch_k, mode=mode, filters=filters
@@ -521,5 +640,10 @@ class LazyPgVectorStore(VectorStoreManager):
 
     @override
     async def close(self) -> None:
-        if self._inner is not None:
-            await self._inner.close()
+        async with self._lock:  # waits for an open in progress
+            if self._closed:
+                return
+            self._closed = True
+            inner, self._inner = self._inner, None
+        if inner is not None:
+            await inner.close()

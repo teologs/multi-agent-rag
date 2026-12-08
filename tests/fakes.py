@@ -3,6 +3,7 @@
 import hashlib
 import math
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from langchain_core.embeddings import Embeddings
@@ -59,7 +60,7 @@ class InMemoryVectorStore(VectorStoreManager):
         self.chunks_by_domain = chunks_by_domain or {}
         self.search_calls: list[dict[str, Any]] = []
 
-    async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
+    async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
         hits = self.chunks_by_domain.setdefault(doc.domain, [])
         for c in chunks:
             hits.append(make_chunk(doc.doc_id, c.content, version=doc.version, section=c.section))
@@ -80,6 +81,9 @@ class InMemoryVectorStore(VectorStoreManager):
 
     async def list_documents(self, domain=None, status: DocStatus | None = None):
         return []
+
+    async def close(self) -> None:
+        return None
 
 
 def make_chunk(  # noqa: PLR0913 - a test factory with one keyword per field

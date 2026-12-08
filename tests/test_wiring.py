@@ -1,11 +1,15 @@
 """The composition root builds the production object graph without touching the network."""
 
+import pytest
+from pydantic import ValidationError
+
 from rag_system import wiring
 from rag_system.config import Settings
+from rag_system.errors import ConfigurationError
 from rag_system.orchestrator import Orchestrator
 from rag_system.query_classifier import QueryClassifier
 from rag_system.synthesis import Synthesizer
-from rag_system.vector_store import LazyPgVectorStore
+from rag_system.vector_store import LazyVectorStore
 
 
 def fake_settings(**overrides) -> Settings:
@@ -24,10 +28,21 @@ def test_create_orchestrator_builds_offline():
 
 def test_vector_store_is_lazy_and_does_not_connect():
     store = wiring.create_vector_store(fake_settings(postgres_dsn="postgresql://x:y@nowhere/db"))
-    assert isinstance(store, LazyPgVectorStore)  # no connection attempt happened
+    assert isinstance(store, LazyVectorStore)  # no connection attempt happened
 
 
 def test_classifier_and_synthesizer_use_the_configured_limits():
     settings = fake_settings(max_query_chars=50, llm_classifier_model="small-model")
     assert isinstance(wiring.create_classifier(settings), QueryClassifier)
     assert isinstance(wiring.create_synthesizer(settings), Synthesizer)
+
+
+def test_unknown_vector_backend_fails_at_startup():
+    settings = Settings.model_construct(vector_backend="qdrant")  # type: ignore[arg-type]  # bypasses the Literal
+    with pytest.raises(ConfigurationError, match="qdrant"):
+        wiring.create_vector_store(settings)
+
+
+def test_the_settings_reject_an_unknown_backend_before_wiring_sees_it():
+    with pytest.raises(ValidationError, match="vector_backend"):
+        fake_settings(vector_backend="qdrant")

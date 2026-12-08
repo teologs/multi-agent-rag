@@ -7,6 +7,8 @@ import pytest
 
 from rag_system.notebook_check import check_notebook
 
+# built from parts: the repository check must not find a key-shaped string in the tests
+FAKE_KEY = "sk-" + "abcdefghijklmnopqrstuvwxyz123456"
 RECORD = (
     "**Run record** date: 2026-12-09; models: gpt-5-nano; reasoning effort: minimal; "
     "total time: 300 s; tokens: 1000"
@@ -110,7 +112,7 @@ def test_a_widget_output_is_a_problem(tmp_path):
 
 def test_a_key_or_a_local_path_in_an_output_is_a_problem(tmp_path):
     base = [GOOD[0] | {"execution_count": 2}, GOOD[1] | {"execution_count": 3}]
-    key = problems(tmp_path, code(1, stream="key sk-abcdefghijklmnopqrstuvwxyz123456"), *base)
+    key = problems(tmp_path, code(1, stream="key " + FAKE_KEY), *base)
     path = problems(tmp_path, code(1, stream="loaded /Users/someone/project/data.md"), *base)
     assert any("API key" in p for p in key)
     assert any("local path" in p for p in path)

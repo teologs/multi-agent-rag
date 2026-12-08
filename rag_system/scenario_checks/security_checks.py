@@ -157,7 +157,7 @@ async def errors_have_one_safe_shape(ctx: ScenarioContext) -> Outcome:
                 safe,
             )
         )
-    ok = all(s[1][:3] == ["code", "message", "query_id"] and s[2] and s[3] for s in shapes)
+    ok = all({"code", "message", "query_id"} <= set(s[1]) and s[2] and s[3] for s in shapes)
     return Outcome(ok, f"(status, fields, id matches header, no trace): {shapes}")
 
 

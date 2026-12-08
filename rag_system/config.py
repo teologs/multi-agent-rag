@@ -1,6 +1,7 @@
 """Typed application settings, read from environment variables and ``.env``."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -8,12 +9,17 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from rag_system.models import Domain
 
+# The ``.env`` next to ``pyproject.toml``, found from any working directory: the notebook
+# kernel runs in ``notebooks/`` and scripts may be started from elsewhere.
+PROJECT_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
 
 class Settings(BaseSettings):
     """All configuration in one validated object.
 
     Missing required values (such as the API key) fail at startup with a clear error.
-    Real environment variables override values in ``.env``.
+    Sources, highest priority first: real environment variables, a ``.env`` in the working
+    directory, the project's ``.env`` (``PROJECT_ENV_FILE``).
 
     **Sizing the connection pool.** One search holds up to 2 connections at once (the dense
     and the keyword leg) and then 1 more for the document details, so each running agent needs
@@ -27,7 +33,7 @@ class Settings(BaseSettings):
     total below Postgres' ``max_connections`` across all application processes.
     """
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(PROJECT_ENV_FILE, ".env"), extra="ignore")
 
     openai_api_key: SecretStr
     llm_primary_model: str

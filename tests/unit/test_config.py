@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from rag_system.config import Settings
+from rag_system.config import PROJECT_ENV_FILE, Settings
 
 
 def make(**env) -> Settings:
@@ -107,3 +107,20 @@ def test_every_setting_is_documented_in_the_env_example():
         name.upper() for name in Settings.model_fields if name.upper() not in documented
     )
     assert not missing, f"add these settings to .env.example: {missing}"
+
+
+def test_the_project_env_file_is_found_from_any_working_directory():
+    assert Path(__file__).resolve().parents[2] / ".env" == PROJECT_ENV_FILE
+    assert Settings.model_config["env_file"] == (PROJECT_ENV_FILE, ".env")
+
+
+def test_an_env_file_in_the_working_directory_overrides_the_project_one(tmp_path, monkeypatch):
+    project_env = tmp_path / "project.env"
+    project_env.write_text("LOG_LEVEL=INFO\nLLM_PRIMARY_MODEL=from-project\n")
+    (tmp_path / ".env").write_text("LOG_LEVEL=DEBUG\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LOG_LEVEL", raising=False)
+    monkeypatch.delenv("LLM_PRIMARY_MODEL", raising=False)
+    settings = Settings(_env_file=(project_env, ".env"))
+    assert settings.log_level == "DEBUG"  # the working directory wins
+    assert settings.llm_primary_model == "from-project"  # the project file fills the rest

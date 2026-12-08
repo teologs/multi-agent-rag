@@ -1,0 +1,135 @@
+"""Scripted models and a harness that runs the real graphs against them.
+
+``ScriptedModel`` replaces an LLM: it hands out prepared responses in order, so a flow test
+decides exactly what the grader, generator, classifier and synthesizer "say" (or that they
+fail) and then checks which path the graph took.
+"""
+
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from typing import Any
+
+from langchain_core.runnables import Runnable, RunnableConfig
+
+from rag_system.domain_agents import DomainAgentDeps, build_domain_agent, run_domain_agent
+from rag_system.domains import DOMAINS
+from rag_system.models import Domain
+from rag_system.orchestrator import Orchestrator
+from rag_system.query_classifier import QueryClassifier
+from rag_system.schemas import DomainAnswer, QueryResponse, RetrievalParams
+from rag_system.synthesis import Synthesizer
+from rag_system.vector_store import Retriever
+
+
+class ScriptedModel(Runnable[Any, Any]):
+    """A model that returns prepared responses in order and records its inputs.
+
+    A response may be a Pydantic object (structured output), an ``AIMessage`` (plain text) or
+    an exception, which is raised to inject a failure. Running out of responses fails the test
+    with ``AssertionError("unexpected call")``: an unexpected model call is a bug in the graph.
+    """
+
+    def __init__(self, responses: list[Any] | None = None, name: str = "model") -> None:
+        self._responses = list(responses or [])
+        self.name = name
+        self.calls: list[Any] = []
+
+    def invoke(
+        self,
+        input: Any,
+        config: RunnableConfig | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Return (or raise) the next prepared response."""
+        self.calls.append(input)
+        if not self._responses:
+            raise AssertionError(f"unexpected call to the scripted {self.name}")
+        response = self._responses.pop(0)
+        if isinstance(response, BaseException):
+            raise response
+        return response
+
+    async def ainvoke(
+        self,
+        input: Any,
+        config: RunnableConfig | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """Async twin of ``invoke``."""
+        return self.invoke(input, config, **kwargs)
+
+
+@dataclass
+class FlowScript:
+    """Everything the models will say in one scenario."""
+
+    classifier: list[Any] = field(default_factory=list)
+    grader: dict[Domain, list[Any]] = field(default_factory=dict)
+    generator: dict[Domain, list[Any]] = field(default_factory=dict)
+    synthesizer: list[Any] = field(default_factory=list)
+
+
+class FlowHarness:
+    """The real orchestrator, classifier, domain agents and synthesizer on scripted models.
+
+    Only the language models (and the retriever) are fake; every node, edge, validation and
+    fallback in between is the production code.
+    """
+
+    def __init__(
+        self,
+        script: FlowScript,
+        retriever: Retriever,
+        *,
+        built_domains: tuple[Domain, ...] = (Domain.TECHNICAL,),
+    ) -> None:
+        self.classifier_model = ScriptedModel(script.classifier, "classifier")
+        self.synthesizer_model = ScriptedModel(script.synthesizer, "synthesizer")
+        self.grader_models = {
+            d: ScriptedModel(script.grader.get(d, []), f"{d.value} grader") for d in built_domains
+        }
+        self.generator_models = {
+            d: ScriptedModel(script.generator.get(d, []), f"{d.value} generator")
+            for d in built_domains
+        }
+        self.orchestrator = Orchestrator(
+            classifier=QueryClassifier(self.classifier_model, DOMAINS),
+            runners={d: self._runner(d, retriever) for d in built_domains},
+            synthesizer=Synthesizer(self.synthesizer_model, DOMAINS),
+            domain_configs=DOMAINS,
+        )
+
+    def _runner(self, domain: Domain, retriever: Retriever) -> Any:
+        config = DOMAINS[domain]
+        agent = build_domain_agent(
+            config,
+            DomainAgentDeps(retriever, self.grader_models[domain], self.generator_models[domain]),
+        )
+
+        async def run(sub_query: str, params: RetrievalParams) -> DomainAnswer:
+            return await run_domain_agent(agent, config, sub_query, params=params)
+
+        return run
+
+    async def ask(self, query: str, **kwargs: Any) -> QueryResponse:
+        """Run the whole orchestrator, as the API does."""
+        return await self.orchestrator.run(query, **kwargs)
+
+    async def record_path(self, query: str) -> list[str]:
+        """Run the orchestrator graph and return the nodes in execution order.
+
+        Orchestrator nodes appear by name (``classify``); nodes of an agent called inside an
+        orchestrator node appear namespaced (``technical_agent/grade``). The wrapper node itself
+        is left out.
+        """
+        path: list[str] = []
+        stream: AsyncIterator[Any] = self.orchestrator.graph.astream(
+            {"query_id": "flow-test", "query": query}, stream_mode="updates", subgraphs=True
+        )
+        async for namespace, update in stream:
+            prefix = "/".join(part.split(":")[0] for part in namespace)
+            for node in update:
+                if not prefix and node.endswith("_agent"):
+                    continue  # the wrapper node; its steps are already listed under its name
+                path.append(f"{prefix}/{node}" if prefix else node)
+        return path

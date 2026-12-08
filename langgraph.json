@@ -1,5 +1,8 @@
 {
   "dependencies": ["."],
-  "graphs": { "technical_agent": "./rag_system/studio.py:technical_agent" },
+  "graphs": {
+    "orchestrator": "./rag_system/studio.py:orchestrator",
+    "technical_agent": "./rag_system/studio.py:technical_agent"
+  },
   "env": ".env"
 }

@@ -390,3 +390,44 @@ class PgVectorStoreManager(VectorStoreManager):
     def _fts_text(doc: DocumentRecord, chunk: ChunkInput) -> str:
         """Text indexed for keyword search: includes the doc id and title so ID queries hit."""
         return f"{doc.doc_id} {doc.title} {chunk.section} {chunk.content}"
+
+
+class LazyPgVectorStore(VectorStoreManager):
+    """Opens the real ``PgVectorStoreManager`` on first use, inside the running event loop.
+
+    An async connection pool belongs to one event loop, so it cannot be created while a module
+    is imported (LangGraph Studio imports the graph first and starts its loop later). Building
+    the graph with this wrapper is safe at import time.
+    """
+
+    def __init__(self, embeddings_factory: Any):
+        self._embeddings_factory = embeddings_factory
+        self._inner: PgVectorStoreManager | None = None
+        self._lock = asyncio.Lock()
+
+    async def _store(self) -> PgVectorStoreManager:
+        async with self._lock:
+            if self._inner is None:
+                self._inner = await PgVectorStoreManager.from_settings(self._embeddings_factory())
+            return self._inner
+
+    async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
+        await (await self._store()).add_document(doc, chunks)
+
+    async def search(self, domain: Domain, query: str, **kwargs: Any) -> list[RetrievedChunk]:
+        return await (await self._store()).search(domain, query, **kwargs)
+
+    async def retire_document(self, doc_id: str, version: int | None = None) -> int:
+        return await (await self._store()).retire_document(doc_id, version)
+
+    async def delete_document(self, doc_id: str, version: int | None = None) -> int:
+        return await (await self._store()).delete_document(doc_id, version)
+
+    async def list_documents(
+        self, domain: Domain | None = None, status: DocStatus | None = None
+    ) -> list[DocumentRecord]:
+        return await (await self._store()).list_documents(domain, status)
+
+    async def close(self) -> None:
+        if self._inner is not None:
+            await self._inner.close()

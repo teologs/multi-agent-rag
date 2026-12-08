@@ -93,7 +93,7 @@ langsmith==0.16.9
     # via langchain-core
 openai==3.65.0
     # via langchain-openai
-opentelemetry-api==1.46.1
+opentelemetry-api==1.45.3
     # via fastapi
 orjson==3.13.0
     # via

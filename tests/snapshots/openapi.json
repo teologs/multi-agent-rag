@@ -53,6 +53,12 @@
       "DomainStatus": {
         "description": "Outcome of one domain in the response.",
         "properties": {
+          "citations_used": {
+            "default": 0,
+            "description": "Distinct sources of this domain cited in the final answer (its contribution)",
+            "title": "Citations Used",
+            "type": "integer"
+          },
           "domain": {
             "title": "Domain",
             "type": "string"

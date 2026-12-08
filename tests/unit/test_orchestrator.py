@@ -83,7 +83,9 @@ async def test_technical_question_returns_a_cited_answer():
     assert [(c.marker, c.doc_id, c.domain) for c in response.citations] == [
         (1, "TECH-DEP-002", "technical")
     ]
-    assert [(d.domain, d.status) for d in response.domains] == [("technical", "answered")]
+    assert [(d.domain, d.status, d.citations_used) for d in response.domains] == [
+        ("technical", "answered", 1)
+    ]
     sub_query, params = h.agent_calls[0]
     assert sub_query == "How do I roll back a service?"
     assert params.k == 5

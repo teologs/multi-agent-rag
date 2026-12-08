@@ -16,6 +16,7 @@ and if the LLM fails the findings are concatenated deterministically.
 
 import logging
 import re
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
@@ -34,6 +35,11 @@ _MARKER = re.compile(r"\[(\d+)\]")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?!\[)")
 _MIN_SENTENCE_CHARS = 25  # shorter fragments (headings, labels) are not counted as claims
 
+# Limits on what is rendered into the synthesis prompt (context window and cost).
+MAX_CLAIMS_PER_DOMAIN = 12
+MAX_CLAIM_CHARS = 600
+_ELLIPSIS = "..."
+
 
 class SynthesisResult(BaseModel):
     """The final answer with its numbered citations and quality measurements."""
@@ -45,6 +51,45 @@ class SynthesisResult(BaseModel):
     )
     uncited_sentences: int = 0
     used_llm: bool = False
+
+    def citations_by_domain(self) -> dict[str, int]:
+        """How many of the cited sources each domain contributed (its contribution share)."""
+        return dict(Counter(c.domain for c in self.citations))
+
+
+def truncate_claim(text: str, limit: int = MAX_CLAIM_CHARS) -> str:
+    """Cut ``text`` to at most ``limit`` characters at a word boundary, marked with an ellipsis."""
+    if len(text) <= limit:
+        return text
+    head = text[: limit - len(_ELLIPSIS)]
+    if not text[limit - len(_ELLIPSIS)].isspace() and " " in head:
+        head = head.rsplit(" ", 1)[0]  # do not end in the middle of a word
+    return head.rstrip(" ,;:.-") + _ELLIPSIS
+
+
+def limit_findings(answers: list[DomainAnswer]) -> list[DomainAnswer]:
+    """Cap the claims of every domain (count and length) before they are rendered.
+
+    Citations are numbered from the capped claims, so the model never sees a source whose claim
+    was dropped. Anything cut is logged.
+    """
+    limited = []
+    for answer in answers:
+        claims = answer.claims[:MAX_CLAIMS_PER_DOMAIN]
+        shortened = [c.model_copy(update={"text": truncate_claim(c.text)}) for c in claims]
+        cut_text = sum(
+            1 for before, after in zip(claims, shortened, strict=True) if before != after
+        )
+        if len(claims) < len(answer.claims) or cut_text:
+            logger.warning(
+                "Findings of %s truncated: %d of %d claims kept, %d claims shortened",
+                answer.domain,
+                len(claims),
+                len(answer.claims),
+                cut_text,
+            )
+        limited.append(answer.model_copy(update={"claims": shortened}))
+    return limited
 
 
 def number_citations(answers: list[DomainAnswer]) -> list[CitationOut]:
@@ -138,6 +183,7 @@ class Synthesizer:
 
     async def synthesize(self, question: str, answers: list[DomainAnswer]) -> SynthesisResult:
         """Combine ``answers`` into one cited answer to ``question``."""
+        answers = limit_findings(answers)
         citations = number_citations(answers)
         if not citations:
             return SynthesisResult(answer=self._nothing_found(answers))

@@ -204,6 +204,10 @@ class DomainStatus(BaseModel):
     sub_query: str
     status: AnswerStatus
     latency_ms: int | None = None
+    citations_used: int = Field(
+        default=0,
+        description="Distinct sources of this domain cited in the final answer (its contribution)",
+    )
 
 
 class QueryResponse(BaseModel):

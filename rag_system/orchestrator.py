@@ -273,6 +273,7 @@ class Orchestrator:
         classification = state["classification"]
         final = state["final"]
         answers = sorted(state.get("domain_answers", []), key=lambda a: a.domain)
+        citations_used = final.citations_by_domain()
         return QueryResponse(
             query_id=query_id,
             in_scope=classification.classification.in_scope,
@@ -284,6 +285,7 @@ class Orchestrator:
                     sub_query=a.sub_query,
                     status=a.status,
                     latency_ms=a.latency_ms if a.status != "unavailable" else None,
+                    citations_used=citations_used.get(a.domain, 0),
                 )
                 for a in answers
             ],

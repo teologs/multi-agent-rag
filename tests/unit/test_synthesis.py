@@ -8,10 +8,14 @@ from langchain_core.runnables import RunnableLambda
 from rag_system.domains import DOMAINS, TECHNICAL
 from rag_system.schemas import Citation, Claim, DomainAnswer
 from rag_system.synthesis import (
+    MAX_CLAIM_CHARS,
+    MAX_CLAIMS_PER_DOMAIN,
     Synthesizer,
     check_markers,
     count_uncited_sentences,
+    limit_findings,
     number_citations,
+    truncate_claim,
 )
 
 
@@ -169,3 +173,99 @@ async def test_empty_llm_text_also_falls_back():
     result = await synth.synthesize("q", [answered("technical", ("Roll back.", ["c1"]))])
     assert not result.used_llm
     assert "Roll back." in result.answer
+
+
+# ---- several domains ------------------------------------------------------------------
+
+
+async def test_two_domains_are_numbered_without_collision_and_cited_by_domain():
+    synth, prompts = synthesizer("Do A [2], which needs B [1]. Also C [3].")
+    result = await synth.synthesize(
+        "q",
+        [
+            answered("technical", ("Tech fact.", ["t1"]), ("More tech.", ["t2"])),
+            answered("compliance", ("Policy fact.", ["p1"])),
+        ],
+    )
+    findings = prompts[0][1].content
+    # compliance sorts before technical, so it gets marker 1; technical continues with 2 and 3
+    assert "## compliance" in findings
+    assert findings.index("## compliance") < findings.index("## technical")
+    assert "Policy fact. [1]" in findings
+    assert "Tech fact. [2]" in findings
+    assert "More tech. [3]" in findings
+    assert [(c.marker, c.domain) for c in result.citations] == [
+        (1, "technical"),
+        (2, "compliance"),
+        (3, "technical"),
+    ]
+    assert result.citations_by_domain() == {"technical": 2, "compliance": 1}
+
+
+async def test_citations_used_counts_only_sources_that_survive_the_marker_check():
+    synth, _ = synthesizer("Only the policy [1]. A made-up source [9].")
+    result = await synth.synthesize(
+        "q",
+        [
+            answered("technical", ("Tech fact.", ["t1"])),
+            answered("compliance", ("Policy fact.", ["p1"])),
+        ],
+    )
+    assert result.removed_markers == [9]
+    assert result.citations_by_domain() == {"compliance": 1}
+
+
+def test_a_long_claim_is_cut_at_a_word_boundary_with_an_ellipsis():
+    text = " ".join(["word"] * 400)
+    cut = truncate_claim(text)
+    assert len(cut) <= MAX_CLAIM_CHARS
+    assert cut.endswith("word...")
+    assert truncate_claim("short claim") == "short claim"
+    assert truncate_claim("x" * 700).endswith("x...")  # no space to cut at: cut anywhere
+
+
+def test_findings_are_capped_in_count_and_length_with_a_warning(caplog):
+    claims = [(f"Claim {i} " + "word " * 200, ["c1"]) for i in range(MAX_CLAIMS_PER_DOMAIN + 3)]
+    [limited] = limit_findings([answered("technical", *claims)])
+    assert len(limited.claims) == MAX_CLAIMS_PER_DOMAIN
+    assert all(len(c.text) <= MAX_CLAIM_CHARS for c in limited.claims)
+    assert "truncated" in caplog.text
+
+
+def test_findings_within_the_limits_are_left_alone(caplog):
+    original = answered("technical", ("Fine.", ["c1"]))
+    assert limit_findings([original]) == [original]
+    assert caplog.text == ""
+
+
+async def test_the_llm_never_sees_citations_of_dropped_claims():
+    claims = [(f"Claim {i}.", [f"c{i}"]) for i in range(MAX_CLAIMS_PER_DOMAIN + 2)]
+    synth, prompts = synthesizer("Text [1].")
+    result = await synth.synthesize("q", [answered("technical", *claims)])
+    findings = prompts[0][1].content
+    assert f"[{MAX_CLAIMS_PER_DOMAIN}]" in findings
+    assert f"[{MAX_CLAIMS_PER_DOMAIN + 1}]" not in findings
+    assert [c.chunk_id for c in result.citations] == ["c0"]
+
+
+async def test_a_timed_out_domain_is_named_in_the_gaps_with_its_reason():
+    synth, prompts = synthesizer("Technical part [1].")
+    await synth.synthesize(
+        "q", [answered("technical", ("Fact.", ["c1"])), failed("compliance", "timeout")]
+    )
+    assert (
+        "compliance (question: compliance question): the knowledge base took too long to respond"
+        in prompts[0][1].content
+    )
+
+
+async def test_the_findings_order_does_not_depend_on_the_order_of_the_answers():
+    answers = [
+        answered("technical", ("T.", ["t1"])),
+        answered("business", ("B.", ["b1"])),
+        answered("compliance", ("C.", ["c1"])),
+    ]
+    synth, prompts = synthesizer("x [1]")
+    await synth.synthesize("q", answers)
+    await synth.synthesize("q", list(reversed(answers)))
+    assert prompts[0][1].content == prompts[1][1].content

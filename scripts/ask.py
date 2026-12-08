@@ -12,14 +12,18 @@ Costs about 4 to 8 LLM calls.
 import argparse
 import asyncio
 import json
+import sys
 
 from rag_system.config import get_settings
+from rag_system.errors import RagError
 from rag_system.report import format_report
 from rag_system.utils import configure_logging
 from rag_system.wiring import create_orchestrator, create_vector_store
 
+EXIT_UNAVAILABLE = 3  # an expected failure (database or model provider down)
 
-async def main() -> None:
+
+async def main() -> int:
     """Parse the arguments, answer the question once and print the result."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("question")
@@ -32,16 +36,20 @@ async def main() -> None:
     store = create_vector_store(settings)
     try:
         response = await create_orchestrator(settings, store).run(args.question, debug=args.debug)
+    except RagError as exc:  # expected failures: a message, not a traceback
+        print(f"error ({exc.code}): {exc}", file=sys.stderr)
+        return EXIT_UNAVAILABLE
     finally:
         await store.close()
     if args.json:
         print(response.model_dump_json(indent=2))
-        return
+        return 0
     print(format_report(response))
     if response.debug is not None:
         print("\nDebug")
         print(json.dumps(response.debug, indent=2, default=str))
+    return 0
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    sys.exit(asyncio.run(main()))

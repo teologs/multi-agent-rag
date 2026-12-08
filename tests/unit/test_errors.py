@@ -18,7 +18,7 @@ from rag_system.models import ChunkInput, DocumentRecord, Domain, SearchMode
 from rag_system.vector_store import PgVectorStoreManager
 from tests.fakes import HashingEmbeddings
 
-ALL_ERRORS = [
+ALL_ERRORS: list[type[errors.RagError]] = [
     errors.ConfigurationError,
     errors.KnowledgeBaseUnavailable,
     errors.EmbeddingUnavailable,

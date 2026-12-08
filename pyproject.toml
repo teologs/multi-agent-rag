@@ -44,6 +44,7 @@ reset-db = "docker compose down -v"  # DELETES all database data
 check = "python scripts/check_services.py"
 seed = "python scripts/seed.py"
 eval-routing = "python scripts/eval_routing.py"
+calibrate = "python scripts/calibrate.py"
 studio = "langgraph dev --no-browser"
 dev = "uvicorn rag_system.api.main:app --reload"
 lint = "ruff check ."

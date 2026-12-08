@@ -6,50 +6,175 @@ A document file starts with YAML front matter::
     doc_id: TECH-DEP-001
     title: Microservice Deployment Process
     domain: technical
-    version: 1
+    version: 1                 # optional; without it the store numbers the versions
     authority: official        # official | wiki
     effective_date: 2025-03-01
     ---
     # Heading ...
 
-Chunking: split by markdown headers first (so a chunk stays inside one topic), then by
-size (~900 characters, 150 overlap) so no chunk is too long to embed precisely.
+Parsing validates everything before any model or database is touched and reports *every*
+problem at once as ``{field, message}`` pairs (``InvalidDocument``). Chunking: split by
+markdown headers first (so a chunk stays inside one topic), then by size (~900 characters,
+150 overlap) so no chunk is too long to embed precisely.
+
+``content_hash`` identifies the content, not its formatting: front matter keys are sorted,
+line endings are LF, trailing whitespace is removed and the ``version`` key is left out.
+Re-submitting the same text, however it is formatted, is therefore recognised as unchanged.
 """
 
 import asyncio
+import hashlib
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
+from typing import Any
 
 import yaml
 from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from rag_system.models import ChunkInput, DocumentRecord, Domain
+from rag_system.errors import InvalidDocument
+from rag_system.models import Authority, ChunkInput, DocumentRecord, Domain
 from rag_system.vector_store import DocumentStore
 
 logger = logging.getLogger(__name__)
 
 CHUNK_SIZE = 900
 CHUNK_OVERLAP = 150
+DEFAULT_MAX_DOC_BYTES = 200_000
+DOC_ID_PATTERN = r"^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$"
+_DELIMITER = "---"
 _HEADERS = [("#", "h1"), ("##", "h2"), ("###", "h3")]
+
+Chunker = Callable[[str], list[ChunkInput]]
+
+
+class FrontMatter(BaseModel):
+    """The validated metadata of a document file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    doc_id: str = Field(pattern=DOC_ID_PATTERN)
+    title: str = Field(min_length=1)
+    domain: Domain
+    version: int | None = Field(default=None, ge=1)
+    authority: Authority = Authority.OFFICIAL
+    effective_date: date | None = None
 
 
 @dataclass
 class ParsedDocument:
-    """A document file split into validated metadata and its markdown body."""
+    """A document file split into validated metadata, its markdown body and its content hash."""
 
     record: DocumentRecord
     body: str
+    content_hash: str
+    explicit_version: bool  # the front matter named a version
 
 
-def parse_document(text: str, source_path: str | None = None) -> ParsedDocument:
-    """Split front matter from body and validate the metadata."""
-    if not text.startswith("---"):
-        raise ValueError(f"{source_path or 'document'}: missing YAML front matter")
-    _, front, body = text.split("---", 2)
-    meta = yaml.safe_load(front) or {}
-    meta["source_path"] = source_path
-    return ParsedDocument(record=DocumentRecord(**meta), body=body.strip())
+def _split_front_matter(text: str) -> tuple[str, str, int]:
+    """Return ``(front matter, body, first body line)``; only the first two ``---`` lines count."""
+    lines = text.split("\n")
+    if lines[0].strip() != _DELIMITER:
+        raise InvalidDocument(
+            "The document must start with YAML front matter between two '---' lines.",
+            [{"field": "front_matter", "message": "missing: the first line must be '---'"}],
+        )
+    for index, line in enumerate(lines[1:], start=1):
+        if line.strip() == _DELIMITER:
+            return "\n".join(lines[1:index]), "\n".join(lines[index + 1 :]), index + 2
+    raise InvalidDocument(
+        "The front matter is not closed.",
+        [{"field": "front_matter", "message": "unterminated: no closing '---' line"}],
+    )
+
+
+def _load_front_matter(front: str) -> dict[str, Any]:
+    try:
+        meta = yaml.safe_load(front)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        where = f" (line {mark.line + 2})" if mark is not None else ""
+        problem = getattr(exc, "problem", None) or "invalid YAML"
+        raise InvalidDocument(
+            f"The front matter is not valid YAML{where}.",
+            [{"field": "front_matter", "message": f"{problem}{where}"}],
+        ) from exc
+    if not isinstance(meta, dict):
+        raise InvalidDocument(
+            "The front matter must be a list of key: value pairs.",
+            [{"field": "front_matter", "message": "expected key: value pairs"}],
+        )
+    return meta
+
+
+def _field_errors(exc: ValidationError) -> list[dict[str, str]]:
+    return [
+        {"field": ".".join(str(p) for p in e["loc"]) or "front_matter", "message": e["msg"]}
+        for e in exc.errors()
+    ]
+
+
+def normalize_for_hash(meta: dict[str, Any], body: str) -> str:
+    """The text that is hashed: sorted front matter without the version, then the clean body."""
+    identity = {k: v for k, v in meta.items() if k != "version"}
+    front = yaml.safe_dump(identity, sort_keys=True, allow_unicode=True)
+    clean_body = "\n".join(line.rstrip() for line in body.strip().split("\n"))
+    return f"{front}---\n{clean_body}\n"
+
+
+def parse_document(
+    text: str,
+    source_path: str | None = None,
+    *,
+    max_bytes: int = DEFAULT_MAX_DOC_BYTES,
+    chunker: Chunker | None = None,
+) -> ParsedDocument:
+    """Validate a document file and return its record, body and content hash.
+
+    Raises ``InvalidDocument`` (with one entry per problem) for: a document over ``max_bytes``
+    (checked first), missing, unterminated or malformed front matter, an invalid ``doc_id``
+    (``^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$``), an unknown domain or authority, ``version < 1``, an
+    empty body, or a body that produces no chunks.
+    """
+    size = len(text.encode("utf-8"))
+    if size > max_bytes:
+        raise InvalidDocument(
+            f"The document is {size} bytes; the limit is {max_bytes}.",
+            [{"field": "document", "message": f"too large: {size} bytes, limit {max_bytes}"}],
+        )
+    text = text.removeprefix("﻿").replace("\r\n", "\n").replace("\r", "\n")
+    front, body, _ = _split_front_matter(text)
+    meta = _load_front_matter(front)
+    try:
+        parsed = FrontMatter.model_validate(meta)
+    except ValidationError as exc:
+        raise InvalidDocument("The front matter is invalid.", _field_errors(exc)) from exc
+    body = body.strip()
+    if not body:
+        raise InvalidDocument(
+            "The document has no content after the front matter.",
+            [{"field": "body", "message": "empty after stripping"}],
+        )
+    if not (chunker or chunk_body)(body):
+        raise InvalidDocument(
+            "The document body produces no chunks.",
+            [{"field": "body", "message": "body produces no chunks"}],
+        )
+    record = DocumentRecord(
+        doc_id=parsed.doc_id,
+        version=parsed.version or 1,
+        domain=parsed.domain,
+        title=parsed.title,
+        authority=parsed.authority,
+        effective_date=parsed.effective_date,
+        source_path=source_path,
+    )
+    digest = hashlib.sha256(normalize_for_hash(meta, body).encode("utf-8")).hexdigest()
+    record.content_hash = digest
+    return ParsedDocument(record, body, digest, explicit_version=parsed.version is not None)
 
 
 def chunk_body(

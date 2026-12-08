@@ -52,6 +52,7 @@ class DocumentRecord(BaseModel):
     effective_date: date | None = None
     status: DocStatus = DocStatus.ACTIVE
     source_path: str | None = None
+    content_hash: str | None = None
 
 
 class ChunkInput(BaseModel):
@@ -84,3 +85,16 @@ class RetrievedChunk(BaseModel):
     )
     dense_rank: int | None = None
     keyword_rank: int | None = None
+
+
+class ChunkRecord(BaseModel):
+    """A stored chunk with the state of its document (also returned for retired documents)."""
+
+    chunk_id: UUID
+    doc_id: str
+    version: int
+    domain: Domain
+    title: str
+    section: str
+    content: str
+    document_status: DocStatus

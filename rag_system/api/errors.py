@@ -76,7 +76,9 @@ def register_error_handlers(app: FastAPI) -> None:
             if exc.http_status == HTTPStatus.SERVICE_UNAVAILABLE
             else None
         )
-        return _response(request, exc.http_status, _ErrorBody(exc.code, str(exc)), headers)
+        details = getattr(exc, "errors", None)
+        body = _ErrorBody(exc.code, str(exc), details)
+        return _response(request, exc.http_status, body, headers)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:

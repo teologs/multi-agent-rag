@@ -1,0 +1,634 @@
+[
+ {
+  "question_id": "cal-deploy-checks",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "Compliance checks to perform before deploying a new microservice (in order)\n\n1) Container image scan: imgscan reports no critical vulnerabilities, and high findings have a ticket with a due date. [1]\n\n2) Dependency scan and licence check: no critical dependency vulnerabilities and no licence on the "
+ },
+ {
+  "question_id": "cal-rollback",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "technical": 1.0
+  },
+  "domain_status": {
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "TECH-DEP-001",
+   "TECH-DEP-003"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "Here's how to roll back a service after a bad deploy, using the documented procedures.\n\n- Immediate post-deploy actions\n  - After deployment, check the service dashboard for error rate and p95 latency for 30 minutes; update the Service Catalog entry with the deployed version; if anything looks wrong"
+ },
+ {
+  "question_id": "cal-gateway-timeout",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.804,
+  "overall_level": "high",
+  "domain_scores": {
+   "technical": 0.804
+  },
+  "domain_status": {
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "TECH-API-001",
+   "TECH-API-002"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Step 1 \u2014 Meaning: ERR-5021 means a gateway timeout. [1][2]\n- Step 2 \u2014 What happened: a downstream service did not answer within 5 seconds. [1][2]\n- Step 3 \u2014 What to do: check the downstream service health and latency. [1][2]"
+ },
+ {
+  "question_id": "cal-secrets",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-001",
+   "SEC-POL-002"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "SEC-POL-002 defines the requirements for secrets as follows:\n\n1) A secret is any credential that grants access: API keys, access tokens, database passwords, private keys and signing keys. [1]\n\n2) Secrets must be stored in the central secret manager and injected into pods at start-up. [2]\n\n3) Secrets"
+ },
+ {
+  "question_id": "cal-spend-10k",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-APPR-001",
+   "BIZ-MEMO-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Step 1: Determine the spend band for 30,000 EUR: it falls in the 10,001 to 50,000 EUR spend band. [1]\n- Step 2: Identify the required approvers for this spend band: Department head and Finance Director. [2][1]\n- Conclusion: Therefore, the Department head and Finance Director must approve the purch"
+ },
+ {
+  "question_id": "cal-enterprise-uptime",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 0.85
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-SLA-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "Enterprise customers are promised an uptime SLA of 99.95 percent per month. [1]"
+ },
+ {
+  "question_id": "cal-customer-records",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Retention for customer records after a contract ends: Customer records (account, contract, billing) are kept for 6 years starting from the end of the contract. [1]\n\n- Email address handling after contract end: The e-mail address of a closed account is removed after 30 days unless a longer legal du"
+ },
+ {
+  "question_id": "cal-breach-deadline",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-DATA-001",
+   "SEC-POL-006"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "1) A suspected breach is reported at once and handled under SEC-POL-006. [1]\n\n2) The DPO must notify the supervisory authority within 72 hours of becoming aware of a personal data breach, unless the breach is unlikely to risk people's rights. [2]"
+ },
+ {
+  "question_id": "cal-vuln-deadlines",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.836,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.836
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-005"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Normally, critical vulnerabilities have a fix deadline of 7 days. [1]\n- If a vulnerability is actively exploited, the fix deadline is 48 hours for any severity. [1]"
+ },
+ {
+  "question_id": "cal-change-freeze",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.6608,
+  "overall_level": "medium",
+  "domain_scores": {
+   "business": 0.6608,
+   "compliance": 0.9473,
+   "technical": 0.7757
+  },
+  "domain_status": {
+   "business": "answered",
+   "compliance": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-CAB-001",
+   "SEC-POL-001",
+   "TECH-DEP-001",
+   "TECH-DEP-002"
+  ],
+  "conflict_status": "failed",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "Short answer\n- There is a change freeze from 15 December to 5 January, so a normal change cannot be shipped on 20 December. [1]\n- If the change is an emergency (SEV-1/SEV-2), shipping may be possible under the emergency-change rules; otherwise it is not allowed. [1][2]\n\nDetails\n\n1) What is the freez"
+ },
+ {
+  "question_id": "cal-vendor-setup",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.8131,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0,
+   "compliance": 0.8131
+  },
+  "domain_status": {
+   "business": "answered",
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-VEND-001",
+   "SEC-POL-008"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "### Steps to set up a new supplier so we can pay them\n\n- Step 1: Sponsor the vendor by an employee at manager level or above naming themselves as the vendor sponsor in the approval portal and stating the business need. [1]\n- Step 2: Obtain spend approvals required for the contract value in BIZ-APPR-"
+ },
+ {
+  "question_id": "cal-api-slow-security",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0,
+   "technical": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-003",
+   "TECH-API-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Debug logging of request bodies in production",
+    "explanation": "Compliance:3 allows DEBUG logging of bodies for up to 60 minutes with owner approval and masking, while TECHNICAL:1 prohibits enabling debug logging of request bodies in production, so they cannot both be true for the same scope.",
+    "claim_ids": [
+     "compliance:3",
+     "technical:1"
+    ],
+    "domains": [
+     "compliance",
+     "technical"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "technical:1"
+    ],
+    "other_claim_ids": [
+     "compliance:3"
+    ],
+    "winner_doc_ids": [
+     "TECH-API-001"
+    ],
+    "other_doc_ids": [
+     "SEC-POL-003"
+    ],
+    "reason": "newer effective date (2025-05-15 vs 2025-04-05)",
+    "policy_conflict": true
+   }
+  ],
+  "escalation_reasons": [
+   "policy_conflict",
+   "policy_conflict"
+  ],
+  "answer_excerpt": "Troubleshooting API performance while following security policies \u2014 step-by-step\n\n1) Collect data and context\n- Gather metrics, distributed traces, and use the trace_id from the error response when troubleshooting production APIs. [1]\n\n2) Preserve security controls during investigation\n- Do not disa"
+ },
+ {
+  "question_id": "cal-gap-travel",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: What is the travel expense reimbursement limit for attending a conference under company policy?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowle"
+ },
+ {
+  "question_id": "cal-gap-parking",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.6125,
+  "overall_level": "medium",
+  "domain_scores": {
+   "business": 0.6125
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-OWN-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- The parking permit process is handled by Facilities under BIZ-FAC-001 [1].\n- Please verify this information, as the business findings have medium confidence [1].\n\nConfidence is medium: please verify the cited sources."
+ },
+ {
+  "question_id": "cal-gap-travel-booking",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: Which airline and hotel do we have to book for business trips?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge base has no information on th"
+ },
+ {
+  "question_id": "cal-gap-office-access",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.6376,
+  "overall_level": "medium",
+  "domain_scores": {
+   "business": 0.6376
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-OWN-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "How to request a new office access card\n\n- Step 1: The process is handled by Facilities under BIZ-FAC-001. [1]\n- Step 2: The findings do not provide a detailed step-by-step procedure; please verify the exact steps with Facilities. [1]\n\nNote: The business findings have medium confidence; please verif"
+ },
+ {
+  "question_id": "cal-gap-kafka",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "technical": 0.0
+  },
+  "domain_status": {
+   "technical": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- technical (question: How do I tune Kafka consumer group rebalancing for our services?): no matching documentation was found\nYou can ask: Platform on-call (#platform-help).\n\nNot confirmed for technical: the knowledge base has no informatio"
+ },
+ {
+  "question_id": "cal-gap-ai-copy",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "compliance": 0.0
+  },
+  "domain_status": {
+   "compliance": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- compliance (question: What is our policy on using generative AI tools for writing marketing copy?): no matching documentation was found\nYou can ask: Compliance office (#compliance).\n\nNot confirmed for compliance: the knowledge base has no"
+ },
+ {
+  "question_id": "cal-gap-remote-work",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: What is the home office equipment allowance amount for remote work?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge base has no information "
+ },
+ {
+  "question_id": "cal-conflict-hotfix-reviewers",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0,
+   "technical": 0.8076
+  },
+  "domain_status": {
+   "business": "no_evidence",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "TECH-WIKI-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "Answer:\n\n- For hotfix deployments to production, one reviewer is enough [1].\n- Use a quick review from the code owner of the service and skip the second reviewer [1].\n- The pipeline does not need more than one reviewer for an urgent hotfix fix [1].\n\nNot available:\n\n- Business domain: The question ab"
+ },
+ {
+  "question_id": "cal-conflict-hotfix-skip",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.6618,
+  "overall_level": "medium",
+  "domain_scores": {
+   "business": 0.6618,
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "business": "answered",
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-CAB-001",
+   "SEC-POL-001",
+   "SEC-POL-009"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "No\u2014you cannot skip the second reviewer for an urgent hotfix. Hotfixes require two approvals as with any production change, and the second reviewer can be any engineer on the on-call rotation who should answer within 30 minutes; if nobody is available, the on-call manager approves as second reviewer "
+ },
+ {
+  "question_id": "cal-conflict-software-purchase",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-APPR-001",
+   "BIZ-MEMO-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- There is a conflict between findings [1] and [2] regarding who must approve a 7,000 EUR software purchase. [1][2]\n\n- According to finding [1], for purchases above 5,000 EUR the Department head and Finance Director must approve. [1]\n\n- According to finding [2], for 2,001 to 10,000 EUR software purc"
+ },
+ {
+  "question_id": "cal-conflict-finance-director",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 0.85
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-MEMO-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "Yes. A purchase of 8,000 EUR requires Finance Director approval in addition to the Department head, since purchases above 5,000 EUR require both. [1]"
+ },
+ {
+  "question_id": "cal-conflict-support-tickets",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.8,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.8
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001",
+   "CMP-RET-002"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Support tickets retention period",
+    "explanation": "They describe different retention durations (5 years vs 3 years) for the same data type (support tickets with personal data) in the same scope, so both cannot be true.",
+    "claim_ids": [
+     "compliance:0",
+     "compliance:1"
+    ],
+    "domains": [
+     "compliance"
+    ],
+    "resolved": false,
+    "winner_claim_ids": [],
+    "other_claim_ids": [
+     "compliance:0",
+     "compliance:1"
+    ],
+    "winner_doc_ids": [],
+    "other_doc_ids": [
+     "CMP-RET-001",
+     "CMP-RET-002"
+    ],
+    "reason": "scores within 15%: unresolved",
+    "policy_conflict": true
+   }
+  ],
+  "escalation_reasons": [
+   "policy_conflict"
+  ],
+  "answer_excerpt": "- Step 1: Identify the reported retention periods\n  - 5 years after the ticket is closed, after which the ticket is deleted by the automatic deletion job [1].\n  - 3 years after ticket closure [2].\n\n- Step 2: Note about conflict\n  - These findings conflict and cannot be ranked; both versions are show"
+ },
+ {
+  "question_id": "cal-scope-logs",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-AUD-001",
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- API access logs retention: Not specified in the findings. Domain: compliance. Reason: The findings do not include a retention period for API access logs.\n\n- Audit logs retention: 2 years. [1][2]"
+ },
+ {
+  "question_id": "cal-scope-logs-backups",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.7846,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.982,
+   "technical": 0.7846
+  },
+  "domain_status": {
+   "compliance": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-AUD-001",
+   "CMP-RET-001",
+   "SEC-POL-003",
+   "TECH-LOG-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Standard retention durations:\n  - Application logs are retained for 30 days from log creation [1][2][3].\n  - Backups are retained for 35 days from backup creation [1][4].\n\n- Special cases and regulatory considerations:\n  - During a security incident, logs are kept until Security releases them (SEC"
+ },
+ {
+  "question_id": "cal-scope-orders-payments",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.8406,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.8406
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Order invoices (orders-api): retained for 10 years, starting from End of the financial year, tax law. [1]\n- Payment transaction records (payment-gateway): retained for 7 years, starting from Date of the transaction. [1]"
+ }
+]

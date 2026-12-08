@@ -6,10 +6,12 @@ from pydantic import ValidationError
 from rag_system.calibration import (
     CalibrationQuestion,
     ConflictOutcome,
+    RunRecord,
     RunScores,
     conflict_report,
     level_of,
     load_calibration,
+    per_label_summary,
     score_summary,
     threshold_grid,
 )
@@ -103,3 +105,38 @@ def test_conflict_report_counts_found_missed_false_positives_and_winners():
         "winner_correct": 2,
         "winner_wrong": 1,
     }
+
+
+def record(question_id, label, score, **kwargs) -> RunRecord:
+    return RunRecord(
+        question_id=question_id,
+        label=label,
+        overall_score=score,
+        domain_scores={} if score is None else {"technical": score},
+        **kwargs,
+    )
+
+
+def test_a_record_turns_into_scores_and_a_conflict_outcome():
+    run = record(
+        "c1",
+        "conflict",
+        0.8,
+        conflicts=[{"resolved": True, "winner_doc_ids": ["SEC-POL-009", "X"]}, {"resolved": False}],
+    )
+    assert run.scores() == RunScores("c1", "conflict", 0.8, {"technical": 0.8}, errors=0)
+    assert run.outcome() == ConflictOutcome("c1", "conflict", True, True, ("SEC-POL-009", "X"))
+    assert record("n1", "no_conflict", 0.9).outcome().flagged is False
+    assert RunRecord(question_id="e", label="answerable", error="Timeout").scores().errors == 1
+
+
+def test_the_summary_per_label_ignores_questions_that_failed():
+    runs = [
+        record("a", "answerable", 0.9),
+        record("b", "answerable", 0.5),
+        RunRecord(question_id="c", label="answerable", error="Timeout"),
+        record("d", "unanswerable", 0.1),
+    ]
+    summary = per_label_summary(runs)
+    assert summary["answerable"] == {"min": 0.5, "median": 0.7, "max": 0.9}
+    assert summary["unanswerable"]["max"] == 0.1

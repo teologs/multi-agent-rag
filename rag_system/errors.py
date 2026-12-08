@@ -54,10 +54,18 @@ class DocumentConflict(RagError):
 
 
 class InvalidDocument(RagError):
-    """A document is malformed: bad front matter, empty body or too large."""
+    """A document is malformed: bad front matter, empty body or too large.
+
+    ``errors`` lists every problem found as ``{"field", "message"}`` so a client can fix them
+    all at once.
+    """
 
     code = "invalid_document"
     http_status = 422
+
+    def __init__(self, message: str, errors: list[dict[str, str]] | None = None) -> None:
+        super().__init__(message)
+        self.errors = errors or [{"field": "document", "message": message}]
 
 
 class QueryNotFound(RagError):

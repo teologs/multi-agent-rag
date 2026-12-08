@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Literal, Self
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from rag_system.probes import PROBES_DIR
 
@@ -147,3 +147,56 @@ def conflict_report(
                 )
             report["winner_correct" if correct else "winner_wrong"] += 1
     return report
+
+
+class RunRecord(BaseModel):
+    """The raw outcome of one question, as stored in ``eval/calibration/<date>.json``.
+
+    Stored raw (scores, not levels) so thresholds can be re-picked without new model calls.
+    """
+
+    question_id: str
+    label: Label
+    error: str | None = None
+    overall_score: float | None = None
+    overall_level: str | None = None
+    domain_scores: dict[str, float] = Field(default_factory=dict)
+    domain_status: dict[str, str] = Field(default_factory=dict)
+    cited_doc_ids: list[str] = Field(default_factory=list)
+    conflict_status: str = "ok"
+    conflicts: list[dict[str, object]] = Field(default_factory=list)
+    escalation_reasons: list[str] = Field(default_factory=list)
+    answer_excerpt: str = ""
+
+    def scores(self) -> RunScores:
+        """The numbers the threshold grid needs."""
+        return RunScores(
+            self.question_id,
+            self.label,
+            self.overall_score,
+            self.domain_scores,
+            errors=int(self.error is not None),
+        )
+
+    def outcome(self) -> ConflictOutcome:
+        """What the system reported about conflicts for this question."""
+        winners: list[str] = []
+        for conflict in self.conflicts:
+            raw = conflict.get("winner_doc_ids", [])
+            winners += [str(d) for d in raw] if isinstance(raw, list) else []
+        return ConflictOutcome(
+            self.question_id,
+            self.label,
+            flagged=bool(self.conflicts),
+            resolved=any(bool(c.get("resolved")) for c in self.conflicts),
+            winner_doc_ids=tuple(winners),
+        )
+
+
+def per_label_summary(records: Sequence[RunRecord]) -> dict[str, dict[str, float]]:
+    """Min, median and max of the domain scores of every label (errors are left out)."""
+    by_label: dict[str, list[float]] = {}
+    for record in records:
+        if record.error is None:
+            by_label.setdefault(record.label, []).extend(record.domain_scores.values())
+    return {label: score_summary(sorted(scores)) for label, scores in sorted(by_label.items())}

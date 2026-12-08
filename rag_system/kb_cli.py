@@ -5,8 +5,10 @@ field), 2 not found, 3 the service is unavailable (database or embedding provide
 """
 
 import argparse
+import re
 import sys
 from collections.abc import Sequence
+from datetime import timedelta
 from pathlib import Path
 from typing import NoReturn, TextIO
 
@@ -18,6 +20,7 @@ from rag_system.errors import (
     KnowledgeBaseUnavailable,
 )
 from rag_system.knowledge_base import KnowledgeBaseService
+from rag_system.log_store import QueryLogRepository
 from rag_system.models import DocStatus, DocumentRecord, Domain
 
 EXIT_OK = 0
@@ -33,6 +36,18 @@ class _Parser(argparse.ArgumentParser):
         self.print_usage(sys.stderr)
         print(f"error: {message}", file=sys.stderr)
         raise SystemExit(EXIT_INVALID)
+
+
+_AGE = re.compile(r"^(\d+)([hdw])$")
+_UNIT = {"h": "hours", "d": "days", "w": "weeks"}
+
+
+def parse_age(text: str) -> timedelta:
+    """``30d``, ``12h`` or ``2w`` as a duration; anything else is a usage error."""
+    match = _AGE.match(text)
+    if match is None or int(match.group(1)) == 0:
+        raise argparse.ArgumentTypeError(f"{text!r}: use a number and h, d or w, e.g. 30d")
+    return timedelta(**{_UNIT[match.group(2)]: int(match.group(1))})
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,6 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
     listing = commands.add_parser("list", help="list document versions")
     listing.add_argument("--domain", choices=[d.value for d in Domain])
     listing.add_argument("--status", choices=[s.value for s in DocStatus])
+    prune = commands.add_parser(
+        "prune-logs", help="delete query log entries (and their feedback) older than an age"
+    )
+    prune.add_argument("--older-than", type=parse_age, required=True, metavar="AGE")
     show = commands.add_parser("show", help="show every version of one document")
     show.add_argument("doc_id")
     return parser
@@ -65,9 +84,18 @@ def _row(doc: DocumentRecord) -> str:
 
 
 async def _dispatch(
-    args: argparse.Namespace, service: KnowledgeBaseService, out: TextIO, err: TextIO
+    args: argparse.Namespace,
+    service: KnowledgeBaseService,
+    logs: QueryLogRepository | None,
+    out: TextIO,
+    err: TextIO,
 ) -> int:
     match args.command:
+        case "prune-logs":
+            if logs is None:
+                print("The query log is not available here.", file=err)
+                return EXIT_UNAVAILABLE
+            print(f"deleted {await logs.prune(args.older_than)} log entries", file=out)
         case "add":
             text = args.file.read_text(encoding="utf-8")
             result = await service.upsert(text, source=args.file.as_posix())
@@ -96,10 +124,11 @@ async def run(
     service: KnowledgeBaseService,
     out: TextIO = sys.stdout,
     err: TextIO = sys.stderr,
+    logs: QueryLogRepository | None = None,
 ) -> int:
     """Run one parsed command; every expected failure becomes a message and an exit code."""
     try:
-        return await _dispatch(args, service, out, err)
+        return await _dispatch(args, service, logs, out, err)
     except InvalidDocument as exc:
         print(f"invalid document: {exc}", file=err)
         for problem in exc.errors:

@@ -1,8 +1,12 @@
 """The query log and the learned weights, end to end on scripted models and in-memory stores."""
 
+import asyncio
+
 import pytest
+from langchain_core.messages import AIMessage
 
 from rag_system.feedback import CachedWeightProvider, FeedbackService, FeedbackSubmission
+from rag_system.llm import build_chain
 from rag_system.models import Domain
 from rag_system.query_log import QueryLogger
 from rag_system.records import DomainVerdict
@@ -162,3 +166,52 @@ async def test_negative_explicit_compliance_feedback_lowers_the_next_compliance_
     assert new["compliance"].score == pytest.approx(old["compliance"].score * 0.8)  # 1.0 -> 0.8
     assert new["technical"].score == pytest.approx(old["technical"].score)
     assert "reliability weight 0.80" in new["compliance"].reasons
+
+
+async def test_the_models_that_answered_are_recorded_and_a_silent_fallback_becomes_visible():
+    primary = Failing(messages=iter([]), name_reported="primary-model")
+    fallback = Named(
+        messages=iter([AIMessage(content="Run rollctl rollback [1].")]),
+        name_reported="fallback-model",
+    )
+    log = InMemoryQueryLog()
+    script = FlowScript(
+        classifier=[classify((T, "How do I roll back?"))],
+        grader={T: [relevant("c1")]},
+        generator={T: [answer(ROLLBACK)]},
+    )
+    harness = FlowHarness(
+        script,
+        retriever(),
+        query_logger=QueryLogger(log),
+        synthesizer_llm=build_chain(primary, [fallback]),
+    )
+    response = await harness.ask("How do I roll back?", debug=True)
+    assert response.answer.startswith("Run rollctl rollback [1].")
+    assert response.debug is not None
+    assert response.debug["usage"]["models"] == {"fallback-model": 1}
+    assert response.debug["usage"]["input_tokens"] == 3
+    entry = log.entries[response.query_id]
+    assert entry.models == {"fallback-model": 1}
+    assert entry.tokens == {"input": 3, "output": 2}
+
+
+async def test_two_runs_at_once_never_mix_their_usage():
+    def harness_with(name: str, log: InMemoryQueryLog) -> FlowHarness:
+        return FlowHarness(
+            FlowScript(
+                classifier=[classify((T, "q"))],
+                grader={T: [relevant("c1")]},
+                generator={T: [answer(ROLLBACK)]},
+            ),
+            retriever(),
+            query_logger=QueryLogger(log),
+            synthesizer_llm=Named(messages=iter([AIMessage(content="x [1]")]), name_reported=name),
+        )
+
+    log = InMemoryQueryLog()
+    first, second = await asyncio.gather(
+        harness_with("model-a", log).ask("q"), harness_with("model-b", log).ask("q")
+    )
+    assert log.entries[first.query_id].models == {"model-a": 1}
+    assert log.entries[second.query_id].models == {"model-b": 1}

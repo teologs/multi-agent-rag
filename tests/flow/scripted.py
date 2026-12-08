@@ -117,6 +117,7 @@ class FlowHarness:
         repository: EscalationRepository | None = None,
         query_logger: QueryLogger | None = None,
         weights: WeightProvider | None = None,
+        synthesizer_llm: Runnable[Any, Any] | None = None,
     ) -> None:
         if delays:
             retriever = DelayedRetriever(retriever, delays)
@@ -136,7 +137,7 @@ class FlowHarness:
         self.orchestrator = Orchestrator(
             classifier=QueryClassifier(self.classifier_model, DOMAINS),
             runners={d: self._runner(d, retriever) for d in built_domains},
-            synthesizer=Synthesizer(self.synthesizer_model, DOMAINS),
+            synthesizer=Synthesizer(synthesizer_llm or self.synthesizer_model, DOMAINS),
             assessor=make_assessor(self.detector_model, self.repository, weights),
             query_logger=query_logger,
             domain_configs=DOMAINS,

@@ -1,6 +1,7 @@
 """Seeding and the ``kb`` command on an in-memory store (no network, no database)."""
 
 import io
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -16,8 +17,9 @@ from rag_system.kb_cli import (
 )
 from rag_system.knowledge_base import KnowledgeBaseService
 from rag_system.models import DocStatus, Domain
+from rag_system.records import QueryLogEntry
 from rag_system.seeding import seed_directory
-from tests.fakes import InMemoryVectorStore
+from tests.fakes import InMemoryQueryLog, InMemoryVectorStore
 from tests.unit.test_knowledge_base import CHANGED, DOC, CountingEmbeddings
 
 BUSINESS = DOC.replace("TECH-NEW-001", "BIZ-NEW-001").replace("technical", "business")
@@ -172,3 +174,30 @@ def test_usage_errors_exit_with_one_not_two(argv):
     with pytest.raises(SystemExit) as caught:
         parse(argv)
     assert caught.value.code == EXIT_INVALID
+
+
+async def test_prune_logs_deletes_by_age_and_reports_the_count(service):
+    logs = InMemoryQueryLog()
+    old = datetime.now(UTC) - timedelta(days=40)
+    await logs.record(QueryLogEntry(query_id="old", query="q", created_at=old))
+    await logs.record(QueryLogEntry(query_id="new", query="q", created_at=datetime.now(UTC)))
+    out, err = io.StringIO(), io.StringIO()
+    code = await run(parse(["prune-logs", "--older-than", "30d"]), service, out, err, logs)
+    assert (code, out.getvalue()) == (EXIT_OK, "deleted 1 log entries\n")
+    assert list(logs.entries) == ["new"]
+    unavailable = await run(parse(["prune-logs", "--older-than", "1w"]), service, out, err)
+    assert unavailable == EXIT_UNAVAILABLE
+
+
+@pytest.mark.parametrize("age", ["30", "d", "0d", "-1d", "1y", "30 d"])
+def test_a_bad_age_is_a_usage_error(age):
+    with pytest.raises(SystemExit) as caught:
+        parse(["prune-logs", "--older-than", age])
+    assert caught.value.code == EXIT_INVALID
+
+
+@pytest.mark.parametrize(
+    ("age", "expected"), [("30d", {"days": 30}), ("12h", {"hours": 12}), ("2w", {"weeks": 2})]
+)
+def test_ages_are_parsed(age, expected):
+    assert parse(["prune-logs", "--older-than", age]).older_than == timedelta(**expected)

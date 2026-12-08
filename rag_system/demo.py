@@ -33,22 +33,22 @@ ASSIGNMENT_QUESTIONS = (
 
 # The notebook's own document: a question only it answers, so retiring it leaves a real gap.
 DEMO_DOC_ID = "TECH-DEMO-001"
-DEMO_QUESTION = "How many days before a release freeze must it be announced, and where?"
+DEMO_QUESTION = "How large is the on-disk buffer of the logship agent before it drops log lines?"
 _DEMO_TEMPLATE = """---
 doc_id: TECH-DEMO-001
-title: Release Freeze Announcements
+title: Log Shipper Disk Buffer
 domain: technical
 authority: official
 effective_date: 2026-01-15
 ---
-# Release Freeze Announcements
+# Log Shipper Disk Buffer
 
-A release freeze must be announced at least {days} days before it starts. The announcement is
-posted in the {channel} channel and repeated in the weekly engineering summary. Teams that need
-an exception ask the release manager before the announcement deadline.
+The `logship` agent keeps log lines on disk while the central log store is unreachable. The
+on-disk buffer holds at most {mb} MB; when it is full the agent drops the oldest lines first.
+The limit is set with the `buffer_mb` option and is the same for every service on the platform.
 """
-DEMO_DOCUMENT_V1 = _DEMO_TEMPLATE.format(days=2, channel="#release-notices")
-DEMO_DOCUMENT_V2 = _DEMO_TEMPLATE.format(days=5, channel="#release-board")
+DEMO_DOCUMENT_V1 = _DEMO_TEMPLATE.format(mb=64)
+DEMO_DOCUMENT_V2 = _DEMO_TEMPLATE.format(mb=256)
 
 _MASK = "***"
 _UNPARSEABLE_DSN = "<unparseable connection string hidden>"

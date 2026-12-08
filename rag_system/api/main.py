@@ -16,7 +16,7 @@ from rag_system.api.routes_documents import router as documents_router
 from rag_system.api.routes_documents import warn_if_open
 from rag_system.api.routes_feedback import router as feedback_router
 from rag_system.config import get_settings
-from rag_system.utils import configure_logging, query_id_var
+from rag_system.utils import configure_logging, configure_tracing, query_id_var
 from rag_system.wiring import (
     create_connections,
     create_knowledge_base,
@@ -33,6 +33,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Build the long-lived objects once; fail fast on bad configuration."""
     settings = get_settings()  # raises ValidationError if a required value is missing
     configure_logging(settings.log_level)
+    configure_tracing(settings)
     # The store opens its connection pool on first use, so the API starts (and /health can
     # report the problem) even while Postgres is down.
     store = create_vector_store(settings)

@@ -29,7 +29,7 @@ from rag_system.calibration import (
 )
 from rag_system.config import get_settings
 from rag_system.schemas import QueryResponse
-from rag_system.utils import configure_logging
+from rag_system.utils import configure_logging, configure_tracing
 from rag_system.wiring import create_connections, create_orchestrator, create_vector_store
 
 OUT_DIR = Path(__file__).resolve().parent.parent / "eval" / "calibration"
@@ -118,6 +118,7 @@ async def main() -> int:
 
     settings = get_settings()
     configure_logging("WARNING")
+    configure_tracing(settings)
     store = create_vector_store(settings)
     connections = create_connections(settings)
     try:

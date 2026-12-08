@@ -16,7 +16,7 @@ from rag_system.config import get_settings
 from rag_system.health import check_database
 from rag_system.llm import ChatModelSpec, build_openai_chat, chat_model_specs, get_embeddings
 from rag_system.models import ModelRole
-from rag_system.utils import configure_logging
+from rag_system.utils import configure_logging, configure_tracing
 
 CHAT_OR_EMBEDDING = re.compile(r"^(gpt-|chatgpt-|o\d|text-embedding-)")
 
@@ -39,6 +39,7 @@ async def main() -> int:
         print(f"Settings error (is .env filled in?):\n{exc}")
         return 1
     configure_logging(settings.log_level)
+    configure_tracing(settings)
     failures = 0
 
     section("Settings (secrets masked)")

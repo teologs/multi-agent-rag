@@ -23,6 +23,7 @@ from rag_system.knowledge_base import KnowledgeBaseService, UpsertResult
 from rag_system.models import Domain
 from rag_system.records import MetricsReport
 from rag_system.schemas import QueryResponse
+from rag_system.utils import configure_tracing
 from rag_system.vector_store import DocumentStore
 
 ASSIGNMENT_QUESTIONS = (
@@ -67,8 +68,10 @@ async def ensure_ready(settings: Settings, store: DocumentStore) -> dict[Domain,
     """Check the database and that every enabled domain has documents.
 
     Returns the document count per domain. Raises ``NotReadyError`` with the command to run
-    when Postgres is down or a knowledge base is empty.
+    when Postgres is down or a knowledge base is empty. Also switches LangSmith tracing on when
+    ``.env`` asks for it (the notebook calls this first).
     """
+    configure_tracing(settings)
     health = await check_database(settings.postgres_dsn)
     problems = {name: state for name, state in health.items() if state != "ok"}
     if problems:

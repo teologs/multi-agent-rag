@@ -17,7 +17,7 @@ import sys
 from rag_system.config import get_settings
 from rag_system.errors import RagError
 from rag_system.report import format_report
-from rag_system.utils import configure_logging
+from rag_system.utils import configure_logging, configure_tracing
 from rag_system.wiring import create_connections, create_orchestrator, create_vector_store
 
 EXIT_UNAVAILABLE = 3  # an expected failure (database or model provider down)
@@ -33,6 +33,7 @@ async def main() -> int:
 
     settings = get_settings()
     configure_logging("WARNING")
+    configure_tracing(settings)
     store = create_vector_store(settings)
     connections = create_connections(settings)
     try:

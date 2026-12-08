@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     llm_reasoning_effort_by_role: Annotated[dict[ModelRole, ReasoningEffort], NoDecode] = {}
     # The fallback model is often another model generation that accepts other values.
     llm_fallback_reasoning_effort: ReasoningEffort | None = None  # fallback model, every role
+    # LangSmith tracing; copied into the environment by ``utils.configure_tracing``.
+    langsmith_tracing: bool = False
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str | None = None
     max_query_chars: int = Field(2000, gt=0)
     max_doc_bytes: int = Field(200_000, gt=0)  # largest document the knowledge base accepts
     # Key required in the X-Admin-Key header of the write endpoints; unset leaves them open.

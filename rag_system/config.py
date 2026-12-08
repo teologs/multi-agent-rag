@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     llm_classifier_model: str | None = None  # a smaller model for routing; default: primary
     llm_conflict_model: str | None = None  # model for conflict detection; default: primary
     max_query_chars: int = Field(2000, gt=0)
+    max_doc_bytes: int = Field(200_000, gt=0)  # largest document the knowledge base accepts
+    # Key required in the X-Admin-Key header of the write endpoints; unset leaves them open.
+    admin_api_key: SecretStr | None = None
     request_timeout_s: float = Field(60, gt=0)  # one whole request (504 when exceeded)
     vector_backend: Literal["pgvector"] = "pgvector"  # which VectorStoreManager strategy to use
     db_pool_max_size: int = Field(12, ge=1)  # pool connections; see the sizing rule above

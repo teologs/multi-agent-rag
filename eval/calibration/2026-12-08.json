@@ -201,5 +201,73 @@
    "no_evidence"
   ],
   "answer_excerpt": "I could not answer this from the available knowledge bases.\n- technical (question: Is there a deployment change freeze on 20 December, or can we ship a change on that date?): no matching documentation was found\nYou can ask: Platform on-call (#platform-help).\n\nNot confirmed for technical: the knowled"
+ },
+ {
+  "question_id": "cal-vendor-setup",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.7069,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 0.9663,
+   "compliance": 0.7069
+  },
+  "domain_status": {
+   "business": "answered",
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-VEND-001",
+   "SEC-POL-001",
+   "SEC-POL-009"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "Steps to onboard a new supplier so we can pay them\n\n1) Sponsor the vendor\n- An employee at manager level or above names themselves as the vendor sponsor in the approval portal and states the business need. [1]\n\n2) Get spend approvals\n- Obtain the approvals required for the contract value in BIZ-APPR"
+ },
+ {
+  "question_id": "cal-api-slow-security",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0,
+   "technical": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-003",
+   "SEC-POL-006",
+   "TECH-API-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Step 0: Prepare and collect policy-compliant observability data\n  - Start by collecting observability data: use metrics, distributed traces and the trace_id from the error response; these contain no personal data and need no special approval. [1]\n  - Do not disable authentication, the rate limiter"
+ },
+ {
+  "question_id": "cal-gap-travel",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: What is the maximum travel expense reimbursement I can claim when attending a conference?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge ba"
  }
 ]

@@ -23,6 +23,7 @@ from rag_system.domains import DOMAINS
 from rag_system.errors import ConfigurationError
 from rag_system.escalation import Escalator
 from rag_system.escalation_store import PgEscalationRepository
+from rag_system.knowledge_base import KnowledgeBaseService
 from rag_system.llm import (
     PROVIDER_OUTAGE_ERRORS,
     get_chat_model,
@@ -35,6 +36,7 @@ from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import Classification, DomainRunner, GeneratedAnswer, GradeResult
 from rag_system.synthesis import Synthesizer
 from rag_system.vector_store import (
+    DocumentStore,
     LazyVectorStore,
     PgVectorStoreManager,
     Retriever,
@@ -199,3 +201,8 @@ def create_orchestrator(
         domain_configs=DOMAINS,
         policy=create_agent_policy(settings),
     )
+
+
+def create_knowledge_base(settings: Settings, store: DocumentStore) -> KnowledgeBaseService:
+    """The service every writer of documents (API, seed script, CLI, notebook) goes through."""
+    return KnowledgeBaseService(store, max_doc_bytes=settings.max_doc_bytes)

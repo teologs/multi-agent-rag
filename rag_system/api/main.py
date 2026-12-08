@@ -12,9 +12,16 @@ from fastapi import FastAPI, Request, Response
 
 from rag_system.api.errors import register_error_handlers
 from rag_system.api.routes import router
+from rag_system.api.routes_documents import router as documents_router
+from rag_system.api.routes_documents import warn_if_open
 from rag_system.config import get_settings
 from rag_system.utils import configure_logging, query_id_var
-from rag_system.wiring import create_connections, create_orchestrator, create_vector_store
+from rag_system.wiring import (
+    create_connections,
+    create_knowledge_base,
+    create_orchestrator,
+    create_vector_store,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +36,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     store = create_vector_store(settings)
     app.state.settings = settings
     connections = create_connections(settings)
+    app.state.knowledge_base = create_knowledge_base(settings, store)
+    warn_if_open(settings)
     app.state.orchestrator = create_orchestrator(settings, store, connections)
     logger.info("API started")
     try:
@@ -46,6 +55,7 @@ app = FastAPI(
 )
 register_error_handlers(app)
 app.include_router(router)
+app.include_router(documents_router)
 
 
 @app.middleware("http")

@@ -128,7 +128,7 @@ root_package = "rag_system"
 name = "Layers: each layer may import only from the layers below it"
 type = "layers"
 layers = [
-    "rag_system.api | rag_system.demo",
+    "rag_system.api | rag_system.demo | rag_system.kb_cli | rag_system.seeding",
     "rag_system.wiring",
     "rag_system.orchestrator",
     "rag_system.assessment",

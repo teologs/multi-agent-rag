@@ -269,5 +269,125 @@
    "no_evidence"
   ],
   "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: What is the maximum travel expense reimbursement I can claim when attending a conference?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge ba"
+ },
+ {
+  "question_id": "cal-gap-parking",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.6109,
+  "overall_level": "medium",
+  "domain_scores": {
+   "business": 0.6109
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-OWN-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "How to get a parking permit for the office garage\n\n- Step 1: Contact Facilities for parking-related inquiries about the office garage; parking-related inquiries are handled by Facilities under BIZ-FAC-001 [1].\n- Step 2: Facilities will advise you on the steps to obtain the parking permit under BIZ-F"
+ },
+ {
+  "question_id": "cal-gap-travel-booking",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: What is the company's policy for booking airlines and hotels for business trips (which airlines and hotels are approved) and the booking process?): no matching documentation was found\nYou can ask: Business operations ("
+ },
+ {
+  "question_id": "cal-gap-office-access",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.5843,
+  "overall_level": "medium",
+  "domain_scores": {
+   "business": 0.5843
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-VEND-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "How to request a new office access card (based on the business findings)\n\n1) The process is conducted under SEC-POL-004 and access is granted by IT only after steps 1 to 7. [1]\n\n2) Step 6 involves: Legal reviews the contract, including the exit clause and the liability cap; Procurement checks at lea"
+ },
+ {
+  "question_id": "cal-gap-kafka",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "technical": 0.0
+  },
+  "domain_status": {
+   "technical": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- technical (question: How do I tune Kafka consumer group rebalancing for our services?): no matching documentation was found\nYou can ask: Platform on-call (#platform-help).\n\nNot confirmed for technical: the knowledge base has no informatio"
+ },
+ {
+  "question_id": "cal-gap-ai-copy",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "compliance": 0.0
+  },
+  "domain_status": {
+   "compliance": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- compliance (question: What is our compliance policy regarding the use of generative AI tools for writing marketing copy?): no matching documentation was found\nYou can ask: Compliance office (#compliance).\n\nNot confirmed for compliance: th"
+ },
+ {
+  "question_id": "cal-gap-remote-work",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: What is the home office equipment allowance for remote work?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge base has no information on this"
  }
 ]

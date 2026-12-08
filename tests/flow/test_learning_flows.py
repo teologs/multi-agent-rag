@@ -194,7 +194,7 @@ async def test_the_models_that_answered_are_recorded_and_a_silent_fallback_becom
     assert response.debug["usage"]["input_tokens"] == 3
     entry = log.entries[response.query_id]
     assert entry.models == {"fallback-model": 1}
-    assert entry.tokens == {"input": 3, "output": 2}
+    assert entry.tokens == {"input": 3, "output": 2, "reasoning": None}
 
 
 async def test_two_runs_at_once_never_mix_their_usage():

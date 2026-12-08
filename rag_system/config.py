@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-from rag_system.models import Domain
+from rag_system.models import Domain, ModelRole, ReasoningEffort
 
 # The ``.env`` next to ``pyproject.toml``, found from any working directory: the notebook
 # kernel runs in ``notebooks/`` and scripts may be started from elsewhere.
@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     llm_classifier_model: str | None = None  # a smaller model for routing; default: primary
     llm_conflict_model: str | None = None  # model for conflict detection; default: primary
+    # How long reasoning models think before answering; None leaves the model's own default.
+    # OpenAI models only; models that do not reason (gpt-4*, gpt-3.5*) never receive it.
+    llm_reasoning_effort: ReasoningEffort | None = None  # primary model, every role
+    # Per-role override of ``llm_reasoning_effort``. Environment form: ``grader=minimal,...``.
+    llm_reasoning_effort_by_role: Annotated[dict[ModelRole, ReasoningEffort], NoDecode] = {}
+    # The fallback model is often another model generation that accepts other values.
+    llm_fallback_reasoning_effort: ReasoningEffort | None = None  # fallback model, every role
     max_query_chars: int = Field(2000, gt=0)
     max_doc_bytes: int = Field(200_000, gt=0)  # largest document the knowledge base accepts
     # Key required in the X-Admin-Key header of the write endpoints; unset leaves them open.
@@ -91,6 +98,32 @@ class Settings(BaseSettings):
             return None
         return value
 
+    @field_validator("llm_reasoning_effort", "llm_fallback_reasoning_effort", mode="before")
+    @classmethod
+    def _empty_effort_is_the_default(cls, value: object) -> object:
+        """Let an empty value (or ``default``) mean the model's own default."""
+        if isinstance(value, str) and value.strip().lower() in ("", "default"):
+            return None
+        return value
+
+    @field_validator("llm_reasoning_effort_by_role", mode="before")
+    @classmethod
+    def _split_role_pairs(cls, value: object) -> object:
+        """Accept ``role=effort,role=effort`` (the natural environment variable form)."""
+        if not isinstance(value, str):
+            return value
+        pairs: dict[str, str] = {}
+        for part in (p.strip() for p in value.split(",")):
+            if not part:
+                continue
+            role, sep, effort = (text.strip() for text in part.partition("="))
+            if not (sep and role and effort):
+                raise ValueError(f"expected role=effort, got {part!r}")
+            if role in pairs:
+                raise ValueError(f"role {role!r} is given twice")
+            pairs[role] = effort
+        return pairs
+
     @field_validator("enabled_domains", "fault_injection_domains", mode="before")
     @classmethod
     def _split_domain_list(cls, value: object) -> object:
@@ -126,6 +159,18 @@ class Settings(BaseSettings):
                 f"REQUEST_TIMEOUT_S ({self.request_timeout_s:g})"
             )
         return self
+
+    def primary_model_for(self, role: ModelRole) -> str:
+        """The primary model of ``role``: routing and conflict detection may use their own."""
+        own = {
+            ModelRole.CLASSIFIER: self.llm_classifier_model,
+            ModelRole.CONFLICT: self.llm_conflict_model,
+        }
+        return own.get(role) or self.llm_primary_model
+
+    def reasoning_effort_for(self, role: ModelRole) -> ReasoningEffort | None:
+        """The primary model's reasoning effort for ``role``; a per-role value wins."""
+        return self.llm_reasoning_effort_by_role.get(role, self.llm_reasoning_effort)
 
 
 @lru_cache

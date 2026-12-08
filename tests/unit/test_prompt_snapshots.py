@@ -9,7 +9,7 @@ from tests.snapshots_support import SNAPSHOT_DIR, check_snapshot
 
 HINT = (
     "Prompt changed: review the diff, update snapshots (UPDATE_SNAPSHOTS=1), "
-    "and run `poe regress` (from It11)."
+    "and re-measure answer quality before committing."
 )
 
 

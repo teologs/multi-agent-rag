@@ -42,6 +42,22 @@ class SearchMode(StrEnum):
     HYBRID = "hybrid"
 
 
+class ModelRole(StrEnum):
+    """The jobs a chat model does in one run. Each role can get its own reasoning effort."""
+
+    CLASSIFIER = "classifier"
+    GRADER = "grader"
+    GENERATOR = "generator"
+    CONFLICT = "conflict"
+    SYNTHESIS = "synthesis"
+
+
+# How long a reasoning model thinks before it answers (OpenAI ``reasoning_effort``). Not every
+# model accepts every value (gpt-5-nano takes ``minimal`` but not ``none``, gpt-5.4-nano the
+# opposite), so ``uv run poe check`` tries each configured model and value against the API.
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+
 class DocumentRecord(BaseModel):
     """One version of one source document (a row of the ``documents`` table)."""
 

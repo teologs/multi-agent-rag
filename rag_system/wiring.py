@@ -41,7 +41,7 @@ from rag_system.log_store import (
     PgWeightRepository,
     QueryLogRepository,
 )
-from rag_system.models import Domain
+from rag_system.models import Domain, ModelRole
 from rag_system.orchestrator import AgentPolicy, Orchestrator
 from rag_system.query_classifier import QueryClassifier, RoutingHints
 from rag_system.query_log import QueryLogger
@@ -112,22 +112,20 @@ def create_domain_agent_deps(settings: Settings, retriever: Retriever) -> Domain
     """Agent dependencies: the retriever plus structured-output models with the fallback chain."""
     return DomainAgentDeps(
         store=retriever,
-        grader_llm=get_structured_model(settings, GradeResult),
-        generator_llm=get_structured_model(settings, GeneratedAnswer),
+        grader_llm=get_structured_model(settings, GradeResult, role=ModelRole.GRADER),
+        generator_llm=get_structured_model(settings, GeneratedAnswer, role=ModelRole.GENERATOR),
     )
 
 
 def create_classifier(settings: Settings, hints: RoutingHints | None = None) -> QueryClassifier:
     """The query classifier, on the (optionally smaller) classifier model."""
-    llm = get_structured_model(
-        settings, Classification, primary_model=settings.llm_classifier_model
-    )
+    llm = get_structured_model(settings, Classification, role=ModelRole.CLASSIFIER)
     return QueryClassifier(llm, DOMAINS, max_query_chars=settings.max_query_chars, hints=hints)
 
 
 def create_synthesizer(settings: Settings) -> Synthesizer:
     """The synthesizer, on the primary chat model with the fallback chain."""
-    return Synthesizer(get_chat_model(settings), DOMAINS)
+    return Synthesizer(get_chat_model(settings, role=ModelRole.SYNTHESIS), DOMAINS)
 
 
 def create_runners(settings: Settings, retriever: Retriever) -> dict[Domain, DomainRunner]:
@@ -177,9 +175,7 @@ def create_assessor(
 ) -> Assessor:
     """The assess step: conflict detector, resolution settings, escalator and weights."""
     detector = ConflictDetector(
-        get_structured_model(
-            settings, DetectedConflicts, primary_model=settings.llm_conflict_model
-        ),
+        get_structured_model(settings, DetectedConflicts, role=ModelRole.CONFLICT),
         timeout_s=settings.conflict_timeout_s,
     )
     escalator = Escalator(

@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from rag_system.config import PROJECT_ENV_FILE, Settings
+from rag_system.models import ModelRole
 
 
 def make(**env) -> Settings:
@@ -139,3 +140,63 @@ def test_an_env_file_in_the_working_directory_overrides_the_project_one(tmp_path
 def test_inconsistent_confidence_settings_fail_at_load(env):
     with pytest.raises(ValidationError):
         make(**env)
+
+
+# ---- reasoning effort ------------------------------------------------------------------------
+
+
+def test_reasoning_effort_is_unset_by_default_so_each_model_keeps_its_own():
+    s = make()
+    assert s.llm_reasoning_effort is None
+    assert s.llm_fallback_reasoning_effort is None
+    assert all(s.reasoning_effort_for(role) is None for role in ModelRole)
+
+
+def test_reasoning_effort_by_role_reads_the_environment_form(monkeypatch):
+    monkeypatch.setenv("LLM_REASONING_EFFORT", "low")
+    monkeypatch.setenv("LLM_REASONING_EFFORT_BY_ROLE", " grader=minimal , synthesis = medium,")
+    s = make()
+    assert s.llm_reasoning_effort_by_role == {
+        ModelRole.GRADER: "minimal",
+        ModelRole.SYNTHESIS: "medium",
+    }
+    assert s.reasoning_effort_for(ModelRole.GRADER) == "minimal"  # the role's own value wins
+    assert s.reasoning_effort_for(ModelRole.CLASSIFIER) == "low"  # the default for every role
+
+
+@pytest.mark.parametrize("value", ["", "default", " Default "])
+def test_an_empty_reasoning_effort_means_the_model_default(monkeypatch, value):
+    monkeypatch.setenv("LLM_REASONING_EFFORT", value)
+    monkeypatch.setenv("LLM_FALLBACK_REASONING_EFFORT", value)
+    s = make()
+    assert (s.llm_reasoning_effort, s.llm_fallback_reasoning_effort) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("by_role", "message"),
+    [
+        ("grader", "expected role=effort"),
+        ("grader=", "expected role=effort"),
+        ("=low", "expected role=effort"),
+        ("grader=low,grader=high", "given twice"),
+        ("judge=low", "llm_reasoning_effort_by_role"),  # not a role
+        ("grader=fast", "llm_reasoning_effort_by_role"),  # not an effort
+    ],
+)
+def test_bad_reasoning_effort_by_role_values_are_rejected(monkeypatch, by_role, message):
+    monkeypatch.setenv("LLM_REASONING_EFFORT_BY_ROLE", by_role)
+    with pytest.raises(ValidationError, match=message):
+        make()
+
+
+def test_an_unknown_reasoning_effort_is_rejected():
+    with pytest.raises(ValidationError, match="llm_reasoning_effort"):
+        make(llm_reasoning_effort="fast")
+
+
+def test_routing_and_conflict_roles_can_have_their_own_primary_model():
+    s = make(llm_primary_model="main", llm_classifier_model="small", llm_conflict_model="strong")
+    assert s.primary_model_for(ModelRole.CLASSIFIER) == "small"
+    assert s.primary_model_for(ModelRole.CONFLICT) == "strong"
+    assert s.primary_model_for(ModelRole.GRADER) == "main"
+    assert make(llm_primary_model="main").primary_model_for(ModelRole.CLASSIFIER) == "main"

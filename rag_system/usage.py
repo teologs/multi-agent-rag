@@ -24,11 +24,16 @@ class UsageSummary(BaseModel):
     models: dict[str, int] = Field(default_factory=dict)
     input_tokens: int | None = None
     output_tokens: int | None = None
+    reasoning_tokens: int | None = None  # the part of the output a reasoning model spent thinking
 
     @property
     def tokens(self) -> dict[str, int | None]:
         """The token totals in the form the query log stores."""
-        return {"input": self.input_tokens, "output": self.output_tokens}
+        return {
+            "input": self.input_tokens,
+            "output": self.output_tokens,
+            "reasoning": self.reasoning_tokens,
+        }
 
 
 class UsageRecorder(BaseCallbackHandler):
@@ -38,6 +43,7 @@ class UsageRecorder(BaseCallbackHandler):
         self._models: dict[str, int] = {}
         self._input: int | None = None
         self._output: int | None = None
+        self._reasoning: int | None = None
 
     def on_llm_end(
         self,
@@ -61,9 +67,15 @@ class UsageRecorder(BaseCallbackHandler):
         if usage:
             self._input = (self._input or 0) + int(usage.get("input_tokens", 0))
             self._output = (self._output or 0) + int(usage.get("output_tokens", 0))
+            reasoning = (usage.get("output_token_details") or {}).get("reasoning")
+            if reasoning is not None:
+                self._reasoning = (self._reasoning or 0) + int(reasoning)
 
     def summary(self) -> UsageSummary:
         """What was recorded so far."""
         return UsageSummary(
-            models=dict(self._models), input_tokens=self._input, output_tokens=self._output
+            models=dict(self._models),
+            input_tokens=self._input,
+            output_tokens=self._output,
+            reasoning_tokens=self._reasoning,
         )

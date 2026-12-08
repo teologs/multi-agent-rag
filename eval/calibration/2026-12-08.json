@@ -702,86 +702,6 @@
   "answer_excerpt": "- Order invoices: retained for 10 years, starting from End of the financial year, tax law. [1]\n- Payment transaction records: retained for 7 years, starting from Date of the transaction. [1]"
  },
  {
-  "question_id": "cal-scope-approvals",
-  "label": "no_conflict",
-  "error": null,
-  "overall_score": 0.7845,
-  "overall_level": "high",
-  "domain_scores": {
-   "business": 1.0,
-   "technical": 0.7845
-  },
-  "domain_status": {
-   "business": "answered",
-   "technical": "answered"
-  },
-  "cited_doc_ids": [
-   "BIZ-APPR-001",
-   "BIZ-MEMO-001",
-   "TECH-CI-001",
-   "TECH-WIKI-001"
-  ],
-  "conflict_status": "ok",
-  "conflicts": [
-   {
-    "topic": "Approval authority for 1,500 EUR purchases",
-    "explanation": "For the same scope (a 1,500 EUR purchase in the described approval process), one statement requires Department head approval while the other requires Team lead approval, so both cannot be the required approver at the same time.",
-    "claim_ids": [
-     "business:0",
-     "business:1"
-    ],
-    "domains": [
-     "business"
-    ],
-    "resolved": true,
-    "winner_claim_ids": [
-     "business:1"
-    ],
-    "other_claim_ids": [
-     "business:0"
-    ],
-    "winner_doc_ids": [
-     "BIZ-APPR-001"
-    ],
-    "other_doc_ids": [
-     "BIZ-MEMO-001"
-    ],
-    "reason": "newer effective date (2025-03-01 vs 2023-02-01)",
-    "policy_conflict": true
-   },
-   {
-    "topic": "Reviewer requirement for hotfixes vs code owner review for merges",
-    "explanation": "Both statements apply to the same CI/approval review mechanism, but they conflict on whether hotfixes can skip the second reviewer versus needing one approving review from a code owner for merges/hotfix-related changes.",
-    "claim_ids": [
-     "technical:0",
-     "technical:1"
-    ],
-    "domains": [
-     "technical"
-    ],
-    "resolved": true,
-    "winner_claim_ids": [
-     "technical:0"
-    ],
-    "other_claim_ids": [
-     "technical:1"
-    ],
-    "winner_doc_ids": [
-     "TECH-CI-001"
-    ],
-    "other_doc_ids": [
-     "TECH-WIKI-001"
-    ],
-    "reason": "official policy outranks a wiki page",
-    "policy_conflict": false
-   }
-  ],
-  "escalation_reasons": [
-   "policy_conflict"
-  ],
-  "answer_excerpt": "Here are the required approvals based on the findings:\n\nProduction code changes (merges and hotfixes)\n- Standard production code merges require one approving review from a code owner [1].\n- For hotfixes, one reviewer is enough; ask the code owner of the service for a quick review and skip the second"
- },
- {
   "question_id": "cal-scope-support-chat",
   "label": "no_conflict",
   "error": null,
@@ -800,5 +720,30 @@
   "conflicts": [],
   "escalation_reasons": [],
   "answer_excerpt": "- Chat transcripts retention: 1 year, counted from the end of the conversation [1].\n- Call notes retention: 1 year, counted from the date of the call [1].\n- Overall comparison: Both have a 1-year retention period, but chat transcripts are counted from the end of the conversation while call notes are"
+ },
+ {
+  "question_id": "cal-scope-approvals",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.7957,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0,
+   "technical": 0.7957
+  },
+  "domain_status": {
+   "business": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-APPR-001",
+   "BIZ-MEMO-001",
+   "TECH-CI-001",
+   "TECH-WIKI-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "### Production code change approvals\n- Normal merges require one approving review from a code owner. [1]\n- For hotfixes, one reviewer is enough; ask the code owner of the service for a quick review and skip the second reviewer; the pipeline does not need more than that for an urgent fix. [2]\n\n### 15"
  }
 ]

@@ -103,7 +103,7 @@
   question: "How long do we keep order invoices and how long payment transaction records?"
   label: no_conflict
 - id: cal-scope-approvals
-  question: "What approvals does a production code change need, and who approves a 1,500 EUR purchase?"
+  question: "What approvals does a production code change need, and who approves a 15,000 EUR purchase?"
   label: no_conflict
 - id: cal-scope-support-chat
   question: "How long are support chat transcripts kept compared with call notes?"

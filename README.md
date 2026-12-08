@@ -1,19 +1,123 @@
 # Multi-Agent RAG
 
-A multi-agent RAG system (query classifier, three domain agents, orchestrator, vector store
-manager) built with FastAPI and LangGraph. Work in progress.
+A multi-agent retrieval-augmented generation system built with FastAPI, LangGraph and
+Postgres + pgvector. A question is classified, decomposed into per-domain sub-questions,
+answered by domain agents from their own knowledge bases, and synthesised into one answer
+with numbered, verified citations.
+
+```
+question -> classify -> [technical agent | business agent | compliance agent] -> synthesize -> answer
+              |                       (retrieve -> grade -> generate)
+              +-> out of scope: fixed reply, no LLM call
+```
+
+## Status
+
+| Component | State |
+|---|---|
+| Query classifier (routing, decomposition, complexity) | done |
+| Dynamic retrieval strategy | done |
+| Vector store manager (dense, keyword, hybrid search) | done |
+| Technical domain agent | done |
+| Orchestrator, synthesis with checked citations, `POST /query` | done |
+| Business and compliance agents (reported as `unavailable` for now) | planned |
+| Parallel agent execution, conflict resolution, confidence scoring | planned |
+| Feedback and weights, knowledge updates, performance monitoring | planned |
+| Demo notebook, architecture document | planned |
 
 ## Setup
 
-Prerequisites: [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
+Prerequisites: [uv](https://docs.astral.sh/uv/), Docker (for Postgres + pgvector) and an
+OpenAI API key. Developed on macOS.
 
 ```bash
-uv sync            # create .venv and install locked dependencies
-uv run poe dev     # start the API with auto-reload on http://localhost:8000
-uv run poe test    # run tests
-uv run poe lint    # ruff check
-uv run poe fmt     # ruff format
-uv run poe reqs    # regenerate requirements.txt from uv.lock
+uv sync                      # create .venv and install locked dependencies
+cp .env.example .env         # add OPENAI_API_KEY and the model ids (see below)
+uv run poe up                # start Postgres + pgvector on host port 5433
+uv run poe check             # smoke test; lists the models your key can use
+uv run poe seed              # embed data/ and load it into Postgres
+uv run poe dev               # API on http://localhost:8000 (docs at /docs)
 ```
 
-Open http://localhost:8000/docs for the interactive API docs.
+Model ids are configuration, not code: set `LLM_PRIMARY_MODEL`, `LLM_FALLBACK_MODEL` and
+optionally `LLM_CLASSIFIER_MODEL` in `.env` (`poe check` prints what your key can use).
+`EMBEDDING_MODEL` defaults to `text-embedding-3-large`, shortened to 1536 dimensions.
+
+## Try it
+
+```bash
+curl -s localhost:8000/query -H 'content-type: application/json' \
+  -d '{"query": "How do I roll back a microservice release?", "debug": true}'
+```
+
+The response holds the answer with `[n]` markers, the matching `citations` (document, version,
+section, snippet), the status of every domain consulted, and a `query_id` that also appears in
+the logs and the `X-Query-ID` header. Questions that need a domain without an agent yet
+(business, compliance) are answered for the technical part and say so for the rest.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `uv run poe dev` | API with auto-reload |
+| `uv run poe test` | offline tests (no Docker, key or network needed) |
+| `uv run poe lint` / `fmt` | ruff check / format |
+| `uv run poe up` / `down` / `reset-db` | start / stop Postgres / **delete its data** |
+| `uv run poe seed` | idempotently ingest every domain under `data/` |
+| `uv run poe check` | verify settings, Postgres, chat and embedding models |
+| `uv run poe eval-routing` | score the classifier on `data/probes/routing.yaml` (~27 LLM calls) |
+| `uv run poe studio` | LangGraph Studio dev server (optional LangSmith key in `.env`) |
+| `uv run python scripts/search.py "query"` | compare dense, keyword and hybrid search |
+| `uv run python scripts/ask_agent.py "query"` | run the technical agent alone |
+
+`GET /health` reports Postgres and pgvector (`?deep=true` also checks OpenAI).
+
+## Layout
+
+| Path | Responsibility |
+|---|---|
+| `rag_system/query_classifier.py` | scope check, routing and decomposition in one structured LLM call, validated by code, with an all-domains fallback |
+| `rag_system/retrieval_strategy.py` | maps complexity, domain and identifiers to `k`, `fetch_k` and retry count |
+| `rag_system/domain_agents.py` | LangGraph agent factory: retrieve, grade, optional widened retry, generate, finalize |
+| `rag_system/vector_store.py` | `VectorStoreManager` interface and the async Postgres/pgvector implementation |
+| `rag_system/orchestrator.py` | the graph from question to answer and the `Orchestrator.run` entry point |
+| `rag_system/synthesis.py` | numbered citations assigned by code, LLM-written text, marker verification |
+| `rag_system/schemas.py` | the agent communication protocol and API response models |
+| `rag_system/ingestion.py` | front matter parsing, header-aware chunking, bounded concurrent ingestion |
+| `rag_system/api/` | FastAPI app, routes, uniform error handling, request ids |
+| `data/` | synthetic documents (`technical/`) and labelled routing probes (`probes/`) |
+| `tests/` | offline unit tests with fakes; `tests/integration/` needs Postgres |
+
+## Design decisions
+
+- **The LLM writes words; code computes numbers and checks references.** Agents return
+  typed `DomainAnswer`s; citations are built from chunk metadata, ids the model was never
+  shown are dropped and counted, and confidence signals are measured, never self-reported.
+  The synthesizer numbers sources before the LLM runs and removes any marker it invents.
+- **Explicit graphs, not free-running agents.** Code fixes the steps, so cost is bounded,
+  every branch is unit-testable and each run can be followed in Studio.
+- **Domains derive from sub-questions.** The classifier returns one sub-question per domain
+  and no separate domain list, so the two cannot contradict each other.
+- **Retrieval parameters come from code.** The LLM only labels complexity; a small table plus
+  domain and identifier rules set `k` and `fetch_k`, which makes the choice testable.
+- **Own hybrid search on Postgres.** Dense (cosine) and full-text legs run concurrently and
+  are fused with Reciprocal Rank Fusion. Keyword queries are OR-joined, because the default
+  AND semantics find nothing for a natural-language question. Raw cosine similarity is kept
+  on every hit, since fused scores cannot be thresholded. A document and its chunks are
+  written in one transaction. The `VectorStoreManager` interface allows another backend.
+- **Failures are contained.** A failing agent becomes `status="error"` and a partial answer;
+  a failing classifier routes to every domain; a failing synthesizer concatenates findings.
+  Only when every needed domain fails does the API answer 503.
+- **Async throughout.** Async psycopg pool, `asyncio.gather` for concurrent search legs,
+  `TaskGroup` with a semaphore for ingestion, `asyncio.timeout` for the request limit.
+- **Resilient model access.** One module builds models: primary, same-provider fallback and
+  an optional second provider; structured output is applied to each model before chaining.
+- **Prompt-injection posture.** Retrieved chunks and the user's question are delimited and
+  declared data, not instructions. This lowers the risk but does not remove it.
+
+## Known limitations
+
+- Only the technical domain has an agent and documents so far.
+- Reasoning models make a full answer take 10 to 15 seconds (four sequential LLM calls).
+- Routing quality is measured on a small labelled set (`poe eval-routing`), not a benchmark.
+- Documents are synthetic.

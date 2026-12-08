@@ -17,7 +17,9 @@ from tests.fakes import HashingEmbeddings
 pytestmark = pytest.mark.integration
 
 DSN = "postgresql://rag:rag@localhost:5433/rag"
-DATA = Path(__file__).resolve().parents[2] / "data"
+# Only the technical corpus: the tests assert exact counts, and other domains' documents
+# are added over time.
+DATA = Path(__file__).resolve().parents[2] / "data" / "technical"
 
 
 @pytest_asyncio.fixture(scope="module")
@@ -56,7 +58,8 @@ async def test_reingest_is_idempotent(manager):
 
 async def test_keyword_search_finds_exact_id(manager):
     hits = await manager.search(Domain.TECHNICAL, "ERR-5021", k=3, mode=SearchMode.KEYWORD)
-    assert hits and hits[0].doc_id == "TECH-API-002"
+    assert hits
+    assert hits[0].doc_id == "TECH-API-002"
 
 
 async def test_keyword_search_handles_a_long_natural_question(manager):
@@ -70,7 +73,8 @@ async def test_dense_search_ranks_by_word_overlap(manager):
         Domain.TECHNICAL, "canary rollback rollctl", k=3, mode=SearchMode.DENSE
     )
     assert hits[0].doc_id == "TECH-DEP-002"
-    assert hits[0].similarity is not None and hits[0].similarity > 0.2
+    assert hits[0].similarity is not None
+    assert hits[0].similarity > 0.2
 
 
 async def test_hybrid_returns_k_results_with_ranks_and_similarity(manager):
@@ -78,7 +82,8 @@ async def test_hybrid_returns_k_results_with_ranks_and_similarity(manager):
     assert len(hits) == 4
     assert hits[0].doc_id in {"TECH-API-002", "TECH-API-001"}
     assert all(h.similarity is not None for h in hits)
-    assert any(h.keyword_rank for h in hits) and any(h.dense_rank for h in hits)
+    assert any(h.keyword_rank for h in hits)
+    assert any(h.dense_rank for h in hits)
     assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
 
 
@@ -92,7 +97,8 @@ async def test_filters_restrict_results(manager):
     hits = await manager.search(
         Domain.TECHNICAL, "deploy a service", k=10, filters={"authority": "wiki"}
     )
-    assert hits and {h.doc_id for h in hits} == {"TECH-DEP-003"}
+    assert hits
+    assert {h.doc_id for h in hits} == {"TECH-DEP-003"}
     with pytest.raises(ValueError, match="Unsupported filters"):
         await manager.search(Domain.TECHNICAL, "x", filters={"content": "x"})
 
@@ -125,7 +131,7 @@ async def test_hard_delete_removes_chunks(manager):
 
 
 async def test_failed_write_rolls_back(manager):
-    text = (DATA / "technical" / "TECH-NET-001.md").read_text(encoding="utf-8")
+    text = (DATA / "TECH-NET-001.md").read_text(encoding="utf-8")
     parsed = parse_document(text)
     parsed.record.doc_id = "TECH-ROLLBACK-TEST"
     chunks = chunk_body(parsed.body)

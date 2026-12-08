@@ -17,6 +17,7 @@ from rag_system.vector_store import PgVectorStoreManager
 
 
 async def main() -> None:
+    """Parse the arguments, run the agent once and print its answer."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("question")
     parser.add_argument(

@@ -26,7 +26,8 @@ def test_a_missed_domain_lowers_recall_and_an_extra_one_lowers_precision():
 
 def test_routing_an_out_of_scope_question_somewhere_is_a_mistake():
     score = score_routing([case("oos")], {"oos": {T}})
-    assert score.exact_match == 0 and score.precision == 0.0
+    assert score.exact_match == 0
+    assert score.precision == 0.0
 
 
 def test_shipped_routing_set_is_well_formed():

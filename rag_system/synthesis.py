@@ -17,6 +17,7 @@ and if the LLM fails the findings are concatenated deterministically.
 import logging
 import re
 from collections.abc import Mapping
+from typing import Any
 
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel, Field
@@ -35,6 +36,8 @@ _MIN_SENTENCE_CHARS = 25  # shorter fragments (headings, labels) are not counted
 
 
 class SynthesisResult(BaseModel):
+    """The final answer with its numbered citations and quality measurements."""
+
     answer: str
     citations: list[CitationOut] = Field(default_factory=list)
     removed_markers: list[int] = Field(
@@ -116,7 +119,7 @@ def count_uncited_sentences(text: str) -> int:
     return sum(1 for s in sentences if len(s) >= _MIN_SENTENCE_CHARS and not _MARKER.search(s))
 
 
-def _message_text(message) -> str:
+def _message_text(message: object) -> str:
     content = getattr(message, "content", message)
     if isinstance(content, list):  # content blocks: keep the text ones
         return "".join(b if isinstance(b, str) else b.get("text", "") for b in content)
@@ -126,12 +129,15 @@ def _message_text(message) -> str:
 class Synthesizer:
     """Combines the domain agents' answers into the final answer."""
 
-    def __init__(self, llm: Runnable, domain_configs: Mapping[Domain, DomainConfig]):
+    def __init__(
+        self, llm: Runnable[Any, Any], domain_configs: Mapping[Domain, DomainConfig]
+    ) -> None:
         """``llm`` takes messages and returns a chat message (plain text, not structured)."""
         self._llm = llm
         self._configs = dict(domain_configs)
 
     async def synthesize(self, question: str, answers: list[DomainAnswer]) -> SynthesisResult:
+        """Combine ``answers`` into one cited answer to ``question``."""
         citations = number_citations(answers)
         if not citations:
             return SynthesisResult(answer=self._nothing_found(answers))
@@ -139,11 +145,12 @@ class Synthesizer:
         findings = render_findings(answers, citations)
         try:
             message = await self._llm.ainvoke(synthesis_messages(question, findings, gaps))
-            text = _message_text(message).strip()
-            if not text:
-                raise ValueError("empty synthesis")
         except Exception:
             logger.exception("Synthesis failed; concatenating the findings instead")
+            return self._concatenated(answers, citations, gaps)
+        text = _message_text(message).strip()
+        if not text:
+            logger.error("Synthesis returned no text; concatenating the findings instead")
             return self._concatenated(answers, citations, gaps)
         cleaned, used, removed = check_markers(text, citations)
         return SynthesisResult(

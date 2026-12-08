@@ -1,6 +1,7 @@
 """POST /query with a fake orchestrator injected through ``dependency_overrides``."""
 
 import asyncio
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +30,7 @@ class FakeOrchestrator:
         self.result = result or response_with("answered")
         self.delay = delay
         self.error = error
-        self.calls: list[dict] = []
+        self.calls: list[dict[str, Any]] = []
 
     async def run(self, query, *, debug=False, query_id=None):
         self.calls.append({"query": query, "debug": debug, "query_id": query_id})
@@ -80,7 +81,8 @@ def test_invalid_input_is_a_422_in_the_common_error_format(make_client, payload)
     response = make_client(fake).post("/query", json=payload)
     assert response.status_code == 422
     error = response.json()["error"]
-    assert error["code"] == "invalid_request" and error["query_id"]
+    assert error["code"] == "invalid_request"
+    assert error["query_id"]
     assert error["details"][0]["field"] == "query"
     assert fake.calls == []
 

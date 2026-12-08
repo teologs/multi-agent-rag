@@ -10,20 +10,26 @@ Dense and hybrid modes embed the query (one small OpenAI call each).
 import argparse
 import asyncio
 
+from langchain_core.embeddings import Embeddings
+
 from rag_system.llm import get_embeddings
 from rag_system.models import Domain, SearchMode
 from rag_system.utils import configure_logging
 from rag_system.vector_store import PgVectorStoreManager, build_keyword_query
 
 
-class _NoEmbeddings:
+class _NoEmbeddings(Embeddings):
     """Keyword mode never embeds; fail loudly if something tries."""
 
-    async def aembed_query(self, text):  # pragma: no cover
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        raise RuntimeError("keyword mode does not use embeddings")
+
+    def embed_query(self, text: str) -> list[float]:
         raise RuntimeError("keyword mode does not use embeddings")
 
 
 async def main() -> None:
+    """Run the requested search modes and print the hits."""
     modes = [m.value for m in SearchMode]
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("query")

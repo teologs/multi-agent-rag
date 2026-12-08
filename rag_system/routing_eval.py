@@ -20,17 +20,22 @@ PROBES_PATH = Path(__file__).resolve().parent.parent / "data" / "probes" / "rout
 
 
 class RoutingCase(BaseModel):
+    """One labelled routing question and the domains that should be selected."""
+
     id: str
     question: str
     expected: set[Domain]
 
 
 def load_cases(path: Path = PROBES_PATH) -> list[RoutingCase]:
+    """Read the labelled cases from a YAML file."""
     return [RoutingCase.model_validate(item) for item in yaml.safe_load(path.read_text("utf-8"))]
 
 
 @dataclass
 class RoutingScore:
+    """Routing quality numbers plus the cases that were routed wrongly."""
+
     exact_match: float
     recall: float
     precision: float

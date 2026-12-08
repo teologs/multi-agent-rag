@@ -1,5 +1,7 @@
 """Synthesis, offline: the LLM is a RunnableLambda returning a fixed text."""
 
+from typing import Any
+
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 
@@ -44,7 +46,7 @@ def failed(domain: str, status: str) -> DomainAnswer:
 
 def synthesizer(reply):
     """A synthesizer whose fake LLM answers ``reply`` (or raises it); also returns its prompts."""
-    prompts: list = []
+    prompts: list[Any] = []
 
     def fake(messages):
         prompts.append(messages)
@@ -144,7 +146,9 @@ async def test_nothing_answered_uses_a_template_and_no_llm_call():
     result = await synth.synthesize(
         "q", [failed("technical", "no_evidence"), failed("business", "unavailable")]
     )
-    assert prompts == [] and not result.used_llm and result.citations == []
+    assert prompts == []
+    assert not result.used_llm
+    assert result.citations == []
     assert "technical (question: technical question): no matching documentation" in result.answer
     assert "business (question: business question): this knowledge base is not available" in (
         result.answer
@@ -163,4 +167,5 @@ async def test_llm_failure_falls_back_to_the_concatenated_findings():
 async def test_empty_llm_text_also_falls_back():
     synth, _ = synthesizer("   ")
     result = await synth.synthesize("q", [answered("technical", ("Roll back.", ["c1"]))])
-    assert not result.used_llm and "Roll back." in result.answer
+    assert not result.used_llm
+    assert "Roll back." in result.answer

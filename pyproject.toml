@@ -16,12 +16,17 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
+    "import-linter>=2.17",
     "ipykernel>=7.4.0",
     "langgraph-cli[inmem]>=0.5.0",
+    "mypy>=2.4.1",
     "poethepoet>=0.49.0",
+    "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 [build-system]
@@ -40,20 +45,93 @@ seed = "python scripts/seed.py"
 eval-routing = "python scripts/eval_routing.py"
 studio = "langgraph dev --no-browser"
 dev = "uvicorn rag_system.api.main:app --reload"
-test = "pytest"
 lint = "ruff check ."
 fmt = "ruff format ."
+fmt-check = "ruff format --check ."
+typecheck = "mypy"
+imports = "lint-imports"
+test = 'pytest -m "not integration and not live" --cov=rag_system --cov-report=term-missing --cov-fail-under=85'
+test-int = "pytest -m integration"
+test-live = "pytest -m live"
 reqs = "uv export --format requirements.txt --no-dev --no-hashes --no-emit-project -o requirements.txt"
+
+[tool.poe.tasks.check-all]
+help = "Every offline gate: lint, format, types, import layers, tests with coverage"
+sequence = ["lint", "fmt-check", "typecheck", "imports", "test"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "module"
 asyncio_default_test_loop_scope = "module"  # an async pool is bound to the loop that opened it
-markers = ["integration: needs running services (Postgres, real OpenAI key)"]
+markers = [
+    "integration: needs a running Postgres (uv run poe up)",
+    "live: needs REAL_OPENAI_API_KEY and spends tokens",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["rag_system"]
+omit = ["rag_system/studio.py", "rag_system/wiring.py"]
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "@overload", "\\.\\.\\.$"]
 
 [tool.ruff]
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = [
+    "E", "F", "I", "UP", "B", "SIM", "RUF", "PT", "ASYNC", "S", "D", "ANN", "PL", "PERF",
+    "TRY", "LOG", "G",
+]
+ignore = [
+    "D105",    # magic methods need no docstring
+    "D107",    # __init__ is documented by the class docstring
+    "TRY003",  # long messages in exceptions are fine here
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "D", "ANN", "PLR2004", "S105", "S106"]
+"scripts/**" = ["T201"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+files = ["rag_system", "scripts", "tests"]
+
+[tool.pydantic-mypy]
+warn_required_dynamic_aliases = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false  # test functions need no annotations
+disallow_untyped_calls = false
+disallow_incomplete_defs = false
+
+[tool.importlinter]
+root_package = "rag_system"
+
+[[tool.importlinter.contracts]]
+name = "Layers: each layer may import only from the layers below it"
+type = "layers"
+layers = [
+    "rag_system.api",
+    "rag_system.orchestrator",
+    "rag_system.query_classifier | rag_system.synthesis | rag_system.domain_agents",
+    "rag_system.retrieval_strategy | rag_system.ingestion | rag_system.prompts",
+    "rag_system.vector_store : rag_system.llm : rag_system.db : rag_system.health",
+    "rag_system.schemas : rag_system.models : rag_system.config : rag_system.utils",
+]
+# These three modules still import the domain configuration from the agent module; the
+# configuration moves to its own module next, and these exceptions go with it.
+ignore_imports = [
+    "rag_system.synthesis -> rag_system.domain_agents",
+    "rag_system.retrieval_strategy -> rag_system.domain_agents",
+    "rag_system.query_classifier -> rag_system.domain_agents",
+]

@@ -14,6 +14,7 @@ class QueryIdFilter(logging.Filter):
     """Adds ``record.query_id`` so the log format can print it."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Attach the current query id to the record; never drops a record."""
         record.query_id = query_id_var.get()
         return True
 

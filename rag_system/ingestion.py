@@ -36,6 +36,8 @@ _HEADERS = [("#", "h1"), ("##", "h2"), ("###", "h3")]
 
 @dataclass
 class ParsedDocument:
+    """A document file split into validated metadata and its markdown body."""
+
     record: DocumentRecord
     body: str
 
@@ -97,6 +99,7 @@ async def ingest_directory(
 
 
 def domains_present(records: list[DocumentRecord]) -> dict[Domain, int]:
+    """Count the documents per domain."""
     counts: dict[Domain, int] = {}
     for r in records:
         counts[r.domain] = counts.get(r.domain, 0) + 1

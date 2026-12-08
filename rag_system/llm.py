@@ -7,10 +7,12 @@ model -> optional second-provider model. Everything else calls ``get_chat_model(
 
 import importlib
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
+from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
 from pydantic import BaseModel
 
@@ -28,7 +30,9 @@ _SECONDARY_PROVIDERS = {
 }
 
 
-def build_chain(primary: Any, fallbacks: list[Any]) -> Any:
+def build_chain(
+    primary: Runnable[Any, Any], fallbacks: Sequence[Runnable[Any, Any]]
+) -> Runnable[Any, Any]:
     """Wrap ``primary`` so each model in ``fallbacks`` is tried in order if it fails.
 
     Pure function (takes model objects), so tests can pass fakes.
@@ -47,7 +51,7 @@ def build_secondary(settings: Settings) -> BaseChatModel | None:
         logger.warning("Unsupported secondary provider %r; skipping", provider)
         return None
     try:
-        cls = getattr(importlib.import_module(target[0]), target[1])
+        cls: type[BaseChatModel] = getattr(importlib.import_module(target[0]), target[1])
     except ImportError:
         logger.warning("Package %s is not installed; skipping secondary provider", target[0])
         return None
@@ -67,9 +71,9 @@ def _openai_chat(settings: Settings, model: str) -> ChatOpenAI:
     )
 
 
-def _chat_models(settings: Settings, primary_model: str | None = None) -> list[Any]:
+def _chat_models(settings: Settings, primary_model: str | None = None) -> list[BaseChatModel]:
     """Primary, same-provider fallback and (if configured) second-provider model, in order."""
-    models: list[Any] = [
+    models: list[BaseChatModel] = [
         _openai_chat(settings, primary_model or settings.llm_primary_model),
         _openai_chat(settings, settings.llm_fallback_model),
     ]
@@ -78,13 +82,15 @@ def _chat_models(settings: Settings, primary_model: str | None = None) -> list[A
     return models
 
 
-def get_chat_model() -> Any:
+def get_chat_model() -> Runnable[Any, Any]:
     """Chat model with the full fallback chain."""
     primary, *fallbacks = _chat_models(get_settings())
     return build_chain(primary, fallbacks)
 
 
-def get_structured_model(schema: type[BaseModel], *, primary_model: str | None = None) -> Any:
+def get_structured_model(
+    schema: type[BaseModel], *, primary_model: str | None = None
+) -> Runnable[Any, Any]:
     """Chat model that returns a validated ``schema`` object, with the full fallback chain.
 
     ``primary_model`` replaces the configured primary model (used to run a cheaper model for a
@@ -105,6 +111,6 @@ def get_embeddings() -> Embeddings:
     # so the large model fits the same schema and stays indexable by HNSW (limit 2000).
     return OpenAIEmbeddings(
         model=s.embedding_model,
-        api_key=s.openai_api_key,
+        openai_api_key=s.openai_api_key,  # the field name; "api_key" is only its alias
         dimensions=s.embedding_dimensions,
     )

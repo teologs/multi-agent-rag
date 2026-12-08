@@ -5,10 +5,10 @@ Run locally with ``uv run poe dev`` and open http://localhost:8000/docs.
 
 import logging
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 
 from rag_system.api.errors import register_error_handlers
 from rag_system.api.routes import router
@@ -49,7 +49,9 @@ app.include_router(router)
 
 
 @app.middleware("http")
-async def attach_query_id(request: Request, call_next):
+async def attach_query_id(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
     """Give every request an id: in the logs, in ``X-Query-ID`` and in the response body."""
     query_id = str(uuid.uuid4())
     request.state.query_id = query_id

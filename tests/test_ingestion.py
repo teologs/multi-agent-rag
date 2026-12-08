@@ -1,7 +1,10 @@
+import asyncio
+
 import pytest
 
-from rag_system.ingestion import chunk_body, parse_document
+from rag_system.ingestion import chunk_body, ingest_directory, parse_document
 from rag_system.models import Authority, Domain
+from tests.fakes import InMemoryVectorStore
 
 DOC = """---
 doc_id: X-001
@@ -46,7 +49,8 @@ def test_parse_document_requires_front_matter():
 def test_chunks_follow_headers_and_keep_section_path():
     chunks = chunk_body(parse_document(DOC).body)
     sections = [c.section for c in chunks]
-    assert "Example > Part A" in sections and "Example > Part B" in sections
+    assert "Example > Part A" in sections
+    assert "Example > Part B" in sections
     assert [c.chunk_index for c in chunks] == list(range(len(chunks)))
     assert not any("Alpha" in c.content and "Beta" in c.content for c in chunks)
 
@@ -60,11 +64,6 @@ def test_long_section_is_split_with_overlap():
 
 async def test_ingest_directory_is_concurrent_but_bounded(tmp_path):
     """Documents are ingested in parallel, never more than ``concurrency`` at once."""
-    import asyncio
-
-    from rag_system.ingestion import ingest_directory
-    from tests.fakes import InMemoryVectorStore
-
     for i in range(8):
         (tmp_path / f"D-{i}.md").write_text(
             f"---\ndoc_id: D-{i}\ntitle: Doc {i}\ndomain: technical\n---\n# T\n\ntext {i}\n"

@@ -3,6 +3,7 @@
 import hashlib
 import math
 import re
+from typing import Any
 
 from langchain_core.embeddings import Embeddings
 
@@ -34,7 +35,10 @@ class HashingEmbeddings(Embeddings):
     def _embed(self, text: str) -> list[float]:
         vec = [0.0] * self.dimensions
         for word in _WORD.findall(text.lower()):
-            bucket = int(hashlib.md5(word.encode()).hexdigest(), 16) % self.dimensions
+            bucket = (
+                int(hashlib.md5(word.encode(), usedforsecurity=False).hexdigest(), 16)
+                % self.dimensions
+            )
             vec[bucket] += 1.0
         norm = math.sqrt(sum(x * x for x in vec)) or 1.0
         if norm == 1.0 and not any(vec):
@@ -53,14 +57,14 @@ class InMemoryVectorStore(VectorStoreManager):
 
     def __init__(self, chunks_by_domain: dict[Domain, list[RetrievedChunk]] | None = None):
         self.chunks_by_domain = chunks_by_domain or {}
-        self.search_calls: list[dict] = []
+        self.search_calls: list[dict[str, Any]] = []
 
     async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
         hits = self.chunks_by_domain.setdefault(doc.domain, [])
         for c in chunks:
             hits.append(make_chunk(doc.doc_id, c.content, version=doc.version, section=c.section))
 
-    async def search(
+    async def search(  # noqa: PLR0913 - mirrors the store interface
         self, domain, query, *, k=4, fetch_k=None, mode=SearchMode.HYBRID, filters=None
     ):
         self.search_calls.append(
@@ -78,7 +82,7 @@ class InMemoryVectorStore(VectorStoreManager):
         return []
 
 
-def make_chunk(
+def make_chunk(  # noqa: PLR0913 - a test factory with one keyword per field
     doc_id: str,
     content: str,
     *,

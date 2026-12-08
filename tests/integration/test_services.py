@@ -3,6 +3,7 @@
 import os
 
 import pytest
+from pydantic import SecretStr
 
 from rag_system import health
 
@@ -19,8 +20,6 @@ async def test_postgres_has_pgvector():
 
 
 async def test_openai_key_is_accepted():
-    from pydantic import SecretStr
-
     key = os.environ.get("REAL_OPENAI_API_KEY")
     if not key:
         pytest.skip("set REAL_OPENAI_API_KEY to run")

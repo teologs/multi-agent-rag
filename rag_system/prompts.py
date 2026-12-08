@@ -52,6 +52,7 @@ def format_chunks(aliased: dict[str, RetrievedChunk]) -> str:
 
 
 def grader_messages(question: str, aliased: dict[str, RetrievedChunk]) -> list[BaseMessage]:
+    """Prompt for the relevance grader."""
     return [
         SystemMessage(GRADER_SYSTEM),
         HumanMessage(f"Question: {question}\n\nChunks:\n{format_chunks(aliased)}"),
@@ -61,6 +62,7 @@ def grader_messages(question: str, aliased: dict[str, RetrievedChunk]) -> list[B
 def generator_messages(
     domain_prompt: str, question: str, aliased: dict[str, RetrievedChunk]
 ) -> list[BaseMessage]:
+    """Prompt for the answer generator."""
     return [
         SystemMessage(f"{domain_prompt}\n\n{GENERATOR_RULES}"),
         HumanMessage(f"Question: {question}\n\nChunks:\n{format_chunks(aliased)}"),

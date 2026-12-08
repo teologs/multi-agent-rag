@@ -27,6 +27,8 @@ class Authority(StrEnum):
 
 
 class DocStatus(StrEnum):
+    """Whether a document version is searchable (``active``) or hidden (``retired``)."""
+
     ACTIVE = "active"
     RETIRED = "retired"
 

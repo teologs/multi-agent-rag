@@ -8,6 +8,7 @@ Tables:
 """
 
 import logging
+from typing import Any
 
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
@@ -24,13 +25,13 @@ def chunk_table(domain: Domain) -> str:
 
 async def create_pool(
     dsn: str, *, schema: str | None = None, max_size: int = 8
-) -> AsyncConnectionPool:
+) -> AsyncConnectionPool[Any]:
     """Open an async connection pool. ``schema`` (tests) sets the search_path for isolation.
 
     The pool must be created and used inside a running event loop; close it with
     ``await pool.close()``.
     """
-    kwargs: dict = {"row_factory": dict_row}
+    kwargs: dict[str, Any] = {"row_factory": dict_row}
     if schema:
         kwargs["options"] = f"-c search_path={schema},public"
     pool = AsyncConnectionPool(dsn, min_size=1, max_size=max_size, kwargs=kwargs, open=False)
@@ -38,7 +39,7 @@ async def create_pool(
     return pool
 
 
-async def init_schema(pool: AsyncConnectionPool, dimensions: int = 1536) -> None:
+async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) -> None:
     """Create all tables and indexes if missing (idempotent).
 
     No vector index on purpose: at a few thousand chunks an exact scan is fast, and an

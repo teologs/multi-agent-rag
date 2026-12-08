@@ -19,10 +19,12 @@ CHAT_OR_EMBEDDING = re.compile(r"^(gpt-|chatgpt-|o\d|text-embedding-)")
 
 
 def section(title: str) -> None:
+    """Print a section heading."""
     print(f"\n== {title}")
 
 
 async def main() -> int:
+    """Check every service and return the process exit code."""
     try:
         settings = get_settings()
     except Exception as exc:  # pydantic ValidationError: print it readably

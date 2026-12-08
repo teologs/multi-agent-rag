@@ -16,11 +16,13 @@ the orchestrator can hand them straight to the agents.
 
 import logging
 from collections.abc import Mapping
+from typing import Any
 
 from langchain_core.runnables import Runnable
 
 from rag_system.config import Settings
 from rag_system.domain_agents import DomainConfig
+from rag_system.llm import get_structured_model
 from rag_system.models import Domain
 from rag_system.prompts import classifier_messages
 from rag_system.retrieval_strategy import retrieval_params
@@ -64,11 +66,11 @@ class QueryClassifier:
 
     def __init__(
         self,
-        llm: Runnable,
+        llm: Runnable[Any, Any],
         domain_configs: Mapping[Domain, DomainConfig],
         *,
         max_query_chars: int = DEFAULT_MAX_QUERY_CHARS,
-    ):
+    ) -> None:
         """``llm`` takes messages and returns a ``Classification`` (structured output)."""
         self._llm = llm
         self._configs = dict(domain_configs)
@@ -116,7 +118,5 @@ def build_default_classifier(
     domain_configs: Mapping[Domain, DomainConfig], settings: Settings
 ) -> QueryClassifier:
     """Production classifier: structured-output models with the standard fallback chain."""
-    from rag_system.llm import get_structured_model
-
     llm = get_structured_model(Classification, primary_model=settings.llm_classifier_model)
     return QueryClassifier(llm, domain_configs, max_query_chars=settings.max_query_chars)

@@ -19,18 +19,23 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 def get_orchestrator(request: Request) -> Orchestrator:
     """The orchestrator built at startup (tests replace this dependency)."""
-    return request.app.state.orchestrator
+    orchestrator: Orchestrator = request.app.state.orchestrator
+    return orchestrator
 
 
 OrchestratorDep = Annotated[Orchestrator, Depends(get_orchestrator)]
 
 
 class HealthReport(BaseModel):
+    """Result of the dependency checks behind ``GET /health``."""
+
     status: Literal["ok", "degraded"]
     checks: dict[str, str]
 
 
 class QueryRequest(BaseModel):
+    """Body of ``POST /query``."""
+
     query: str
     debug: bool = False
 

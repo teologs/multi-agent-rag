@@ -24,7 +24,7 @@ import operator
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, Protocol, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -59,6 +59,8 @@ DomainRunner = Callable[[str, RetrievalParams], Awaitable[DomainAnswer]]
 
 
 class OrchestratorState(TypedDict, total=False):
+    """State of one orchestrator run; domain answers are appended by the agent nodes."""
+
     query_id: str
     query: str
     classification: ClassificationResult
@@ -75,10 +77,23 @@ def out_of_scope_text(configs: Mapping[Domain, DomainConfig]) -> str:
 
 
 def node_name(domain: Domain) -> str:
+    """Graph node name of a domain's agent."""
     return f"{domain.value}_agent"
 
 
-def make_agent_node(domain: Domain, runner: DomainRunner):
+class AgentNode(Protocol):
+    """A graph node: orchestrator state in, a partial state update out."""
+
+    def __call__(self, state: OrchestratorState) -> Awaitable[dict[str, Any]]:
+        """Run the node."""
+
+
+OrchestratorGraph = CompiledStateGraph[
+    OrchestratorState, None, OrchestratorState, OrchestratorState
+]
+
+
+def make_agent_node(domain: Domain, runner: DomainRunner) -> AgentNode:
     """Wrapper node: this domain's sub-question in, a contained ``DomainAnswer`` out."""
 
     async def node(state: OrchestratorState) -> dict[str, Any]:
@@ -109,7 +124,7 @@ def build_orchestrator_graph(
     runners: Mapping[Domain, DomainRunner],
     synthesizer: Synthesizer,
     domain_configs: Mapping[Domain, DomainConfig],
-) -> CompiledStateGraph:
+) -> OrchestratorGraph:
     """Compile the orchestrator graph. Every dependency is injected, so tests pass fakes."""
 
     async def classify(state: OrchestratorState) -> dict[str, Any]:
@@ -170,26 +185,32 @@ class Orchestrator:
         runners: Mapping[Domain, DomainRunner],
         synthesizer: Synthesizer,
         domain_configs: Mapping[Domain, DomainConfig] = DOMAINS,
-    ):
+    ) -> None:
         self.graph = build_orchestrator_graph(classifier, runners, synthesizer, domain_configs)
 
     async def run(
         self, query: str, *, debug: bool = False, query_id: str | None = None
     ) -> QueryResponse:
+        """Answer ``query``; ``debug`` adds internals, ``query_id`` reuses a request id."""
         query_id = query_id or str(uuid.uuid4())
         token = query_id_var.set(query_id)
         started = time.perf_counter()
         try:
-            state = await self.graph.ainvoke(
-                {"query_id": query_id, "query": query},
-                config={"run_name": "query", "metadata": {"query_id": query_id}},
+            state = cast(
+                OrchestratorState,
+                await self.graph.ainvoke(
+                    {"query_id": query_id, "query": query},
+                    config={"run_name": "query", "metadata": {"query_id": query_id}},
+                ),
             )
         finally:
             query_id_var.reset(token)
         return self._response(state, query_id, int((time.perf_counter() - started) * 1000), debug)
 
     @staticmethod
-    def _response(state: OrchestratorState, query_id: str, total_ms: int, debug: bool):
+    def _response(
+        state: OrchestratorState, query_id: str, total_ms: int, debug: bool
+    ) -> QueryResponse:
         classification = state["classification"]
         final = state["final"]
         answers = sorted(state.get("domain_answers", []), key=lambda a: a.domain)

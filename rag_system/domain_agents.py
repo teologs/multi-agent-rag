@@ -22,9 +22,11 @@ from langchain_core.runnables import Runnable
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from rag_system.llm import get_structured_model
 from rag_system.models import Domain, RetrievedChunk, SearchMode
 from rag_system.prompts import chunk_aliases, generator_messages, grader_messages
 from rag_system.schemas import (
+    AnswerStatus,
     Citation,
     Claim,
     ConfidenceSignals,
@@ -111,11 +113,13 @@ class DomainAgentDeps:
     """Long-lived resources, injected so tests can pass fakes."""
 
     store: VectorStoreManager
-    grader_llm: Runnable  # messages -> GradeResult
-    generator_llm: Runnable  # messages -> GeneratedAnswer
+    grader_llm: Runnable[Any, Any]  # messages -> GradeResult
+    generator_llm: Runnable[Any, Any]  # messages -> GeneratedAnswer
 
 
 class DomainAgentState(TypedDict, total=False):
+    """State of one agent run (one sub-question)."""
+
     domain: str
     sub_query: str
     k: int
@@ -128,6 +132,9 @@ class DomainAgentState(TypedDict, total=False):
     answer: DomainAnswer | None
     error: str | None  # set when a step failed; routes to finalize
     started: float  # perf_counter at the first node, for latency
+
+
+AgentGraph = CompiledStateGraph[DomainAgentState, None, DomainAgentState, DomainAgentState]
 
 
 def _similarities(chunks: list[RetrievedChunk]) -> list[float]:
@@ -146,65 +153,80 @@ def _citation(chunk: RetrievedChunk) -> Citation:
     )
 
 
-def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledStateGraph:
-    """Compile the agent graph for one domain."""
-    domain = Domain(config.name)
+def _latency_ms(state: DomainAgentState) -> int:
+    return int((time.perf_counter() - state.get("started", time.perf_counter())) * 1000)
 
-    def _latency_ms(state: DomainAgentState) -> int:
-        return int((time.perf_counter() - state.get("started", time.perf_counter())) * 1000)
 
-    def _signals(state: DomainAgentState, **extra: Any) -> ConfidenceSignals:
-        retrieved = state.get("retrieved", [])
-        relevant_set = set(state.get("relevant_ids", []))
-        relevant = [c for c in retrieved if str(c.chunk_id) in relevant_set]
-        relevant_sims = _similarities(relevant)
-        all_sims = _similarities(retrieved)
-        return ConfidenceSignals(
-            top_dense_similarity=max(relevant_sims, default=None),
-            top_retrieved_similarity=max(all_sims, default=None),
-            retrieved=len(retrieved),
-            relevant=len(relevant),
-            attempts=state.get("attempt", 0),
-            **extra,
-        )
+def _shown_chunks(state: DomainAgentState) -> dict[str, RetrievedChunk]:
+    """The relevant chunks by the short id the generator saw them under."""
+    relevant_set = set(state["relevant_ids"])
+    return {
+        alias: chunk
+        for alias, chunk in chunk_aliases(state["retrieved"]).items()
+        if str(chunk.chunk_id) in relevant_set
+    }
 
-    # ---- nodes ----------------------------------------------------------------------------
 
-    async def retrieve(state: DomainAgentState) -> dict[str, Any]:
+def _signals(
+    state: DomainAgentState, *, citation_coverage: float = 0.0, invalid_citations: int = 0
+) -> ConfidenceSignals:
+    retrieved = state.get("retrieved", [])
+    relevant_set = set(state.get("relevant_ids", []))
+    relevant = [c for c in retrieved if str(c.chunk_id) in relevant_set]
+    return ConfidenceSignals(
+        top_dense_similarity=max(_similarities(relevant), default=None),
+        top_retrieved_similarity=max(_similarities(retrieved), default=None),
+        retrieved=len(retrieved),
+        relevant=len(relevant),
+        attempts=state.get("attempt", 0),
+        citation_coverage=citation_coverage,
+        invalid_citations_removed=invalid_citations,
+    )
+
+
+class _AgentNodes:
+    """The graph nodes and routing functions of one domain agent."""
+
+    def __init__(self, config: DomainConfig, deps: DomainAgentDeps) -> None:
+        self._config = config
+        self._deps = deps
+        self._domain = Domain(config.name)
+
+    async def retrieve(self, state: DomainAgentState) -> dict[str, Any]:
         started = state.get("started") or time.perf_counter()
-        k = state.get("k") or config.default_k
+        k = state.get("k") or self._config.default_k
         fetch_k = state.get("fetch_k") or max(3 * k, 12)
         attempt = state.get("attempt", 1)
         base = {"started": started, "k": k, "fetch_k": fetch_k, "attempt": attempt}
         try:
-            chunks = await deps.store.search(
-                domain,
+            chunks = await self._deps.store.search(
+                self._domain,
                 state["sub_query"],
                 k=k,
                 fetch_k=fetch_k,
                 mode=SearchMode.HYBRID,
             )
         except Exception as exc:
-            logger.exception("retrieve failed (%s)", config.name)
+            logger.exception("retrieve failed (%s)", self._config.name)
             return {**base, "retrieved": [], "error": f"retrieval failed: {type(exc).__name__}"}
         return {**base, "retrieved": chunks, "error": None}
 
-    async def grade(state: DomainAgentState) -> dict[str, Any]:
+    async def grade(self, state: DomainAgentState) -> dict[str, Any]:
         retrieved = state.get("retrieved", [])
         if not retrieved:  # nothing to judge: skip the LLM call
             return {"relevant_ids": []}
         aliases = chunk_aliases(retrieved)
         try:
-            result: GradeResult = await deps.grader_llm.ainvoke(
+            result: GradeResult = await self._deps.grader_llm.ainvoke(
                 grader_messages(state["sub_query"], aliases)
             )
         except Exception as exc:
-            logger.exception("grade failed (%s)", config.name)
+            logger.exception("grade failed (%s)", self._config.name)
             return {"error": f"grading failed: {type(exc).__name__}"}
         wanted = dict.fromkeys(a.strip().lower() for a in result.relevant_chunk_ids)
         return {"relevant_ids": [str(aliases[a].chunk_id) for a in wanted if a in aliases]}
 
-    async def widen(state: DomainAgentState) -> dict[str, Any]:
+    async def widen(self, state: DomainAgentState) -> dict[str, Any]:
         """The one retry: fetch twice as many chunks."""
         return {
             "k": min(state["k"] * 2, MAX_K),
@@ -212,28 +234,25 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
             "attempt": state["attempt"] + 1,
         }
 
-    async def generate(state: DomainAgentState) -> dict[str, Any]:
-        relevant_set = set(state["relevant_ids"])
-        shown = {
-            alias: chunk
-            for alias, chunk in chunk_aliases(state["retrieved"]).items()
-            if str(chunk.chunk_id) in relevant_set
-        }
+    async def generate(self, state: DomainAgentState) -> dict[str, Any]:
         try:
-            draft: GeneratedAnswer = await deps.generator_llm.ainvoke(
-                generator_messages(config.system_prompt, state["sub_query"], shown)
+            draft: GeneratedAnswer = await self._deps.generator_llm.ainvoke(
+                generator_messages(
+                    self._config.system_prompt, state["sub_query"], _shown_chunks(state)
+                )
             )
         except Exception as exc:  # includes model refusals and parse errors
-            logger.exception("generate failed (%s)", config.name)
+            logger.exception("generate failed (%s)", self._config.name)
             return {"error": f"generation failed: {type(exc).__name__}"}
         return {"draft": draft}
 
-    async def finalize(state: DomainAgentState) -> dict[str, Any]:
+    async def finalize(self, state: DomainAgentState) -> dict[str, Any]:
         """Code only: verify citations, compute signals, build the DomainAnswer."""
-        if state.get("error") or state.get("draft") is None:
+        draft = state.get("draft")
+        if state.get("error") or draft is None:
             return {
                 "answer": DomainAnswer(
-                    domain=config.name,
+                    domain=self._config.name,
                     sub_query=state["sub_query"],
                     status="error",
                     answer="",
@@ -242,13 +261,7 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
                     error=state.get("error") or "no draft produced",
                 )
             }
-        draft = state["draft"]
-        relevant_set = set(state["relevant_ids"])
-        shown = {
-            alias: chunk
-            for alias, chunk in chunk_aliases(state["retrieved"]).items()
-            if str(chunk.chunk_id) in relevant_set
-        }
+        shown = _shown_chunks(state)
         claims: list[Claim] = []
         invalid = 0
         for n, generated in enumerate(draft.claims):
@@ -259,30 +272,28 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
                 else:
                     invalid += 1  # an id the model was never shown
             claims.append(
-                Claim(claim_id=f"{config.name}:{n}", text=generated.text, citations=citations)
+                Claim(claim_id=f"{self._config.name}:{n}", text=generated.text, citations=citations)
             )
         coverage = sum(1 for c in claims if c.citations) / len(claims) if claims else 0.0
-        status = "answered" if claims else "no_evidence"
+        status: AnswerStatus = "answered" if claims else "no_evidence"
         return {
             "answer": DomainAnswer(
-                domain=config.name,
+                domain=self._config.name,
                 sub_query=state["sub_query"],
                 status=status,
                 answer=draft.answer if claims else NO_EVIDENCE_TEXT,
                 claims=claims,
                 missing_info=draft.missing_info,
-                signals=_signals(
-                    state, citation_coverage=coverage, invalid_citations_removed=invalid
-                ),
+                signals=_signals(state, citation_coverage=coverage, invalid_citations=invalid),
                 latency_ms=_latency_ms(state),
             )
         }
 
-    async def no_evidence(state: DomainAgentState) -> dict[str, Any]:
+    async def no_evidence(self, state: DomainAgentState) -> dict[str, Any]:
         """Code only, no LLM call: nothing relevant was found, so nothing can be invented."""
         return {
             "answer": DomainAnswer(
-                domain=config.name,
+                domain=self._config.name,
                 sub_query=state["sub_query"],
                 status="no_evidence",
                 answer=NO_EVIDENCE_TEXT,
@@ -294,28 +305,33 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
 
     # ---- routing --------------------------------------------------------------------------
 
+    @staticmethod
     def after_retrieve(state: DomainAgentState) -> str:
         return "finalize" if state.get("error") else "grade"
 
-    def after_grade(state: DomainAgentState) -> str:
+    def after_grade(self, state: DomainAgentState) -> str:
         if state.get("error"):
             return "finalize"
         if state.get("relevant_ids"):
             return "generate"
-        allowed = state.get("max_attempts") or config.max_attempts
+        allowed = state.get("max_attempts") or self._config.max_attempts
         return "widen" if state["attempt"] < allowed else "no_evidence"
 
+
+def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> AgentGraph:
+    """Compile the agent graph for one domain."""
+    nodes = _AgentNodes(config, deps)
     graph = StateGraph(DomainAgentState)
-    graph.add_node("retrieve", retrieve)
-    graph.add_node("grade", grade)
-    graph.add_node("widen", widen)
-    graph.add_node("generate", generate)
-    graph.add_node("finalize", finalize)
-    graph.add_node("no_evidence", no_evidence)
+    graph.add_node("retrieve", nodes.retrieve)
+    graph.add_node("grade", nodes.grade)
+    graph.add_node("widen", nodes.widen)
+    graph.add_node("generate", nodes.generate)
+    graph.add_node("finalize", nodes.finalize)
+    graph.add_node("no_evidence", nodes.no_evidence)
     graph.add_edge(START, "retrieve")
-    graph.add_conditional_edges("retrieve", after_retrieve, ["grade", "finalize"])
+    graph.add_conditional_edges("retrieve", nodes.after_retrieve, ["grade", "finalize"])
     graph.add_conditional_edges(
-        "grade", after_grade, ["generate", "widen", "no_evidence", "finalize"]
+        "grade", nodes.after_grade, ["generate", "widen", "no_evidence", "finalize"]
     )
     graph.add_edge("widen", "retrieve")
     graph.add_edge("generate", "finalize")
@@ -325,7 +341,7 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
 
 
 async def run_domain_agent(
-    agent: CompiledStateGraph,
+    agent: AgentGraph,
     config: DomainConfig,
     sub_query: str,
     *,
@@ -337,15 +353,16 @@ async def run_domain_agent(
     """
     initial: DomainAgentState = {"domain": config.name, "sub_query": sub_query, "attempt": 1}
     if params is not None:
-        initial.update(k=params.k, fetch_k=params.fetch_k, max_attempts=params.max_attempts)
+        initial["k"] = params.k
+        initial["fetch_k"] = params.fetch_k
+        initial["max_attempts"] = params.max_attempts
     final = await agent.ainvoke(initial)
-    return final["answer"]
+    answer: DomainAnswer = final["answer"]
+    return answer
 
 
 def default_deps(store: VectorStoreManager) -> DomainAgentDeps:
     """Production dependencies: real structured-output models with the fallback chain."""
-    from rag_system.llm import get_structured_model
-
     return DomainAgentDeps(
         store=store,
         grader_llm=get_structured_model(GradeResult),

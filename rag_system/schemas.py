@@ -8,7 +8,7 @@ Principle: **the LLM writes words; code computes numbers and checks references.*
   citations are verified and every number is computed, never self-reported by the model.
 """
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -32,7 +32,7 @@ class RetrievalParams(BaseModel):
 # --------------------------------------------------------------------------------------
 
 
-class SubQuery(BaseModel):
+class SubQuery(BaseModel):  # noqa: D101 - a docstring would become part of the LLM schema
     domain: Domain
     question: str = Field(
         description="A self-contained question for this domain only. Keep exact identifiers "
@@ -83,14 +83,14 @@ class GradeResult(BaseModel):
     reason: str = Field(description="One short sentence explaining the verdict.")
 
 
-class GeneratedClaim(BaseModel):
+class GeneratedClaim(BaseModel):  # noqa: D101 - a docstring would become part of the LLM schema
     text: str = Field(description="One factual statement answering part of the question.")
     chunk_ids: list[str] = Field(
         description="Ids (like c1, c3) of the chunks that support this statement."
     )
 
 
-class GeneratedAnswer(BaseModel):
+class GeneratedAnswer(BaseModel):  # noqa: D101 - a docstring would become part of the LLM schema
     answer: str = Field(
         description="A concise answer to the question, using only the provided chunks."
     )
@@ -120,6 +120,8 @@ class Citation(BaseModel):
 
 
 class Claim(BaseModel):
+    """One verified statement of an answer with the sources that support it."""
+
     claim_id: str = Field(
         description='"<domain>:<n>", e.g. "technical:0"; used by conflict detection'
     )
@@ -147,6 +149,8 @@ class ConfidenceSignals(BaseModel):
 
 
 class DomainAnswer(BaseModel):
+    """What a domain agent returns to the orchestrator (built by code, not by the LLM)."""
+
     domain: str
     sub_query: str
     status: AnswerStatus
@@ -177,6 +181,8 @@ class CitationOut(BaseModel):
 
 
 class DomainStatus(BaseModel):
+    """Outcome of one domain in the response."""
+
     domain: str
     sub_query: str
     status: AnswerStatus
@@ -184,6 +190,8 @@ class DomainStatus(BaseModel):
 
 
 class QueryResponse(BaseModel):
+    """Response body of ``POST /query``."""
+
     query_id: str
     in_scope: bool
     answer: str = Field(description="Markdown text; [n] markers refer to ``citations``")
@@ -191,7 +199,7 @@ class QueryResponse(BaseModel):
     domains: list[DomainStatus]
     classification_fallback: bool = False
     total_ms: int
-    debug: dict | None = Field(default=None, description="Only present when requested")
+    debug: dict[str, Any] | None = Field(default=None, description="Only present when requested")
 
     def all_agents_failed(self) -> bool:
         """True if domains were needed but every one of them errored or timed out."""

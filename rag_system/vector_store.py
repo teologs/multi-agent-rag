@@ -18,7 +18,9 @@ import asyncio
 import logging
 import re
 from abc import ABC, abstractmethod
-from typing import Any
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, cast, override
 
 from langchain_core.embeddings import Embeddings
 from psycopg_pool import AsyncConnectionPool
@@ -59,7 +61,7 @@ def build_keyword_query(text: str) -> str | None:
     return " | ".join(f"'{t}'" for t in seen) or None
 
 
-def rrf_fuse(rankings: list[list[Any]], k: int = RRF_K) -> dict[Any, float]:
+def rrf_fuse(rankings: Sequence[Sequence[Any]], k: int = RRF_K) -> dict[Any, float]:
     """Reciprocal Rank Fusion: each item scores ``1 / (k + rank)`` per list; scores are summed.
 
     Uses positions only, so cosine similarities and keyword scores never need comparing.
@@ -72,8 +74,17 @@ def rrf_fuse(rankings: list[list[Any]], k: int = RRF_K) -> dict[Any, float]:
 
 
 def _vector_literal(vector: list[float]) -> str:
-    """pgvector text format: ``[0.1,0.2,...]`` (cast with ``::vector`` in SQL)."""
+    """Format a vector for pgvector: ``[0.1,0.2,...]`` (cast with ``::vector`` in SQL)."""
     return "[" + ",".join(f"{x:.8g}" for x in vector) + "]"
+
+
+@dataclass(frozen=True)
+class _Scope:
+    """Where one search looks: the domain's table plus the ``WHERE`` clause and its parameters."""
+
+    table: str
+    where: str
+    params: dict[str, Any]
 
 
 class VectorStoreManager(ABC):
@@ -84,7 +95,7 @@ class VectorStoreManager(ABC):
         """Store (or update) one document version and its chunks, atomically."""
 
     @abstractmethod
-    async def search(
+    async def search(  # noqa: PLR0913 - the query plus its tuning options
         self,
         domain: Domain,
         query: str,
@@ -117,7 +128,9 @@ class VectorStoreManager(ABC):
 class PgVectorStoreManager(VectorStoreManager):
     """Postgres + pgvector implementation."""
 
-    def __init__(self, pool: AsyncConnectionPool, embeddings: Embeddings, dimensions: int = 1536):
+    def __init__(
+        self, pool: AsyncConnectionPool[Any], embeddings: Embeddings, dimensions: int = 1536
+    ) -> None:
         self._pool = pool
         self._embeddings = embeddings
         self._dimensions = dimensions
@@ -130,11 +143,13 @@ class PgVectorStoreManager(VectorStoreManager):
         await init_schema(pool, settings.embedding_dimensions)
         return cls(pool, embeddings, settings.embedding_dimensions)
 
+    @override
     async def close(self) -> None:
         await self._pool.close()
 
     # ---- writes -------------------------------------------------------------------------
 
+    @override
     async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
         # 1. Embed first: a slow network call must not happen inside a transaction.
         texts = [self._embedding_text(doc, c) for c in chunks]
@@ -184,7 +199,7 @@ class PgVectorStoreManager(VectorStoreManager):
             )
             # Replace the chunk set (a re-ingested document may have fewer chunks than before).
             await conn.execute(
-                f"DELETE FROM {table} WHERE doc_id = %s AND version = %s",
+                f"DELETE FROM {table} WHERE doc_id = %s AND version = %s",  # noqa: S608 - table from the Domain enum
                 (doc.doc_id, doc.version),
             )
             async with conn.cursor() as cur:
@@ -193,11 +208,12 @@ class PgVectorStoreManager(VectorStoreManager):
                     INSERT INTO {table}
                         (chunk_id, doc_id, version, chunk_index, section, content, embedding, tsv)
                     VALUES (%s, %s, %s, %s, %s, %s, %s::vector, to_tsvector('english', %s))
-                    """,
+                    """,  # noqa: S608 - table from the Domain enum, values bound
                     rows,
                 )
         logger.info("Stored %s v%s: %d chunks", doc.doc_id, doc.version, len(rows))
 
+    @override
     async def retire_document(self, doc_id: str, version: int | None = None) -> int:
         async with self._pool.connection() as conn:
             cur = await conn.execute(
@@ -207,8 +223,10 @@ class PgVectorStoreManager(VectorStoreManager):
                 """,
                 (doc_id, version, version),
             )
-            return cur.rowcount
+            changed: int = cur.rowcount
+            return changed
 
+    @override
     async def delete_document(self, doc_id: str, version: int | None = None) -> int:
         # Chunks go too: the foreign key is ON DELETE CASCADE.
         async with self._pool.connection() as conn:
@@ -216,8 +234,11 @@ class PgVectorStoreManager(VectorStoreManager):
                 "DELETE FROM documents WHERE doc_id = %s AND (%s::int IS NULL OR version = %s)",
                 (doc_id, version, version),
             )
-            return cur.rowcount
+            deleted: int = cur.rowcount
+            return deleted
 
+    @override
+    @override
     async def list_documents(
         self, domain: Domain | None = None, status: DocStatus | None = None
     ) -> list[DocumentRecord]:
@@ -236,6 +257,7 @@ class PgVectorStoreManager(VectorStoreManager):
 
     # ---- search -------------------------------------------------------------------------
 
+    @override
     async def search(
         self,
         domain: Domain,
@@ -253,15 +275,15 @@ class PgVectorStoreManager(VectorStoreManager):
             raise ValueError("k must be at least 1")
         fetch_k = max(fetch_k or max(3 * k, 10), k)
         table = chunk_table(domain)
-        where, params = self._where(filters)
+        scope = _Scope(table, *self._where(filters))
 
         # The two legs are independent, so run them concurrently: the dense leg waits on the
         # embedding API and then the database; the keyword leg only waits on the database.
         (vector, dense), keyword = await asyncio.gather(
-            self._dense_leg(table, where, params, query, fetch_k)
+            self._dense_leg(scope, query, fetch_k)
             if mode in (SearchMode.DENSE, SearchMode.HYBRID)
             else self._no_dense(),
-            self._keyword_leg(table, where, params, query, fetch_k)
+            self._keyword_leg(scope, query, fetch_k)
             if mode in (SearchMode.KEYWORD, SearchMode.HYBRID)
             else self._no_keyword(),
         )
@@ -294,7 +316,7 @@ class PgVectorStoreManager(VectorStoreManager):
                        d.title, d.authority, d.effective_date, {similarity_sql} AS similarity
                 FROM {table} c JOIN documents d USING (doc_id, version)
                 WHERE c.chunk_id = ANY(%(ids)s)
-                """,
+                """,  # noqa: S608 - table from the Domain enum, values bound
                 detail_params,
             )
         }
@@ -317,25 +339,23 @@ class PgVectorStoreManager(VectorStoreManager):
         ]
 
     async def _dense_leg(
-        self, table: str, where: str, params: dict[str, Any], query: str, n: int
-    ) -> tuple[str, list[dict]]:
+        self, scope: _Scope, query: str, n: int
+    ) -> tuple[str, list[dict[str, Any]]]:
         """Embed the query (network), then rank chunks by cosine distance (database)."""
         vector = _vector_literal(await self._embeddings.aembed_query(query))
         rows = await self._fetch(
             f"""
             SELECT c.chunk_id, 1 - (c.embedding <=> %(vec)s::vector) AS similarity
-            FROM {table} c JOIN documents d USING (doc_id, version)
-            WHERE {where}
+            FROM {scope.table} c JOIN documents d USING (doc_id, version)
+            WHERE {scope.where}
             ORDER BY c.embedding <=> %(vec)s::vector
             LIMIT %(n)s
-            """,
-            {**params, "vec": vector, "n": n},
+            """,  # noqa: S608 - table from the Domain enum, values bound
+            {**scope.params, "vec": vector, "n": n},
         )
         return vector, rows
 
-    async def _keyword_leg(
-        self, table: str, where: str, params: dict[str, Any], query: str, n: int
-    ) -> list[dict]:
+    async def _keyword_leg(self, scope: _Scope, query: str, n: int) -> list[dict[str, Any]]:
         """Rank chunks by full-text relevance to the OR-query built from the question."""
         keyword_query = build_keyword_query(query)
         if keyword_query is None:
@@ -343,31 +363,35 @@ class PgVectorStoreManager(VectorStoreManager):
         return await self._fetch(
             f"""
             SELECT c.chunk_id, ts_rank_cd(c.tsv, q) AS kw_score
-            FROM {table} c JOIN documents d USING (doc_id, version),
+            FROM {scope.table} c JOIN documents d USING (doc_id, version),
                  to_tsquery('english', %(q)s) q
-            WHERE {where} AND c.tsv @@ q
+            WHERE {scope.where} AND c.tsv @@ q
             ORDER BY kw_score DESC, c.chunk_id
             LIMIT %(n)s
-            """,
-            {**params, "q": keyword_query, "n": n},
+            """,  # noqa: S608 - table from the Domain enum, values bound
+            {**scope.params, "q": keyword_query, "n": n},
         )
 
     @staticmethod
-    async def _no_dense() -> tuple[None, list[dict]]:
+    async def _no_dense() -> tuple[None, list[dict[str, Any]]]:
         return None, []
 
     @staticmethod
-    async def _no_keyword() -> list[dict]:
+    async def _no_keyword() -> list[dict[str, Any]]:
         return []
 
     # ---- helpers ------------------------------------------------------------------------
 
-    async def _fetch(self, sql: str, params: Any) -> list[dict]:
-        """Run one query on its own pooled connection (a connection runs one query at a time,
-        so concurrent legs each borrow their own)."""
+    async def _fetch(
+        self, sql: str, params: Sequence[Any] | Mapping[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Run one query on its own pooled connection.
+
+        A connection runs one query at a time, so concurrent legs each borrow their own.
+        """
         async with self._pool.connection() as conn:
             cur = await conn.execute(sql, params)
-            return await cur.fetchall()
+            return cast("list[dict[str, Any]]", await cur.fetchall())  # the pool uses dict_row
 
     @staticmethod
     def _where(filters: dict[str, str] | None) -> tuple[str, dict[str, Any]]:
@@ -400,7 +424,7 @@ class LazyPgVectorStore(VectorStoreManager):
     the graph with this wrapper is safe at import time.
     """
 
-    def __init__(self, embeddings_factory: Any):
+    def __init__(self, embeddings_factory: Callable[[], Embeddings]) -> None:
         self._embeddings_factory = embeddings_factory
         self._inner: PgVectorStoreManager | None = None
         self._lock = asyncio.Lock()
@@ -411,23 +435,40 @@ class LazyPgVectorStore(VectorStoreManager):
                 self._inner = await PgVectorStoreManager.from_settings(self._embeddings_factory())
             return self._inner
 
+    @override
     async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
         await (await self._store()).add_document(doc, chunks)
 
-    async def search(self, domain: Domain, query: str, **kwargs: Any) -> list[RetrievedChunk]:
-        return await (await self._store()).search(domain, query, **kwargs)
+    @override
+    async def search(
+        self,
+        domain: Domain,
+        query: str,
+        *,
+        k: int = 4,
+        fetch_k: int | None = None,
+        mode: SearchMode = SearchMode.HYBRID,
+        filters: dict[str, str] | None = None,
+    ) -> list[RetrievedChunk]:
+        return await (await self._store()).search(
+            domain, query, k=k, fetch_k=fetch_k, mode=mode, filters=filters
+        )
 
+    @override
     async def retire_document(self, doc_id: str, version: int | None = None) -> int:
         return await (await self._store()).retire_document(doc_id, version)
 
+    @override
     async def delete_document(self, doc_id: str, version: int | None = None) -> int:
         return await (await self._store()).delete_document(doc_id, version)
 
+    @override
     async def list_documents(
         self, domain: Domain | None = None, status: DocStatus | None = None
     ) -> list[DocumentRecord]:
         return await (await self._store()).list_documents(domain, status)
 
+    @override
     async def close(self) -> None:
         if self._inner is not None:
             await self._inner.close()

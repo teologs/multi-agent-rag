@@ -20,6 +20,7 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 async def main() -> int:
+    """Create the schema and ingest every document under ``data/``."""
     configure_logging(get_settings().log_level)
     manager = await PgVectorStoreManager.from_settings(get_embeddings())
     try:

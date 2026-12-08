@@ -1,6 +1,7 @@
 """Orchestrator graph, offline: scripted classifier LLM, fake agents, fake synthesis LLM."""
 
 import logging
+from typing import Any
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -51,8 +52,8 @@ class Harness:
     def __init__(
         self, verdict: Classification, agent=None, synthesis="Roll back with rollctl [1]."
     ):
-        self.agent_calls: list[tuple] = []
-        self.synthesis_calls: list = []
+        self.agent_calls: list[tuple[str, Any]] = []
+        self.synthesis_calls: list[Any] = []
 
         async def technical(sub_query, params):
             self.agent_calls.append((sub_query, params))
@@ -77,22 +78,29 @@ class Harness:
 async def test_technical_question_returns_a_cited_answer():
     h = Harness(classification((Domain.TECHNICAL, "How do I roll back a service?")))
     response = await h.ask()
-    assert response.in_scope and response.answer == "Roll back with rollctl [1]."
+    assert response.in_scope
+    assert response.answer == "Roll back with rollctl [1]."
     assert [(c.marker, c.doc_id, c.domain) for c in response.citations] == [
         (1, "TECH-DEP-002", "technical")
     ]
     assert [(d.domain, d.status) for d in response.domains] == [("technical", "answered")]
     sub_query, params = h.agent_calls[0]
-    assert sub_query == "How do I roll back a service?" and params.k == 5
-    assert response.query_id and response.total_ms >= 0 and response.debug is None
+    assert sub_query == "How do I roll back a service?"
+    assert params.k == 5
+    assert response.query_id
+    assert response.total_ms >= 0
+    assert response.debug is None
 
 
 async def test_out_of_scope_never_calls_the_agent_or_the_synthesizer():
     h = Harness(classification(in_scope=False))
     response = await h.ask("What's the weather in Paris?")
-    assert not response.in_scope and response.domains == [] and response.citations == []
+    assert not response.in_scope
+    assert response.domains == []
+    assert response.citations == []
     assert response.answer == out_of_scope_text(DOMAINS)
-    assert h.agent_calls == [] and h.synthesis_calls == []
+    assert h.agent_calls == []
+    assert h.synthesis_calls == []
 
 
 async def test_business_only_question_is_unavailable_and_costs_no_llm_call():
@@ -102,7 +110,8 @@ async def test_business_only_question_is_unavailable_and_costs_no_llm_call():
         ("business", "unavailable", None)
     ]
     assert "not available yet" in response.answer
-    assert h.agent_calls == [] and h.synthesis_calls == []
+    assert h.agent_calls == []
+    assert h.synthesis_calls == []
 
 
 async def test_built_and_unbuilt_domains_give_a_partial_answer():
@@ -155,7 +164,7 @@ def test_log_records_carry_the_query_id():
         assert QueryIdFilter().filter(record)
     finally:
         query_id_var.reset(token)
-    assert record.query_id == "req-9"
+    assert record.query_id == "req-9"  # type: ignore[attr-defined]  # added by the filter
 
 
 def test_graph_shows_the_three_branches():

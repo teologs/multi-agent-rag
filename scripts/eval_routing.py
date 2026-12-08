@@ -12,18 +12,20 @@ from rag_system.config import get_settings
 from rag_system.domain_agents import DOMAINS
 from rag_system.query_classifier import build_default_classifier
 from rag_system.routing_eval import RoutingCase, load_cases, score_routing
+from rag_system.schemas import ClassificationResult
 from rag_system.utils import configure_logging
 
 CONCURRENCY = 4
 
 
 async def main() -> None:
+    """Classify every labelled question and print the scores."""
     configure_logging("WARNING")
     classifier = build_default_classifier(DOMAINS, get_settings())
     cases = load_cases()
     limit = asyncio.Semaphore(CONCURRENCY)
 
-    async def run(case: RoutingCase):
+    async def run(case: RoutingCase) -> tuple[RoutingCase, ClassificationResult]:
         async with limit:
             return case, await classifier.classify(case.question)
 

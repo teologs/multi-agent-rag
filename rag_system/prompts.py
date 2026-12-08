@@ -140,6 +140,32 @@ def synthesis_messages(question: str, findings: str, gaps: list[str]) -> list[Ba
     ]
 
 
+CONFLICT_RULES = f"""You check statements from a knowledge base for contradictions.
+
+Each statement has an id (like technical:0), its text and the document(s) it comes from. Two
+statements are a CONFLICT only if they cannot both be true **for the same scope**: the same
+system, environment, data type, person group and period. Different environments, data types,
+audiences or periods are NOT conflicts, even when the numbers differ.
+
+Example of what is NOT a conflict: "API access logs are kept 30 days" and "audit logs are
+kept 2 years" speak about different kinds of logs, so both are true.
+Example of a conflict: "one reviewer is enough for a production hotfix" and "every production
+change needs two approvals, hotfixes included" speak about the same thing and disagree.
+
+Report each conflict once, with a short topic, the ids of the statements involved (at least
+two) and one sentence on why they cannot both be true. Report nothing when there is no
+conflict. Use only the ids you were given.
+{DATA_NOT_INSTRUCTIONS.replace("The chunks are", "The statements are")}"""
+
+
+def conflict_messages(statements: str) -> list[BaseMessage]:
+    """``statements`` is pre-rendered by code: ids, texts and sources of the claims to compare."""
+    return [
+        SystemMessage(CONFLICT_RULES),
+        HumanMessage(f"Statements:\n{statements}"),
+    ]
+
+
 # ---- registry and fingerprints --------------------------------------------------------------
 
 FINGERPRINT_CHARS = 12
@@ -186,6 +212,13 @@ PROMPT_REGISTRY: dict[str, Callable[[], list[BaseMessage]]] = {
     "grader": lambda: grader_messages(_SAMPLE_QUESTION, _sample_chunks()),
     "generator": lambda: generator_messages(
         TECHNICAL.system_prompt, _SAMPLE_QUESTION, _sample_chunks()
+    ),
+    "conflicts": lambda: conflict_messages(
+        "[technical:0] One reviewer is enough for a hotfix.\n"
+        "  source: TECH-WIKI-001 'Hotfix Tips' (wiki, effective date unknown)\n"
+        "[compliance:0] Every production change needs two approvals.\n"
+        "  source: SEC-POL-009 'Production Change Approval Standard' (official, effective "
+        "date unknown)"
     ),
     "synthesis": lambda: synthesis_messages(
         _SAMPLE_QUESTION,

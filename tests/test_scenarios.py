@@ -8,7 +8,7 @@ routing quality is measured separately with ``uv run poe eval-routing``.
 import pytest
 
 from rag_system.models import Domain
-from tests.test_orchestrator import Harness, classification
+from tests.unit.test_orchestrator import Harness, classification
 
 T, B, C = Domain.TECHNICAL, Domain.BUSINESS, Domain.COMPLIANCE
 

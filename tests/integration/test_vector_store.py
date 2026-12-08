@@ -1,7 +1,7 @@
 """Vector store against a real Postgres, in an isolated schema. Skipped if Postgres is down."""
 
 import asyncio
-import uuid
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import psycopg
@@ -12,32 +12,28 @@ from rag_system.db import create_pool, init_schema
 from rag_system.ingestion import chunk_body, ingest_directory, parse_document
 from rag_system.models import DocStatus, Domain, SearchMode
 from rag_system.vector_store import MAX_K, PgVectorStoreManager
+from tests.conftest import TEST_DSN, isolated_schema
 from tests.fakes import HashingEmbeddings
 
 pytestmark = pytest.mark.integration
 
-DSN = "postgresql://rag:rag@localhost:5433/rag"
 # Only the technical corpus: the tests assert exact counts, and other domains' documents
 # are added over time.
 DATA = Path(__file__).resolve().parents[2] / "data" / "technical"
 
 
 @pytest_asyncio.fixture(scope="module")
-async def manager():
-    schema = f"test_{uuid.uuid4().hex[:8]}"
-    try:
-        admin = await psycopg.AsyncConnection.connect(DSN, autocommit=True, connect_timeout=2)
-    except psycopg.OperationalError:
-        pytest.skip("Postgres is not running (uv run poe up)")
-    await admin.execute(f"CREATE SCHEMA {schema}")
-    pool = await create_pool(DSN, schema=schema)
-    await init_schema(pool)
-    mgr = PgVectorStoreManager(pool, HashingEmbeddings())
-    await ingest_directory(mgr, DATA)
-    yield mgr
-    await pool.close()
-    await admin.execute(f"DROP SCHEMA {schema} CASCADE")
-    await admin.close()
+async def manager() -> AsyncIterator[PgVectorStoreManager]:
+    """The real store with the technical corpus loaded, in a schema dropped afterwards."""
+    async with isolated_schema() as schema:
+        pool = await create_pool(TEST_DSN, schema=schema)
+        try:
+            await init_schema(pool)
+            mgr = PgVectorStoreManager(pool, HashingEmbeddings())
+            await ingest_directory(mgr, DATA)
+            yield mgr
+        finally:
+            await pool.close()
 
 
 async def test_all_documents_stored(manager):

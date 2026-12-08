@@ -6,7 +6,7 @@ from rag_system.ingestion import chunk_body, parse_document
 
 
 def test_all_shipped_documents_parse_and_chunk():
-    root = Path(__file__).resolve().parent.parent / "data"
+    root = Path(__file__).resolve().parent.parent.parent / "data"
     files = sorted(root.rglob("*.md"))
     assert files
     ids = set()

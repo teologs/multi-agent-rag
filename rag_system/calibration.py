@@ -1,0 +1,149 @@
+"""Labelled calibration questions and the pure analysis behind ``scripts/calibrate.py``.
+
+``data/probes/calibration.yaml`` holds about thirty hand-written questions with a label:
+
+- ``answerable``: the corpus answers it (``expected_doc_ids``);
+- ``unanswerable``: in scope but deliberately not covered; must never be reported as ``high``;
+- ``conflict``: two sources disagree; either a winning document is named or it is unresolved;
+- ``no_conflict``: looks like a conflict but the scopes differ; must not be flagged.
+
+The script runs every question through the real system and stores the raw numbers, so the
+functions here work on those stored numbers and never need the network.
+"""
+
+import statistics
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, Self
+
+import yaml
+from pydantic import BaseModel, model_validator
+
+from rag_system.probes import PROBES_DIR
+
+Label = Literal["answerable", "unanswerable", "conflict", "no_conflict"]
+CALIBRATION_FILE = PROBES_DIR / "calibration.yaml"
+LEVEL_ORDER = {"low": 0, "medium": 1, "high": 2}
+
+
+class CalibrationQuestion(BaseModel):
+    """One labelled question."""
+
+    id: str
+    question: str
+    label: Label
+    expected_doc_ids: list[str] = []
+    expected_winner_doc_id: str | None = None
+    unresolved: bool = False
+
+    @model_validator(mode="after")
+    def _fields_match_the_label(self) -> Self:
+        if self.label == "answerable" and not self.expected_doc_ids:
+            raise ValueError(f"{self.id}: an answerable question needs expected_doc_ids")
+        if self.label == "conflict" and bool(self.expected_winner_doc_id) == self.unresolved:
+            raise ValueError(f"{self.id}: a conflict needs a winner or unresolved: true, not both")
+        if self.label not in ("answerable", "conflict") and (
+            self.expected_doc_ids or self.expected_winner_doc_id or self.unresolved
+        ):
+            raise ValueError(f"{self.id}: {self.label} takes no expectations")
+        return self
+
+
+def load_calibration(path: Path = CALIBRATION_FILE) -> list[CalibrationQuestion]:
+    """Read and validate the labelled questions (ids must be unique)."""
+    raw = yaml.safe_load(path.read_text("utf-8"))
+    questions = [CalibrationQuestion.model_validate(item) for item in raw]
+    ids = [q.id for q in questions]
+    if len(set(ids)) != len(ids):
+        raise ValueError("calibration question ids must be unique")
+    return questions
+
+
+@dataclass(frozen=True)
+class RunScores:
+    """The numbers one question produced (stored raw, so thresholds can be re-picked later)."""
+
+    question_id: str
+    label: Label
+    overall_score: float | None
+    domain_scores: dict[str, float]
+    errors: int = 0
+
+
+def score_summary(scores: Sequence[float]) -> dict[str, float]:
+    """Min, median and max of a list of scores (zeros for an empty list)."""
+    if not scores:
+        return {"min": 0.0, "median": 0.0, "max": 0.0}
+    return {"min": min(scores), "median": statistics.median(scores), "max": max(scores)}
+
+
+def level_of(score: float, low: float, high: float) -> str:
+    """The confidence level of a score for the thresholds ``low`` and ``high``."""
+    if score >= high:
+        return "high"
+    return "medium" if score >= low else "low"
+
+
+def threshold_grid(
+    runs: Sequence[RunScores], lows: Sequence[float], highs: Sequence[float]
+) -> list[dict[str, float]]:
+    """For each valid ``(low, high)`` pair: unanswerable answers that would be high, answerable low.
+
+    The first number must be 0 (a gap never looks confident); the second is minimised. Each
+    question counts once, by its overall score.
+    """
+    unanswerable = [r.overall_score for r in runs if r.label == "unanswerable"]
+    answerable = [r.overall_score for r in runs if r.label == "answerable"]
+    rows = []
+    for low in lows:
+        for high in highs:
+            if not low < high:
+                continue
+            rows.append(
+                {
+                    "low": low,
+                    "high": high,
+                    "unanswerable_high": sum(
+                        1 for s in unanswerable if s is not None and s >= high
+                    ),
+                    "answerable_low": sum(1 for s in answerable if s is None or s < low),
+                }
+            )
+    return rows
+
+
+@dataclass(frozen=True)
+class ConflictOutcome:
+    """What the system reported for one conflict or no-conflict question."""
+
+    question_id: str
+    label: Label
+    flagged: bool
+    resolved: bool
+    winner_doc_ids: tuple[str, ...] = ()
+
+
+def conflict_report(
+    questions: Sequence[CalibrationQuestion], outcomes: Sequence[ConflictOutcome]
+) -> dict[str, int]:
+    """Found, missed, false positives (scope traps flagged) and correct winners."""
+    by_id = {q.id: q for q in questions}
+    report = {"found": 0, "missed": 0, "false_positives": 0, "winner_correct": 0, "winner_wrong": 0}
+    for outcome in outcomes:
+        question = by_id[outcome.question_id]
+        if question.label == "no_conflict":
+            report["false_positives"] += int(outcome.flagged)
+        elif question.label == "conflict":
+            if not outcome.flagged:
+                report["missed"] += 1
+                continue
+            report["found"] += 1
+            if question.unresolved:
+                correct = not outcome.resolved
+            else:
+                correct = (
+                    outcome.resolved and question.expected_winner_doc_id in outcome.winner_doc_ids
+                )
+            report["winner_correct" if correct else "winner_wrong"] += 1
+    return report

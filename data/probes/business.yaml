@@ -32,6 +32,9 @@
 - id: biz-intake-triage
   question: "When does the Portfolio Board look at new project ideas?"
   expected_doc_ids: [BIZ-INTAKE-001]
+- id: biz-old-purchasing-memo
+  question: "What did the 2023 purchasing memo say about purchases above 5,000 EUR?"
+  expected_doc_ids: [BIZ-MEMO-001]
 - id: biz-unanswerable
   question: "What is the company policy on remote work allowances and travel expenses?"
   expected_doc_ids: []

@@ -24,9 +24,12 @@ def test_a_set_without_answerable_probes_scores_one():
 
 
 def test_every_domain_has_a_probe_file_with_unique_ids_and_an_unanswerable_case():
-    assert set(probe_domains()) == {Domain.BUSINESS, Domain.COMPLIANCE}
+    assert set(probe_domains()) == set(Domain)
     for domain in probe_domains():
         probes = load_probes(domain)
-        assert len(probes) >= 10
         assert len({p.id for p in probes}) == len(probes)
+        if domain is Domain.TECHNICAL:  # routing.yaml covers it; these probes check new documents
+            assert len(probes) >= 2
+            continue
+        assert len(probes) >= 10
         assert any(not p.answerable for p in probes)

@@ -35,3 +35,6 @@ Finance opens a purchase order. The team must report actual against requested co
 
 ## Cost allocation
 Shared platform costs are allocated to teams by resource usage reported from the Kubernetes clusters. A team that disputes an allocation raises it with Finance within 30 days of the monthly report.
+
+## Related documents
+- Travel and expense reimbursement is covered by BIZ-TRAVEL-001.

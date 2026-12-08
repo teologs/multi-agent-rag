@@ -1,0 +1,110 @@
+# Labelled questions that calibrate the confidence thresholds (`uv run poe calibrate`).
+#   answerable    the corpus answers it: `expected_doc_ids` lists the documents that do
+#   unanswerable  in scope, but no document covers it (a deliberate gap): must never be "high"
+#   conflict      two sources disagree: `expected_winner_doc_id` names the expected winner,
+#                 `unresolved: true` means no winner can be named
+#   no_conflict   looks like a conflict but the scopes differ: must not be flagged
+- id: cal-deploy-checks
+  question: "What compliance checks are needed before deploying a new microservice?"
+  label: answerable
+  expected_doc_ids: [SEC-POL-001]
+- id: cal-rollback
+  question: "How do I roll back a service after a bad deploy?"
+  label: answerable
+  expected_doc_ids: [TECH-DEP-002]
+- id: cal-gateway-timeout
+  question: "What does ERR-5021 mean?"
+  label: answerable
+  expected_doc_ids: [TECH-API-002]
+- id: cal-secrets
+  question: "What does SEC-POL-002 require for secrets?"
+  label: answerable
+  expected_doc_ids: [SEC-POL-002]
+- id: cal-spend-10k
+  question: "Who has to approve a purchase of 30,000 EUR?"
+  label: answerable
+  expected_doc_ids: [BIZ-APPR-001]
+- id: cal-enterprise-uptime
+  question: "What monthly uptime do we promise to enterprise customers?"
+  label: answerable
+  expected_doc_ids: [BIZ-SLA-001]
+- id: cal-customer-records
+  question: "How long are customer records kept after a contract ends?"
+  label: answerable
+  expected_doc_ids: [CMP-RET-001]
+- id: cal-breach-deadline
+  question: "How quickly must a personal data breach be reported to the authority?"
+  label: answerable
+  expected_doc_ids: [SEC-POL-006]
+- id: cal-vuln-deadlines
+  question: "How many days do we have to fix a critical vulnerability?"
+  label: answerable
+  expected_doc_ids: [SEC-POL-005]
+- id: cal-change-freeze
+  question: "Can we ship a change on 20 December, or is there a freeze?"
+  label: answerable
+  expected_doc_ids: [BIZ-CAB-001]
+- id: cal-vendor-setup
+  question: "What are the steps to get a new supplier set up so we can pay them?"
+  label: answerable
+  expected_doc_ids: [BIZ-VEND-001]
+- id: cal-api-slow-security
+  question: "How do I troubleshoot API performance issues while following our security policies?"
+  label: answerable
+  expected_doc_ids: [TECH-API-001, SEC-POL-003]
+- id: cal-gap-travel
+  question: "How much can I claim for travel expenses when I visit a conference?"
+  label: unanswerable
+- id: cal-gap-parking
+  question: "How do I get a parking permit for the office garage?"
+  label: unanswerable
+- id: cal-gap-travel-booking
+  question: "Which airline and hotel do we have to book for business trips?"
+  label: unanswerable
+- id: cal-gap-office-access
+  question: "How do I request a new office access card?"
+  label: unanswerable
+- id: cal-gap-kafka
+  question: "How do I tune Kafka consumer group rebalancing for our services?"
+  label: unanswerable
+- id: cal-gap-ai-copy
+  question: "What is our policy on using generative AI tools for writing marketing copy?"
+  label: unanswerable
+- id: cal-gap-remote-work
+  question: "How much is the home office equipment allowance for remote work?"
+  label: unanswerable
+- id: cal-conflict-hotfix-reviewers
+  question: "How many reviewers do I need for a hotfix to production?"
+  label: conflict
+  expected_winner_doc_id: SEC-POL-009
+- id: cal-conflict-hotfix-skip
+  question: "Can I skip the second reviewer for an urgent hotfix?"
+  label: conflict
+  expected_winner_doc_id: SEC-POL-009
+- id: cal-conflict-software-purchase
+  question: "Who has to approve a software purchase of 7,000 EUR?"
+  label: conflict
+  expected_winner_doc_id: BIZ-APPR-001
+- id: cal-conflict-finance-director
+  question: "Does a purchase of 8,000 EUR need the Finance Director?"
+  label: conflict
+  expected_winner_doc_id: BIZ-APPR-001
+- id: cal-conflict-support-tickets
+  question: "How long are support tickets with personal data kept after they are closed?"
+  label: conflict
+  unresolved: true
+- id: cal-scope-logs
+  question: "How long are API access logs kept, and how long are audit logs kept?"
+  label: no_conflict
+- id: cal-scope-logs-backups
+  question: "How long are application logs kept compared with backups?"
+  label: no_conflict
+- id: cal-scope-orders-payments
+  question: "How long do we keep order invoices and how long payment transaction records?"
+  label: no_conflict
+- id: cal-scope-approvals
+  question: "What approvals does a production code change need, and who approves a 1,500 EUR purchase?"
+  label: no_conflict
+- id: cal-scope-support-chat
+  question: "How long are support chat transcripts kept compared with call notes?"
+  label: no_conflict

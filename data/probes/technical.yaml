@@ -1,0 +1,7 @@
+# Hand-written probes for the technical documents added with the conflict and gap data.
+- id: tech-wiki-hotfix
+  question: "Any tips for getting a hotfix out quickly?"
+  expected_doc_ids: [TECH-WIKI-001]
+- id: tech-api-access-log-retention
+  question: "How long are API access log lines kept in the central log store?"
+  expected_doc_ids: [TECH-LOG-001]

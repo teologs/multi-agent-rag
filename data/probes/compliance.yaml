@@ -32,6 +32,12 @@
 - id: comp-vendor-risk
   question: "What contract terms must a vendor that handles personal data accept?"
   expected_doc_ids: [SEC-POL-008]
+- id: comp-production-approvals
+  question: "How many approvals does a change to production need before the pipeline deploys it?"
+  expected_doc_ids: [SEC-POL-009]
+- id: comp-support-chat-retention
+  question: "How long are support chat transcripts kept?"
+  expected_doc_ids: [CMP-RET-002]
 - id: comp-unanswerable
   question: "What is our policy on using generative AI tools for writing marketing copy?"
   expected_doc_ids: []

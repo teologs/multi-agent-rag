@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from rag_system.calibration import load_calibration
 from rag_system.ingestion import chunk_body, parse_document
 from rag_system.models import Domain
 from rag_system.probes import PROBES_DIR, load_probes, probe_domains
@@ -16,7 +17,7 @@ FILES = sorted(DATA.rglob("*.md"))
 # A document id such as TECH-DEP-001, BIZ-DATA-002 or SEC-POL-003.
 DOC_ID = re.compile(r"\b(?:TECH|BIZ|SEC|CMP)-[A-Z]+-\d{3}\b")
 # Ids that are mentioned on purpose although no document exists for them yet.
-ALLOWED_MISSING: set[str] = set()
+ALLOWED_MISSING: set[str] = {"BIZ-TRAVEL-001", "BIZ-FAC-001"}  # deliberate gaps
 
 MAX_WORDS = 2500
 # The technical documents are short how-tos; the other corpora are policy-length.
@@ -70,4 +71,37 @@ def test_probe_files_only_expect_documents_of_their_own_domain():
 
 
 def test_probe_directory_holds_only_known_files():
-    assert {p.stem for p in PROBES_DIR.glob("*.yaml")} == {"routing", "business", "compliance"}
+    assert {p.stem for p in PROBES_DIR.glob("*.yaml")} == {
+        "routing",
+        "technical",
+        "business",
+        "compliance",
+        "calibration",
+    }
+
+
+def test_calibration_questions_point_at_existing_documents_of_every_label():
+    existing = {f.stem for f in FILES}
+    questions = load_calibration()
+    assert {q.label for q in questions} == {"answerable", "unanswerable", "conflict", "no_conflict"}
+    assert len(questions) >= 25
+    for q in questions:
+        for doc_id in [*q.expected_doc_ids, q.expected_winner_doc_id]:
+            assert doc_id is None or doc_id in existing, f"{q.id}: {doc_id}"
+
+
+def test_the_deliberate_gaps_are_mentioned_but_have_no_document():
+    existing = {f.stem for f in FILES}
+    assert not {"BIZ-TRAVEL-001", "BIZ-FAC-001"} & existing
+
+
+def test_each_conflict_document_pair_exists_with_the_intended_authority_and_dates():
+    records = {path.stem: parse_document(path.read_text(encoding="utf-8")).record for path in FILES}
+    assert records["TECH-WIKI-001"].authority.value == "wiki"
+    assert records["SEC-POL-009"].authority.value == "official"
+    memo_date = records["BIZ-MEMO-001"].effective_date
+    matrix_date = records["BIZ-APPR-001"].effective_date
+    assert memo_date is not None
+    assert matrix_date is not None
+    assert memo_date < matrix_date
+    assert records["CMP-RET-001"].effective_date == records["CMP-RET-002"].effective_date

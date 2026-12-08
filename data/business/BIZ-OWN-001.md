@@ -40,3 +40,6 @@ For database issues, page the database on-call engineer when database CPU stays 
 
 ## Keeping it current
 Owners review their catalog entries every quarter during planning (BIZ-PLAN-001). Entries not updated for 6 months are flagged to the Head of Engineering.
+
+## Facilities
+Questions about the office building, access cards and parking are handled by Facilities under BIZ-FAC-001.

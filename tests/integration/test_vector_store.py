@@ -18,7 +18,7 @@ from tests.fakes import HashingEmbeddings
 pytestmark = pytest.mark.integration
 
 DATA = Path(__file__).resolve().parents[2] / "data"
-CORPUS_SIZE = {Domain.TECHNICAL: 14, Domain.BUSINESS: 11, Domain.COMPLIANCE: 12}
+CORPUS_SIZE = {Domain.TECHNICAL: 16, Domain.BUSINESS: 12, Domain.COMPLIANCE: 14}
 
 
 @pytest_asyncio.fixture(scope="module")

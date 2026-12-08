@@ -21,9 +21,10 @@ question -> classify -> [technical agent | business agent | compliance agent] ->
 | Technical domain agent | done |
 | Orchestrator, synthesis with checked citations, `POST /query` | done |
 | Business and compliance knowledge bases and agents, run in parallel with a time limit each | done |
-| Conflict resolution, confidence scoring | planned |
-| Feedback and weights, knowledge updates, performance monitoring | planned |
-| Demo notebook (phase 1: setup, architecture, the three scenarios, partial failure) | done |
+| Confidence scoring, conflict detection and resolution, escalation tickets | done |
+| Knowledge updates: add, replace, retire, delete documents (API and `kb` command) | done |
+| Query log, feedback with credit assignment, learned weights, `GET /metrics` | done |
+| Demo notebook (scenarios, partial failure, conflicts, gaps, updates, learning) | done |
 | Architecture document | planned |
 
 ## Setup
@@ -59,6 +60,17 @@ agents at the same time; a domain that fails or runs over `AGENT_TIMEOUT_S` show
 of `ENABLED_DOMAINS` (comma separated) are reported as `unavailable`. `citations_used` per
 domain tells how many of the cited sources it contributed.
 
+Every response also has `confidence` (score, level and the reasons per domain), `conflicts`
+(sources that disagree, which one was preferred and why) and `escalation` (parts the system
+could not confirm, with a ticket id and a contact). Parts with low confidence are left out of
+the text. Other endpoints:
+
+| Endpoint | What it does |
+|---|---|
+| `POST /documents`, `GET /documents`, `GET /documents/{id}`, `POST /documents/{id}/retire`, `DELETE /documents/{id}`, `GET /chunks/{id}` | manage documents; writes need `X-Admin-Key` when `ADMIN_API_KEY` is set |
+| `POST /feedback` | rate an answer, judge single domains, report a missing domain |
+| `GET /metrics?since=24h\|7d\|all` | performance per agent and overall, from the query log |
+
 ## Commands
 
 | Command | What it does |
@@ -69,7 +81,9 @@ domain tells how many of the cited sources it contributed.
 | `uv run poe test-int` / `test-live` | integration tests (Postgres) / one real-model smoke test (key, spends tokens) |
 | `uv run poe lint` / `fmt` | ruff check / format |
 | `uv run poe up` / `down` / `reset-db` | start / stop Postgres / **delete its data** |
-| `uv run poe seed` | idempotently ingest every domain under `data/` |
+| `uv run poe seed` | idempotently ingest `data/` (`--dry-run`, `--domain`, `--prune`); unchanged files cost nothing |
+| `uv run python scripts/kb.py ...` | add, list, show, retire, delete documents and prune old query logs |
+| `uv run poe calibrate` | run the labelled calibration questions and print the confidence threshold grid (spends tokens) |
 | `uv run poe check` | verify settings, Postgres, chat and embedding models |
 | `uv run poe notebook` | execute `notebooks/demo.ipynb` headless, in place (needs a seeded database and a key; the committed file has no outputs) |
 | `uv run poe eval-routing` | score the classifier on `data/probes/routing.yaml` (~27 LLM calls) |
@@ -92,6 +106,10 @@ domain tells how many of the cited sources it contributed.
 | `rag_system/domain_agents.py` | LangGraph agent factory: retrieve, grade, optional widened retry, generate, finalize |
 | `rag_system/vector_store.py` | `VectorStoreManager` interface and the async Postgres/pgvector implementation |
 | `rag_system/orchestrator.py` | the graph from question to answer and the `Orchestrator.run` entry point |
+| `rag_system/assessment.py` | the `assess` step: conflict detection, resolution, confidence and escalation, each contained |
+| `rag_system/confidence.py`, `conflict_resolution.py`, `escalation.py` | the pure scoring, resolving and ticket-deciding code |
+| `rag_system/knowledge_base.py`, `seeding.py`, `kb_cli.py` | the one service that writes documents, and its two front ends |
+| `rag_system/feedback.py`, `learning.py`, `log_store.py`, `query_log.py` | feedback, credit assignment, weights, the query log and metrics |
 | `rag_system/synthesis.py` | numbered citations assigned by code, LLM-written text, marker verification |
 | `rag_system/schemas.py` | the agent communication protocol and API response models |
 | `rag_system/ingestion.py` | front matter parsing, header-aware chunking, bounded concurrent ingestion |

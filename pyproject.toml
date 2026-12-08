@@ -34,6 +34,7 @@ up = "docker compose up -d"
 down = "docker compose down"
 reset-db = "docker compose down -v"  # DELETES all database data
 check = "python scripts/check_services.py"
+seed = "python scripts/seed.py"
 dev = "uvicorn rag_system.api.main:app --reload"
 test = "pytest"
 lint = "ruff check ."

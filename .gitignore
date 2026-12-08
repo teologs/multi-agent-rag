@@ -10,10 +10,6 @@ __pycache__/
 # Secrets
 .env
 
-# Private working files (not part of the submission)
-notes/
-task.txt
-
 # OS / editor
 .DS_Store
 .idea/

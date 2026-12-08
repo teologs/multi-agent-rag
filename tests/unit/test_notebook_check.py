@@ -133,3 +133,15 @@ def test_execution_counts_must_run_from_one_without_gaps(tmp_path):
 def test_a_notebook_without_code_has_a_problem(tmp_path):
     found = problems(tmp_path, {"cell_type": "markdown", "source": ["hi"]}, ids=())
     assert "the notebook has no code cell" in found
+
+
+def test_a_placeholder_next_to_a_readable_form_is_fine(tmp_path):
+    rich = code(
+        1,
+        data={
+            "text/html": table(("S01", "PASS")),
+            "text/plain": "<IPython.core.display.HTML object>",
+        },
+    )
+    found = problems(tmp_path, rich, GOOD[1] | {"execution_count": 2}, ids=("S01",))
+    assert found == []

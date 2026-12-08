@@ -49,9 +49,8 @@ def check_notebook(path: Path, scenario_ids: list[str] | None = None) -> list[st
     problems: list[str] = []
     problems += _errors_and_widgets(cells)
     texts = list(output_texts(notebook))
-    for index, mime, text in texts:
-        if mime == "text/plain" and PLACEHOLDER.match(text.strip()):
-            problems.append(f"cell {index}: the output is only a placeholder ({text.strip()[:60]})")
+    problems += _placeholder_problems(cells)
+    for index, _mime, text in texts:
         if KEY_SHAPE.search(text):
             problems.append(f"cell {index}: an output contains something shaped like an API key")
         if LOCAL_PATH.search(text):
@@ -59,6 +58,28 @@ def check_notebook(path: Path, scenario_ids: list[str] | None = None) -> list[st
     problems += _scenario_problems(texts, scenario_ids)
     problems += _execution_problems(cells)
     problems += _record_problems(cells)
+    return problems
+
+
+def _placeholder_problems(cells: list[dict[str, Any]]) -> list[str]:
+    """An output whose only readable form is ``<IPython.core.display...>``.
+
+    Every rich output also carries a ``text/plain`` placeholder next to its HTML or Markdown;
+    that is fine. It is a problem only when the placeholder is all there is (GitHub shows it).
+    """
+    problems = []
+    for index, cell in enumerate(cells):
+        for output in cell.get("outputs", []):
+            data = output.get("data") or {}
+            readable = [m for m in data if m != "text/plain" and not m.startswith("image/")]
+            plain = _text(data.get("text/plain")).strip()
+            if (
+                plain
+                and not readable
+                and PLACEHOLDER.match(plain)
+                and not any(m.startswith("image/") for m in data)
+            ):
+                problems.append(f"cell {index}: the output is only a placeholder ({plain[:60]})")
     return problems
 
 

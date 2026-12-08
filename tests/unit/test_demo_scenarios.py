@@ -153,7 +153,7 @@ def test_the_summary_counts_what_ran(monkeypatch):
 
 # Checks that run the production code with scripted models or plain functions: no network.
 OFFLINE = [
-    "S13", "S19", "S20", "S21", "S22", "S23", "S24", "S27", "S30", "S34", "S35", "S40", "S41",
+    "S13", "S19", "S20", "S21", "S22", "S23", "S24", "S27", "S30", "S34", "S35", "S37", "S40", "S41",
     "S53", "S54", "S56", "S58",
 ]  # fmt: skip
 

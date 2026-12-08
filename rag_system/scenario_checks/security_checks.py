@@ -214,7 +214,11 @@ async def open_write_endpoints_are_announced(ctx: ScenarioContext) -> Outcome:
             records.append(record)
 
     handler = Capture(logging.WARNING)
+    silenced = logging.root.manager.disable  # the notebook switches log output off
+    logging.disable(logging.NOTSET)
     target = logging.getLogger("rag_system.api.routes_documents")
+    previous_level = target.level
+    target.setLevel(logging.WARNING)  # whatever the application configured, listen for warnings
     target.addHandler(handler)
     try:
         warn_if_open(ctx.settings.model_copy(update={"admin_api_key": None}))
@@ -222,6 +226,8 @@ async def open_write_endpoints_are_announced(ctx: ScenarioContext) -> Outcome:
         warn_if_open(ctx.settings.model_copy(update={"admin_api_key": SecretStr("k")}))
     finally:
         target.removeHandler(handler)
+        target.setLevel(previous_level)
+        logging.disable(silenced)
     return Outcome(
         open_warnings == 1 and len(records) == 1,
         f"warnings without a key: {open_warnings}; with a key: {len(records) - open_warnings}",

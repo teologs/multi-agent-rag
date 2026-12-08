@@ -17,6 +17,7 @@ from typing import Any
 
 import httpx
 from langchain_core.embeddings import Embeddings
+from langchain_core.runnables import RunnableLambda
 
 from rag_system import wiring
 from rag_system.api.main import app
@@ -24,10 +25,12 @@ from rag_system.config import Settings, get_settings
 from rag_system.db import ConnectionSource
 from rag_system.demo import ASSIGNMENT_QUESTIONS
 from rag_system.demo_state import DemoSession, Runner
+from rag_system.domains import DOMAINS
 from rag_system.knowledge_base import KnowledgeBaseService
 from rag_system.models import Domain, RetrievedChunk, SearchMode
-from rag_system.orchestrator import Orchestrator
-from rag_system.schemas import QueryResponse
+from rag_system.orchestrator import Orchestrator, OrchestratorDeps
+from rag_system.query_classifier import QueryClassifier
+from rag_system.schemas import Classification, QueryResponse, SubQuery
 from rag_system.vector_store import Retriever, VectorStoreManager
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,13 +68,39 @@ class ScenarioContext:
             settings, retriever or self.store, self.connections, self.learning
         )
 
+    def routed_orchestrator(self, sub_queries: Mapping[Domain, str]) -> Orchestrator:
+        """The production orchestrator with the routing decided here instead of by the classifier.
+
+        Everything after the classifier (agents, search, grading, conflict handling, synthesis) is
+        the real thing on the real models; only the choice of domains is fixed. Used where a
+        scenario is about what happens after routing and the classifier's own choice varies.
+        """
+        verdict = Classification(
+            reasoning="the demo fixes the routing",
+            in_scope=True,
+            sub_queries=[SubQuery(domain=d, question=q) for d, q in sub_queries.items()],
+            complexity="moderate",
+        )
+        settings = self.settings
+        return Orchestrator(
+            OrchestratorDeps(
+                classifier=QueryClassifier(RunnableLambda(lambda _: verdict), DOMAINS),
+                runners=wiring.create_runners(settings, self.store),
+                synthesizer=wiring.create_synthesizer(settings),
+                assessor=wiring.create_assessor(settings, self.connections, self.learning.weights),
+                domain_configs=DOMAINS,
+                policy=wiring.create_agent_policy(settings),
+                query_logger=self.learning.query_logger,
+            )
+        )
+
     async def ask(
         self,
         question: str,
         *,
         key: str | None = None,
         retriever: Retriever | None = None,
-        **overrides: object,
+        **overrides: Any,  # noqa: ANN401 - setting overrides: any value of any setting
     ) -> QueryResponse:
         """Run ``question`` through the session; under ``key`` the first answer is reused."""
         if key is not None and key in self.cache:

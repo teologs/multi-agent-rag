@@ -55,7 +55,9 @@ imports = "lint-imports"
 test = 'pytest -m "not integration and not live" --cov=rag_system --cov-report=term-missing --cov-fail-under=85'
 test-int = "pytest -m integration"
 test-live = "pytest -m live"
-notebook = "jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=600 notebooks/demo.ipynb"
+notebook = "jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=300 notebooks/demo.ipynb"
+notebook-html = "jupyter nbconvert --to html --output-dir docs --output demo notebooks/demo.ipynb"
+check-notebook = "python scripts/check_notebook.py"
 reqs = "uv export --format requirements.txt --no-dev --no-hashes --no-emit-project -o requirements.txt"
 
 [tool.poe.tasks.check-all]

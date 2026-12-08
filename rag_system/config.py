@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536  # must match the model; the vector tables use it
     postgres_dsn: str = "postgresql://rag:rag@localhost:5433/rag"
     log_level: str = "INFO"
+    llm_classifier_model: str | None = None  # a smaller model for routing; default: primary
+    max_query_chars: int = 2000
+    request_timeout_s: float = 60
 
 
 @lru_cache

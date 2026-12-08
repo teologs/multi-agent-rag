@@ -23,6 +23,12 @@ def test_defaults_and_env_override(monkeypatch):
     assert s.log_level == "DEBUG"
 
 
+def test_classifier_model_and_limits_have_defaults():
+    s = make()
+    assert s.llm_classifier_model is None
+    assert s.max_query_chars == 2000
+
+
 def test_secret_is_masked():
     s = make()
     assert "sk-test" not in repr(s)

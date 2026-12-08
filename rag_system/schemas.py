@@ -12,6 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from rag_system.models import Domain
+
 Complexity = Literal["simple", "moderate", "complex"]
 
 
@@ -26,6 +28,47 @@ class RetrievalParams(BaseModel):
 # --------------------------------------------------------------------------------------
 # What the LLM returns
 # --------------------------------------------------------------------------------------
+
+
+class SubQuery(BaseModel):
+    domain: Domain
+    question: str = Field(
+        description="A self-contained question for this domain only. Keep exact identifiers "
+        "(service names, error codes, policy ids) from the user's question."
+    )
+
+
+class Classification(BaseModel):
+    """The query classifier's verdict. Fields are in the order the model writes them."""
+
+    reasoning: str = Field(
+        description="One or two sentences: what the user needs and which domains cover it."
+    )
+    in_scope: bool = Field(
+        description="False if no domain can help (small talk, unrelated topics, gibberish)."
+    )
+    sub_queries: list[SubQuery] = Field(
+        description="One entry per needed domain; empty if the question is out of scope."
+    )
+    complexity: Complexity = Field(
+        description="simple: one fact or step. moderate: a procedure or a short explanation. "
+        "complex: several parts, trade-offs or a multi-step investigation."
+    )
+
+    @property
+    def domains(self) -> list[Domain]:
+        """The domains to ask, derived from the sub-questions so the two cannot disagree."""
+        return [sq.domain for sq in self.sub_queries]
+
+
+class ClassificationResult(BaseModel):
+    """What the orchestrator receives: the verdict plus the search parameters per domain."""
+
+    classification: Classification
+    params: dict[Domain, RetrievalParams] = Field(default_factory=dict)
+    classification_fallback: bool = Field(
+        default=False, description="True if the classifier failed and every domain was chosen"
+    )
 
 
 class GradeResult(BaseModel):

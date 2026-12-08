@@ -67,10 +67,10 @@ def _openai_chat(settings: Settings, model: str) -> ChatOpenAI:
     )
 
 
-def _chat_models(settings: Settings) -> list[Any]:
+def _chat_models(settings: Settings, primary_model: str | None = None) -> list[Any]:
     """Primary, same-provider fallback and (if configured) second-provider model, in order."""
     models: list[Any] = [
-        _openai_chat(settings, settings.llm_primary_model),
+        _openai_chat(settings, primary_model or settings.llm_primary_model),
         _openai_chat(settings, settings.llm_fallback_model),
     ]
     if (secondary := build_secondary(settings)) is not None:
@@ -84,13 +84,17 @@ def get_chat_model() -> Any:
     return build_chain(primary, fallbacks)
 
 
-def get_structured_model(schema: type[BaseModel]) -> Any:
+def get_structured_model(schema: type[BaseModel], *, primary_model: str | None = None) -> Any:
     """Chat model that returns a validated ``schema`` object, with the full fallback chain.
+
+    ``primary_model`` replaces the configured primary model (used to run a cheaper model for a
+    small task such as routing); the fallbacks stay the same.
 
     ``with_structured_output`` is applied to **each** model *before* chaining the fallbacks:
     a fallback chain built first would hand the fallback models a plain-text request.
     """
-    primary, *fallbacks = (m.with_structured_output(schema) for m in _chat_models(get_settings()))
+    models = _chat_models(get_settings(), primary_model)
+    primary, *fallbacks = (m.with_structured_output(schema) for m in models)
     return build_chain(primary, fallbacks)
 
 

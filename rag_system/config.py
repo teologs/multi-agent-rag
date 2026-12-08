@@ -14,6 +14,17 @@ class Settings(BaseSettings):
 
     Missing required values (such as the API key) fail at startup with a clear error.
     Real environment variables override values in ``.env``.
+
+    **Sizing the connection pool.** One search holds up to 2 connections at once (the dense
+    and the keyword leg) and then 1 more for the document details, so each running agent needs
+    up to 2. Requests that wait for a connection give up after ``db_pool_timeout_s`` and that
+    agent is reported as failed. For no waiting at all::
+
+        db_pool_max_size >= 2 x agents per request x concurrent requests
+
+    The default of 12 serves one request with three agents (6) plus headroom, and two such
+    requests at the same time; more concurrent requests queue briefly in the pool. Keep the
+    total below Postgres' ``max_connections`` across all application processes.
     """
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -33,6 +44,7 @@ class Settings(BaseSettings):
     max_query_chars: int = 2000
     request_timeout_s: float = 60
     vector_backend: Literal["pgvector"] = "pgvector"  # which VectorStoreManager strategy to use
+    db_pool_max_size: int = 12  # connections in the pool; see the sizing rule in the docstring
     db_pool_timeout_s: float = 10  # waiting for a free connection
     db_connect_timeout_s: int = 3  # one connection attempt
     db_statement_timeout_ms: int = 5000  # one SQL statement

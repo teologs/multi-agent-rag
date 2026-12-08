@@ -26,8 +26,9 @@ def chunk_table(domain: Domain) -> str:
 
 @dataclass(frozen=True)
 class DbLimits:
-    """Time limits that keep a slow or dead database from hanging a request."""
+    """Pool size and time limits that keep a slow or dead database from hanging a request."""
 
+    pool_max_size: int = 12  # connections the pool may open (sizing: see ``Settings``)
     pool_timeout_s: float = 10.0  # waiting for a free connection, and for the pool to open
     connect_timeout_s: int = 3  # one connection attempt (libpq accepts whole seconds)
     statement_timeout_ms: int = 5000  # one SQL statement, enforced by the server
@@ -37,7 +38,6 @@ async def create_pool(
     dsn: str,
     *,
     schema: str | None = None,
-    max_size: int = 8,
     limits: DbLimits = DbLimits(),
 ) -> AsyncConnectionPool[Any]:
     """Open an async connection pool. ``schema`` (tests) sets the search_path for isolation.
@@ -58,7 +58,7 @@ async def create_pool(
     pool = AsyncConnectionPool(
         dsn,
         min_size=1,
-        max_size=max_size,
+        max_size=limits.pool_max_size,
         kwargs=kwargs,
         timeout=limits.pool_timeout_s,
         open=False,

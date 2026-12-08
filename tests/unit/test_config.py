@@ -58,3 +58,9 @@ def test_an_unknown_domain_or_environment_is_rejected(monkeypatch):
     monkeypatch.delenv("ENABLED_DOMAINS")
     with pytest.raises(ValidationError, match="app_env"):
         make(app_env="staging")
+
+
+def test_pool_defaults_fit_three_agents_per_request():
+    s = make()
+    assert s.db_pool_max_size == 12 >= 2 * 3  # two connections per agent, three agents
+    assert s.db_pool_timeout_s == 10

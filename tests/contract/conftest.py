@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 import pytest
 import pytest_asyncio
 
-from rag_system.db import create_pool, init_schema
+from rag_system.db import DbLimits, create_pool, init_schema
 from rag_system.vector_store import PgVectorStoreManager, VectorStoreManager
 from tests.conftest import TEST_DSN, isolated_schema
 from tests.fakes import HashingEmbeddings, InMemoryVectorStore
@@ -13,7 +13,7 @@ from tests.fakes import HashingEmbeddings, InMemoryVectorStore
 
 async def open_pg_store(schema: str) -> AsyncIterator[PgVectorStoreManager]:
     """Postgres in the given isolated schema, with a deliberately small pool."""
-    pool = await create_pool(TEST_DSN, schema=schema, max_size=4)
+    pool = await create_pool(TEST_DSN, schema=schema, limits=DbLimits(pool_max_size=4))
     try:
         await init_schema(pool)
         yield PgVectorStoreManager(pool, HashingEmbeddings())

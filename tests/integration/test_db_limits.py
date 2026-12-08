@@ -29,7 +29,7 @@ async def test_a_slow_statement_is_cancelled_by_the_server():
 
 
 async def test_waiting_for_a_connection_times_out():
-    pool = await create_pool(DSN, max_size=1, limits=DbLimits(pool_timeout_s=0.3))
+    pool = await create_pool(DSN, limits=DbLimits(pool_max_size=1, pool_timeout_s=0.3))
     try:
         async with pool.connection():
             started = time.perf_counter()

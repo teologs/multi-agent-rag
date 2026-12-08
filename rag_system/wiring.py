@@ -41,6 +41,7 @@ async def _open_pgvector(settings: Settings) -> VectorStoreManager:
         dsn=settings.postgres_dsn,
         dimensions=settings.embedding_dimensions,
         limits=DbLimits(
+            pool_max_size=settings.db_pool_max_size,
             pool_timeout_s=settings.db_pool_timeout_s,
             connect_timeout_s=settings.db_connect_timeout_s,
             statement_timeout_ms=settings.db_statement_timeout_ms,

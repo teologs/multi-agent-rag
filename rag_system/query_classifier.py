@@ -19,6 +19,7 @@ from collections.abc import Mapping
 
 from langchain_core.runnables import Runnable
 
+from rag_system.config import Settings
 from rag_system.domain_agents import DomainConfig
 from rag_system.models import Domain
 from rag_system.prompts import classifier_messages
@@ -109,3 +110,13 @@ class QueryClassifier:
             for sq in classification.sub_queries
             if sq.domain in self._configs
         }
+
+
+def build_default_classifier(
+    domain_configs: Mapping[Domain, DomainConfig], settings: Settings
+) -> QueryClassifier:
+    """Production classifier: structured-output models with the standard fallback chain."""
+    from rag_system.llm import get_structured_model
+
+    llm = get_structured_model(Classification, primary_model=settings.llm_classifier_model)
+    return QueryClassifier(llm, domain_configs, max_query_chars=settings.max_query_chars)

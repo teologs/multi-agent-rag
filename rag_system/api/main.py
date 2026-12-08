@@ -1,34 +1,41 @@
-"""FastAPI application entry point.
+"""FastAPI application: wiring, request ids and error handling.
 
 Run locally with ``uv run poe dev`` and open http://localhost:8000/docs.
 """
 
-import asyncio
 import logging
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Response
-from pydantic import BaseModel
+from fastapi import FastAPI, Request
 
-from rag_system import health as health_checks
-from rag_system.config import Settings, get_settings
-from rag_system.utils import configure_logging
+from rag_system.api.errors import register_error_handlers
+from rag_system.api.routes import router
+from rag_system.config import get_settings
+from rag_system.llm import get_embeddings
+from rag_system.orchestrator import build_orchestrator
+from rag_system.utils import configure_logging, query_id_var
+from rag_system.vector_store import LazyPgVectorStore
 
 logger = logging.getLogger(__name__)
-
-SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Fail fast on bad configuration, then configure logging."""
+    """Build the long-lived objects once; fail fast on bad configuration."""
     settings = get_settings()  # raises ValidationError if a required value is missing
     configure_logging(settings.log_level)
+    # The store opens its connection pool on first use, so the API starts (and /health can
+    # report the problem) even while Postgres is down.
+    store = LazyPgVectorStore(get_embeddings)
     app.state.settings = settings
+    app.state.orchestrator = build_orchestrator(settings, store)
     logger.info("API started")
-    yield
+    try:
+        yield
+    finally:
+        await store.close()
 
 
 app = FastAPI(
@@ -37,27 +44,19 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+register_error_handlers(app)
+app.include_router(router)
 
 
-class HealthReport(BaseModel):
-    status: Literal["ok", "degraded"]
-    checks: dict[str, str]
-
-
-@app.get("/health", tags=["system"])
-async def health(response: Response, settings: SettingsDep, deep: bool = False) -> HealthReport:
-    """Check dependencies: 200 if all are ok, 503 if any failed.
-
-    The checks run concurrently. ``deep=true`` also checks OpenAI (lists models; no tokens
-    spent, but not for every poll).
-    """
-    jobs = [health_checks.check_database(settings.postgres_dsn)]
-    if deep:
-        jobs.append(health_checks.check_openai(settings.openai_api_key))
-    checks: dict[str, str] = {}
-    for result in await asyncio.gather(*jobs):
-        checks |= result
-    ok = all(value == "ok" for value in checks.values())
-    if not ok:
-        response.status_code = 503
-    return HealthReport(status="ok" if ok else "degraded", checks=checks)
+@app.middleware("http")
+async def attach_query_id(request: Request, call_next):
+    """Give every request an id: in the logs, in ``X-Query-ID`` and in the response body."""
+    query_id = str(uuid.uuid4())
+    request.state.query_id = query_id
+    token = query_id_var.set(query_id)
+    try:
+        response = await call_next(request)
+    finally:
+        query_id_var.reset(token)
+    response.headers["X-Query-ID"] = query_id
+    return response

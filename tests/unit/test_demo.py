@@ -1,6 +1,7 @@
 """The notebook's display helpers, with fixture responses and a recording ``display``."""
 
 import json
+import logging
 from typing import Any, cast
 
 import pytest
@@ -332,3 +333,12 @@ async def test_tracing_a_marker_the_answer_does_not_have_is_an_error():
     service = KnowledgeBaseService(InMemoryVectorStore())
     with pytest.raises(ValueError, match=r"no citation \[9\]"):
         await demo.trace_marker(service, response(), 9)
+
+
+def test_quiet_logs_silences_every_level_below_critical():
+    logging.disable(logging.NOTSET)
+    try:
+        demo.quiet_logs()
+        assert logging.root.manager.disable == logging.ERROR
+    finally:
+        logging.disable(logging.NOTSET)

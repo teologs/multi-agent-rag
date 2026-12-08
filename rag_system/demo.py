@@ -8,6 +8,7 @@ renders output lives here, so the cells stay short and the helpers can be unit-t
 import contextlib
 import html
 import json
+import logging
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -97,6 +98,15 @@ def show_settings(settings: Settings) -> None:
 def architecture_markdown(graph: CompiledStateGraph[Any, Any, Any, Any]) -> str:
     """The orchestrator graph as a fenced Mermaid block (JupyterLab and VS Code render it)."""
     return f"```mermaid\n{graph.get_graph().draw_mermaid()}\n```"
+
+
+def quiet_logs() -> None:
+    """Keep log lines out of the notebook output (an expected failure is shown by the answer).
+
+    Switches off every log level up to ERROR for the whole process, whatever the application
+    configures later (the API's startup resets the logging configuration).
+    """
+    logging.disable(logging.ERROR)
 
 
 def show_json(data: object) -> None:

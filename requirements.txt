@@ -62,11 +62,15 @@ jsonpointer==3.12
     #   jsonpatch
     #   langchain-core
 langchain-core==1.9.2
-    # via langchain-openai
+    # via
+    #   langchain-openai
+    #   langchain-text-splitters
 langchain-openai==1.8.8
     # via multi-agent-rag
 langchain-protocol==0.0.22
     # via langchain-core
+langchain-text-splitters==1.2.0
+    # via multi-agent-rag
 langsmith==0.16.9
     # via langchain-core
 openai==3.65.0
@@ -103,6 +107,7 @@ python-dotenv==1.2.4
 pyyaml==6.0.4
     # via
     #   langchain-core
+    #   multi-agent-rag
     #   uvicorn
 regex==2026.12.6
     # via tiktoken

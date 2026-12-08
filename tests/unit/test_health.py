@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from rag_system import health
 from rag_system.api.main import app
@@ -60,3 +61,59 @@ def test_deep_health_checks_openai_only_when_asked(client, monkeypatch):
     deep = client.get("/health", params={"deep": "true"})
     assert deep.status_code == 503
     assert deep.json()["checks"]["openai"] == "error: AuthenticationError"
+
+
+# ---- the checks themselves -------------------------------------------------------------
+
+
+async def test_an_unreachable_database_is_reported_without_the_password():
+    result = await health.check_database("postgresql://rag:s3cret-pw@127.0.0.1:1/rag")
+    assert result["postgres"].startswith("error: ")
+    assert result["pgvector"] == "unknown"
+    assert "s3cret-pw" not in str(result)
+
+
+async def test_a_garbled_connection_string_is_an_error_not_an_exception():
+    result = await health.check_database("not a connection string at all=")
+    assert result["postgres"].startswith("error: ")
+
+
+def test_a_long_or_multiline_error_is_cut_to_its_first_line_and_200_characters():
+    text = health._error(RuntimeError("first line " + "x" * 500 + "\nsecond line"))
+    assert "second line" not in text
+    assert len(text) == 200
+
+
+class _FakeModels:
+    def __init__(self, error: Exception | None) -> None:
+        self._error = error
+
+    async def list(self) -> None:
+        if self._error:
+            raise self._error
+
+
+class _FakeOpenAI:
+    error: Exception | None = None
+
+    def __init__(self, **_: object) -> None:
+        self.models = _FakeModels(type(self).error)
+
+    async def __aenter__(self) -> "_FakeOpenAI":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        return None
+
+
+async def test_the_openai_check_is_ok_when_the_key_lists_models(monkeypatch):
+    monkeypatch.setattr(health, "AsyncOpenAI", _FakeOpenAI)
+    _FakeOpenAI.error = None
+    assert await health.check_openai(SecretStr("k")) == {"openai": "ok"}
+
+
+async def test_the_openai_check_names_the_error_type_and_never_the_key(monkeypatch):
+    monkeypatch.setattr(health, "AsyncOpenAI", _FakeOpenAI)
+    _FakeOpenAI.error = RuntimeError("Incorrect API key provided: sk-secret-value")
+    result = await health.check_openai(SecretStr("sk-secret-value"))
+    assert result == {"openai": "error: RuntimeError"}

@@ -1,5 +1,6 @@
 """Test doubles: deterministic embeddings and an in-memory vector store."""
 
+import asyncio
 import hashlib
 import math
 import re
@@ -20,6 +21,7 @@ from rag_system.models import (
     SearchMode,
     chunk_uuid,
 )
+from rag_system.schemas import EscalationItem
 from rag_system.vector_store import VectorStoreManager, check_search_args, rrf_fuse
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -220,6 +222,36 @@ class InMemoryVectorStore(VectorStoreManager):
     @override
     async def close(self) -> None:
         return None
+
+
+class InMemoryEscalationRepository:
+    """An ``EscalationRepository`` in a dict: the same idempotency rule as the Postgres table."""
+
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str, str], str] = {}
+        self.calls = 0
+
+    async def record(self, query_id: str, items: Sequence[EscalationItem]) -> list[EscalationItem]:
+        self.calls += 1
+        out = []
+        for item in items:
+            key = (query_id, item.domain, item.reason)
+            ticket = self.rows.setdefault(key, f"ticket-{len(self.rows) + 1}")
+            out.append(item.model_copy(update={"ticket_id": ticket}))
+        return out
+
+
+class FailingEscalationRepository:
+    """A repository that raises (or hangs) to prove that recording is best effort."""
+
+    def __init__(self, error: Exception | None = None, delay: float = 0) -> None:
+        self.error = error or RuntimeError("database down")
+        self.delay = delay
+
+    async def record(self, query_id: str, items: Sequence[EscalationItem]) -> list[EscalationItem]:
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        raise self.error
 
 
 def make_chunk(  # noqa: PLR0913 - a test factory with one keyword per field

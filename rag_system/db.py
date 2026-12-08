@@ -8,8 +8,9 @@ Tables:
 """
 
 import logging
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
@@ -22,6 +23,14 @@ logger = logging.getLogger(__name__)
 def chunk_table(domain: Domain) -> str:
     """Table name for a domain. Built from the enum only, so it is safe to interpolate."""
     return f"chunks_{Domain(domain).value}"
+
+
+class ConnectionSource(Protocol):
+    """Anything that lends a database connection: a pool, or a test double around one."""
+
+    def connection(self) -> AbstractAsyncContextManager[Any]:
+        """Borrow a connection for the length of an ``async with`` block."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -74,6 +83,9 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
     approximate (HNSW) index combined with a status filter can return fewer than k rows.
     """
     async with pool.connection() as conn:
+        # Two processes creating the same tables at once can fail on a catalog race; one
+        # transaction-scoped lock makes them take turns (released at commit).
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtext('rag_init_schema'))")
         await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         await conn.execute(
             """
@@ -117,4 +129,22 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
             await conn.execute(
                 f"CREATE INDEX IF NOT EXISTS {table}_doc_idx ON {table} (doc_id, version)"
             )
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS escalations (
+                id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                query_id          text NOT NULL,
+                domain            text NOT NULL,
+                reason            text NOT NULL
+                                  CHECK (reason IN ('low_confidence', 'no_evidence',
+                                                    'policy_conflict')),
+                sub_query         text NOT NULL DEFAULT '',
+                confidence        real,
+                suggested_contact text NOT NULL DEFAULT '',
+                status            text NOT NULL DEFAULT 'open',
+                created_at        timestamptz NOT NULL DEFAULT now(),
+                UNIQUE (query_id, domain, reason)
+            )
+            """
+        )
     logger.info("Database schema ready (vector dimensions=%s)", dimensions)

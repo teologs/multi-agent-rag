@@ -17,14 +17,13 @@ from tests.fakes import HashingEmbeddings
 
 pytestmark = pytest.mark.integration
 
-# Only the technical corpus: the tests assert exact counts, and other domains' documents
-# are added over time.
-DATA = Path(__file__).resolve().parents[2] / "data" / "technical"
+DATA = Path(__file__).resolve().parents[2] / "data"
+CORPUS_SIZE = {Domain.TECHNICAL: 14, Domain.BUSINESS: 11, Domain.COMPLIANCE: 12}
 
 
 @pytest_asyncio.fixture(scope="module")
 async def manager() -> AsyncIterator[PgVectorStoreManager]:
-    """The real store with the technical corpus loaded, in a schema dropped afterwards."""
+    """The real store with the whole corpus loaded, in a schema dropped afterwards."""
     async with isolated_schema() as schema:
         pool = await create_pool(TEST_DSN, schema=schema)
         try:
@@ -36,9 +35,10 @@ async def manager() -> AsyncIterator[PgVectorStoreManager]:
             await pool.close()
 
 
-async def test_all_documents_stored(manager):
-    docs = await manager.list_documents(Domain.TECHNICAL)
-    assert len(docs) == 14
+@pytest.mark.parametrize("domain", list(Domain))
+async def test_all_documents_of_a_domain_are_stored(manager, domain):
+    docs = await manager.list_documents(domain)
+    assert len(docs) == CORPUS_SIZE[domain]
     assert all(d.status == DocStatus.ACTIVE for d in docs)
 
 
@@ -101,8 +101,19 @@ async def test_filters_restrict_results(manager):
         await manager.search(Domain.TECHNICAL, "x", filters={"content": "x"})
 
 
-async def test_domains_are_isolated(manager):
-    assert await manager.search(Domain.COMPLIANCE, "deployment pipeline", k=5) == []
+@pytest.mark.parametrize("domain", list(Domain))
+async def test_domains_are_isolated(manager, domain):
+    in_domain = {d.doc_id for d in await manager.list_documents(domain)}
+    hits = await manager.search(domain, "deployment pipeline approval policy", k=10)
+    assert hits
+    assert {h.doc_id for h in hits} <= in_domain
+
+
+async def test_a_business_question_finds_its_document_in_the_business_domain(manager):
+    hits = await manager.search(
+        Domain.BUSINESS, "business owner sign-off new data processing workflow", k=3
+    )
+    assert "BIZ-DATA-001" in {h.doc_id for h in hits}
 
 
 async def test_retired_documents_disappear_from_search_but_stay_listed(manager):
@@ -129,7 +140,7 @@ async def test_hard_delete_removes_chunks(manager):
 
 
 async def test_failed_write_rolls_back(manager):
-    text = (DATA / "TECH-NET-001.md").read_text(encoding="utf-8")
+    text = (DATA / "technical" / "TECH-NET-001.md").read_text(encoding="utf-8")
     parsed = parse_document(text)
     parsed.record.doc_id = "TECH-ROLLBACK-TEST"
     chunks = chunk_body(parsed.body)

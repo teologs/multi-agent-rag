@@ -1,0 +1,37 @@
+# Hand-written probes for the compliance corpus. `expected_doc_ids` is the set of documents that answer the question.
+- id: comp-assignment-deploy-checks
+  question: "What compliance checks are needed before deploying a new microservice?"
+  expected_doc_ids: [SEC-POL-001]
+- id: comp-assignment-api-security
+  question: "Which security rules apply while I troubleshoot a slow production API?"
+  expected_doc_ids: [SEC-POL-003, SEC-POL-004]
+- id: comp-audit-retention
+  question: "How long do we have to keep audit logs?"
+  expected_doc_ids: [CMP-AUD-001, CMP-RET-001]
+- id: comp-exact-id-secrets
+  question: "What does SEC-POL-002 require?"
+  expected_doc_ids: [SEC-POL-002]
+- id: comp-customer-record-retention
+  question: "How long are customer records kept after a contract ends?"
+  expected_doc_ids: [CMP-RET-001]
+- id: comp-email-gdpr
+  question: "Which privacy rules apply when our service stores user email addresses?"
+  expected_doc_ids: [CMP-DATA-001]
+- id: comp-trap-dpia-vs-data
+  question: "When is a full impact assessment required before a workflow starts?"
+  expected_doc_ids: [CMP-DPIA-001]
+- id: comp-encryption-at-rest
+  question: "Which policy requires encryption at rest, and what algorithm strength?"
+  expected_doc_ids: [SEC-POL-007]
+- id: comp-breach-deadline
+  question: "How quickly must a personal data breach be reported to the authority?"
+  expected_doc_ids: [SEC-POL-006]
+- id: comp-vuln-deadlines
+  question: "How many days do we have to fix a critical vulnerability?"
+  expected_doc_ids: [SEC-POL-005]
+- id: comp-vendor-risk
+  question: "What contract terms must a vendor that handles personal data accept?"
+  expected_doc_ids: [SEC-POL-008]
+- id: comp-unanswerable
+  question: "What is our policy on using generative AI tools for writing marketing copy?"
+  expected_doc_ids: []

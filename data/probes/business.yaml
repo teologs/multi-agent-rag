@@ -1,0 +1,37 @@
+# Hand-written probes for the business corpus. `expected_doc_ids` is the set of documents that answer the question.
+- id: biz-spend-10k
+  question: "Who has to approve a software purchase above 10,000 EUR?"
+  expected_doc_ids: [BIZ-APPR-001]
+- id: biz-assignment-data-workflow
+  question: "What business approvals are required for implementing a new data processing workflow?"
+  expected_doc_ids: [BIZ-DATA-001]
+- id: biz-enterprise-uptime
+  question: "What monthly uptime do we promise to enterprise customers?"
+  expected_doc_ids: [BIZ-SLA-001]
+- id: biz-exact-id-cab
+  question: "Summarise BIZ-CAB-001."
+  expected_doc_ids: [BIZ-CAB-001]
+- id: biz-change-freeze
+  question: "Can we ship a change on 20 December, or is there a freeze?"
+  expected_doc_ids: [BIZ-CAB-001]
+- id: biz-vendor-steps
+  question: "What are the steps to get a new supplier set up so we can pay them?"
+  expected_doc_ids: [BIZ-VEND-001]
+- id: biz-trap-existing-workflow
+  question: "We only want to rename a field in a workflow that already runs in production. Who signs off?"
+  expected_doc_ids: [BIZ-DATA-002]
+- id: biz-unplanned-budget
+  question: "How do I get money that is not in our yearly budget, and who releases the contingency fund?"
+  expected_doc_ids: [BIZ-BUD-001]
+- id: biz-customer-outage-notice
+  question: "How fast must customers be told when a SEV-1 outage happens?"
+  expected_doc_ids: [BIZ-COMM-001]
+- id: biz-escalation
+  question: "A SEV-1 has lasted more than four hours. Who gets involved?"
+  expected_doc_ids: [BIZ-OWN-001]
+- id: biz-intake-triage
+  question: "When does the Portfolio Board look at new project ideas?"
+  expected_doc_ids: [BIZ-INTAKE-001]
+- id: biz-unanswerable
+  question: "What is the company policy on remote work allowances and travel expenses?"
+  expected_doc_ids: []

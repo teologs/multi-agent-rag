@@ -17,7 +17,7 @@ from rag_system.domain_agents import DomainAgentDeps, make_runner
 from rag_system.domains import DOMAINS
 from rag_system.escalation_store import EscalationRepository
 from rag_system.models import Domain, RetrievedChunk, SearchMode
-from rag_system.orchestrator import AgentPolicy, Orchestrator
+from rag_system.orchestrator import AgentPolicy, Orchestrator, OrchestratorDeps
 from rag_system.query_classifier import QueryClassifier
 from rag_system.query_log import QueryLogger
 from rag_system.schemas import DomainRunner, QueryResponse
@@ -135,13 +135,15 @@ class FlowHarness:
         )
         self.repository = repository or InMemoryEscalationRepository()
         self.orchestrator = Orchestrator(
-            classifier=QueryClassifier(self.classifier_model, DOMAINS),
-            runners={d: self._runner(d, retriever) for d in built_domains},
-            synthesizer=Synthesizer(synthesizer_llm or self.synthesizer_model, DOMAINS),
-            assessor=make_assessor(self.detector_model, self.repository, weights),
-            query_logger=query_logger,
-            domain_configs=DOMAINS,
-            policy=policy or AgentPolicy(),
+            OrchestratorDeps(
+                classifier=QueryClassifier(self.classifier_model, DOMAINS),
+                runners={d: self._runner(d, retriever) for d in built_domains},
+                synthesizer=Synthesizer(synthesizer_llm or self.synthesizer_model, DOMAINS),
+                assessor=make_assessor(self.detector_model, self.repository, weights),
+                query_logger=query_logger,
+                domain_configs=DOMAINS,
+                policy=policy or AgentPolicy(),
+            )
         )
 
     def _runner(self, domain: Domain, retriever: Retriever) -> DomainRunner:

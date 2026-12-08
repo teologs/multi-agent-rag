@@ -34,7 +34,7 @@ import operator
 import time
 import uuid
 from collections.abc import Awaitable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Any, Protocol, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -190,15 +190,26 @@ def make_agent_node(
     return _ContainedAgent(domain, runner, config, policy)
 
 
-def build_orchestrator_graph(  # noqa: PLR0913, PLR0917 - one collaborator per node, all injected
-    classifier: QueryClassifier,
-    runners: Mapping[Domain, DomainRunner],
-    synthesizer: Synthesizer,
-    assessor: Assessor,
-    domain_configs: Mapping[Domain, DomainConfig],
-    policy: AgentPolicy = AgentPolicy(),
-) -> OrchestratorGraph:
+@dataclass(frozen=True)
+class OrchestratorDeps:
+    """Everything an orchestrator needs, built by ``wiring.create_orchestrator`` (or by a test).
+
+    One collaborator per graph node, so a test swaps only the one it cares about.
+    """
+
+    classifier: QueryClassifier
+    runners: Mapping[Domain, DomainRunner]
+    synthesizer: Synthesizer
+    assessor: Assessor
+    domain_configs: Mapping[Domain, DomainConfig] = field(default_factory=lambda: dict(DOMAINS))
+    policy: AgentPolicy = field(default_factory=AgentPolicy)
+    query_logger: QueryLogger | None = None
+
+
+def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
     """Compile the orchestrator graph. Every dependency is injected, so tests pass fakes."""
+    classifier, runners, synthesizer = deps.classifier, deps.runners, deps.synthesizer
+    assessor, domain_configs, policy = deps.assessor, deps.domain_configs, deps.policy
 
     async def classify(state: OrchestratorState) -> dict[str, Any]:
         result = await classifier.classify(state["query"])
@@ -263,20 +274,10 @@ def build_orchestrator_graph(  # noqa: PLR0913, PLR0917 - one collaborator per n
 class Orchestrator:
     """Runs a question through classify -> agents -> synthesize and returns the API response."""
 
-    def __init__(  # noqa: PLR0913, PLR0917 - one collaborator per graph node and the logger
-        self,
-        classifier: QueryClassifier,
-        runners: Mapping[Domain, DomainRunner],
-        synthesizer: Synthesizer,
-        assessor: Assessor,
-        domain_configs: Mapping[Domain, DomainConfig] = DOMAINS,
-        policy: AgentPolicy = AgentPolicy(),
-        query_logger: QueryLogger | None = None,
-    ) -> None:
-        self._query_logger = query_logger
-        self.graph = build_orchestrator_graph(
-            classifier, runners, synthesizer, assessor, domain_configs, policy
-        )
+    def __init__(self, deps: OrchestratorDeps) -> None:
+        """Compile the graph from ``deps``."""
+        self._query_logger = deps.query_logger
+        self.graph = build_orchestrator_graph(deps)
 
     async def run(
         self, query: str, *, debug: bool = False, query_id: str | None = None

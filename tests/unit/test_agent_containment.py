@@ -14,7 +14,13 @@ from rag_system import wiring
 from rag_system.config import Settings
 from rag_system.domains import DOMAINS
 from rag_system.models import Domain
-from rag_system.orchestrator import AgentPolicy, Orchestrator, OrchestratorState, make_agent_node
+from rag_system.orchestrator import (
+    AgentPolicy,
+    Orchestrator,
+    OrchestratorDeps,
+    OrchestratorState,
+    make_agent_node,
+)
 from rag_system.query_classifier import QueryClassifier
 from rag_system.retrieval_strategy import retrieval_params
 from rag_system.schemas import (
@@ -77,11 +83,13 @@ def build(
         lambda _: AIMessage(content="Merged answer [1][2][3].")
     )
     return Orchestrator(
-        classifier=QueryClassifier(RunnableLambda(lambda _: verdict), DOMAINS),
-        runners=runners,
-        synthesizer=Synthesizer(synthesis, DOMAINS),
-        assessor=make_assessor(),
-        policy=policy or AgentPolicy(),
+        OrchestratorDeps(
+            classifier=QueryClassifier(RunnableLambda(lambda _: verdict), DOMAINS),
+            runners=runners,
+            synthesizer=Synthesizer(synthesis, DOMAINS),
+            assessor=make_assessor(),
+            policy=policy or AgentPolicy(),
+        )
     )
 
 

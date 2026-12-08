@@ -42,7 +42,7 @@ from rag_system.log_store import (
     QueryLogRepository,
 )
 from rag_system.models import Domain, ModelRole
-from rag_system.orchestrator import AgentPolicy, Orchestrator
+from rag_system.orchestrator import AgentPolicy, Orchestrator, OrchestratorDeps
 from rag_system.query_classifier import QueryClassifier, RoutingHints
 from rag_system.query_log import QueryLogger
 from rag_system.schemas import Classification, DomainRunner, GeneratedAnswer, GradeResult
@@ -243,13 +243,15 @@ def create_orchestrator(
     """
     learning = learning or create_learning(settings, connections)
     return Orchestrator(
-        classifier=create_classifier(settings, learning.routing_hints),
-        runners=create_runners(settings, retriever),
-        synthesizer=create_synthesizer(settings),
-        assessor=create_assessor(settings, connections, learning.weights),
-        query_logger=learning.query_logger,
-        domain_configs=DOMAINS,
-        policy=create_agent_policy(settings),
+        OrchestratorDeps(
+            classifier=create_classifier(settings, learning.routing_hints),
+            runners=create_runners(settings, retriever),
+            synthesizer=create_synthesizer(settings),
+            assessor=create_assessor(settings, connections, learning.weights),
+            query_logger=learning.query_logger,
+            domain_configs=DOMAINS,
+            policy=create_agent_policy(settings),
+        )
     )
 
 

@@ -9,7 +9,7 @@ from langchain_core.runnables import RunnableLambda
 
 from rag_system.domains import DOMAINS
 from rag_system.models import Domain
-from rag_system.orchestrator import Orchestrator, out_of_scope_text
+from rag_system.orchestrator import Orchestrator, OrchestratorDeps, out_of_scope_text
 from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import Citation, Claim, Classification, DomainAnswer, SubQuery
 from rag_system.synthesis import Synthesizer
@@ -72,10 +72,12 @@ class Harness:
             return AIMessage(content=synthesis)
 
         self.orchestrator = Orchestrator(
-            classifier=QueryClassifier(RunnableLambda(lambda _: verdict), DOMAINS),
-            runners={Domain.TECHNICAL: technical},
-            synthesizer=Synthesizer(RunnableLambda(synthesis_llm), DOMAINS),
-            assessor=make_assessor(),
+            OrchestratorDeps(
+                classifier=QueryClassifier(RunnableLambda(lambda _: verdict), DOMAINS),
+                runners={Domain.TECHNICAL: technical},
+                synthesizer=Synthesizer(RunnableLambda(synthesis_llm), DOMAINS),
+                assessor=make_assessor(),
+            )
         )
 
     async def ask(self, query="How do I roll back?", **kwargs):

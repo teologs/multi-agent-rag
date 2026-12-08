@@ -120,5 +120,86 @@
   "conflicts": [],
   "escalation_reasons": [],
   "answer_excerpt": "We promise a monthly uptime of 99.95 percent for enterprise customers. [1]"
+ },
+ {
+  "question_id": "cal-customer-records",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Customer records (account, contract, billing) are retained for 6 years after the end of the contract. [1][2]"
+ },
+ {
+  "question_id": "cal-breach-deadline",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-DATA-001",
+   "SEC-POL-006"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Timing requirement: The supervisory authority must be notified within 72 hours of becoming aware of a personal data breach by the Data Protection Officer (DPO), unless the breach is unlikely to risk people's rights. [1]\n\n- Responsibility: The DPO notifies the supervisory authority within 72 hours "
+ },
+ {
+  "question_id": "cal-vuln-deadlines",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.85
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-005"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- Standard remediation timeframe for a critical vulnerability: 7 days [1].\n- Exception: if the vulnerability is actively exploited, the fix deadline is 48 hours for any severity, and the issue is handled as an incident (SEC-POL-006) [1]."
+ },
+ {
+  "question_id": "cal-change-freeze",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "technical": 0.0
+  },
+  "domain_status": {
+   "technical": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- technical (question: Is there a deployment change freeze on 20 December, or can we ship a change on that date?): no matching documentation was found\nYou can ask: Platform on-call (#platform-help).\n\nNot confirmed for technical: the knowled"
  }
 ]

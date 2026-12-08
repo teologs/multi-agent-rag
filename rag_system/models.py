@@ -1,0 +1,84 @@
+"""Typed data models shared across the system.
+
+These Pydantic classes are the contract between components: the vector store returns
+``RetrievedChunk``; agent-to-agent messages (``DomainAnswer`` etc.) live in ``schemas.py``.
+"""
+
+from datetime import date
+from enum import StrEnum
+from uuid import NAMESPACE_URL, UUID, uuid5
+
+from pydantic import BaseModel, Field
+
+
+class Domain(StrEnum):
+    """The three knowledge domains. Each has its own chunk table."""
+
+    TECHNICAL = "technical"
+    BUSINESS = "business"
+    COMPLIANCE = "compliance"
+
+
+class Authority(StrEnum):
+    """How trustworthy a source is (used to resolve conflicting sources)."""
+
+    OFFICIAL = "official"
+    WIKI = "wiki"
+
+
+class DocStatus(StrEnum):
+    ACTIVE = "active"
+    RETIRED = "retired"
+
+
+class SearchMode(StrEnum):
+    """Retrieval strategy. HYBRID is the default; the others exist for comparison."""
+
+    DENSE = "dense"
+    KEYWORD = "keyword"
+    HYBRID = "hybrid"
+
+
+class DocumentRecord(BaseModel):
+    """One version of one source document (a row of the ``documents`` table)."""
+
+    doc_id: str
+    version: int = 1
+    domain: Domain
+    title: str
+    authority: Authority = Authority.OFFICIAL
+    effective_date: date | None = None
+    status: DocStatus = DocStatus.ACTIVE
+    source_path: str | None = None
+
+
+class ChunkInput(BaseModel):
+    """A piece of a document, ready to be embedded and stored."""
+
+    chunk_index: int
+    section: str = ""  # header path, e.g. "Rollback > Manual steps"
+    content: str
+
+
+def chunk_uuid(doc_id: str, version: int, chunk_index: int) -> UUID:
+    """Deterministic chunk id: re-ingesting the same document updates rows, never duplicates."""
+    return uuid5(NAMESPACE_URL, f"rag://{doc_id}/v{version}/{chunk_index}")
+
+
+class RetrievedChunk(BaseModel):
+    """A search hit, with everything needed for citations and confidence signals."""
+
+    chunk_id: UUID
+    doc_id: str
+    version: int
+    title: str
+    section: str
+    content: str
+    authority: Authority
+    effective_date: date | None = None
+    score: float = Field(description="Ranking score of the mode used (RRF for hybrid)")
+    similarity: float | None = Field(
+        default=None, description="Dense cosine similarity (0-1); None for keyword-only hits"
+    )
+    dense_rank: int | None = None
+    keyword_rank: int | None = None

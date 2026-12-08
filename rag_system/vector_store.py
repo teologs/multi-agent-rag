@@ -1,0 +1,392 @@
+"""Vector Store Manager: document storage plus dense / keyword / hybrid search.
+
+Agents depend only on the ``VectorStoreManager`` interface. The first implementation,
+``PgVectorStoreManager``, keeps everything in one Postgres database (pgvector for dense
+search, Postgres full-text search for the keyword side) and fuses both lists with
+Reciprocal Rank Fusion. A Qdrant implementation could replace it without touching agents.
+
+Everything is async (psycopg 3 ``AsyncConnectionPool`` + async embedding calls), so many
+queries can be in flight while the event loop waits on the network or the database.
+
+Rules enforced here, in one place:
+- Every search filters ``documents.status = 'active'`` (retired content is never returned).
+- Embeddings are computed *before* a database transaction is opened (no slow network call
+  while holding locks).
+"""
+
+import asyncio
+import logging
+import re
+from abc import ABC, abstractmethod
+from typing import Any
+
+from langchain_core.embeddings import Embeddings
+from psycopg_pool import AsyncConnectionPool
+
+from rag_system.config import get_settings
+from rag_system.db import chunk_table, create_pool, init_schema
+from rag_system.models import (
+    Authority,
+    ChunkInput,
+    DocStatus,
+    DocumentRecord,
+    Domain,
+    RetrievedChunk,
+    SearchMode,
+    chunk_uuid,
+)
+
+logger = logging.getLogger(__name__)
+
+RRF_K = 60
+ALLOWED_FILTERS = {"doc_id", "authority"}
+
+# Words, IDs and codes: "SEC-POL-012", "ERR-5021", "payment-gateway-v2", "v1.2".
+_TOKEN = re.compile(r"[A-Za-z0-9]+(?:[-_.][A-Za-z0-9]+)*")
+
+
+def build_keyword_query(text: str) -> str | None:
+    """Turn a question into an OR-query for ``to_tsquery`` (e.g. ``'deploy' | 'sec-pol-012'``).
+
+    Postgres' ``plainto_tsquery`` would AND every word, so a natural-language question gets
+    zero hits. With OR, any matching word counts and ``ts_rank_cd`` ranks chunks matching
+    more words higher. Tokens are quoted, and the regex above allows no quote characters,
+    so the string cannot break out of the query syntax. Stop words are dropped by Postgres.
+    """
+    seen: dict[str, None] = {}
+    for token in _TOKEN.findall(text):
+        seen.setdefault(token.lower(), None)
+    return " | ".join(f"'{t}'" for t in seen) or None
+
+
+def rrf_fuse(rankings: list[list[Any]], k: int = RRF_K) -> dict[Any, float]:
+    """Reciprocal Rank Fusion: each item scores ``1 / (k + rank)`` per list; scores are summed.
+
+    Uses positions only, so cosine similarities and keyword scores never need comparing.
+    """
+    scores: dict[Any, float] = {}
+    for ranking in rankings:
+        for position, item in enumerate(ranking, start=1):
+            scores[item] = scores.get(item, 0.0) + 1.0 / (k + position)
+    return scores
+
+
+def _vector_literal(vector: list[float]) -> str:
+    """pgvector text format: ``[0.1,0.2,...]`` (cast with ``::vector`` in SQL)."""
+    return "[" + ",".join(f"{x:.8g}" for x in vector) + "]"
+
+
+class VectorStoreManager(ABC):
+    """What the rest of the system may do with the knowledge base."""
+
+    @abstractmethod
+    async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
+        """Store (or update) one document version and its chunks, atomically."""
+
+    @abstractmethod
+    async def search(
+        self,
+        domain: Domain,
+        query: str,
+        *,
+        k: int = 4,
+        fetch_k: int | None = None,
+        mode: SearchMode = SearchMode.HYBRID,
+        filters: dict[str, str] | None = None,
+    ) -> list[RetrievedChunk]:
+        """Return the top ``k`` active chunks of ``domain`` for ``query``."""
+
+    @abstractmethod
+    async def retire_document(self, doc_id: str, version: int | None = None) -> int:
+        """Soft delete: hide a document (all versions, or one) from search. Returns rows changed."""
+
+    @abstractmethod
+    async def delete_document(self, doc_id: str, version: int | None = None) -> int:
+        """Hard delete: remove a document and its chunks. Returns rows deleted."""
+
+    @abstractmethod
+    async def list_documents(
+        self, domain: Domain | None = None, status: DocStatus | None = None
+    ) -> list[DocumentRecord]:
+        """List document versions, optionally filtered."""
+
+    async def close(self) -> None:  # noqa: B027 - optional hook, nothing to release by default
+        """Release resources (connections)."""
+
+
+class PgVectorStoreManager(VectorStoreManager):
+    """Postgres + pgvector implementation."""
+
+    def __init__(self, pool: AsyncConnectionPool, embeddings: Embeddings, dimensions: int = 1536):
+        self._pool = pool
+        self._embeddings = embeddings
+        self._dimensions = dimensions
+
+    @classmethod
+    async def from_settings(cls, embeddings: Embeddings) -> "PgVectorStoreManager":
+        """Open the pool, make sure the schema exists, and return a ready manager."""
+        settings = get_settings()
+        pool = await create_pool(settings.postgres_dsn)
+        await init_schema(pool, settings.embedding_dimensions)
+        return cls(pool, embeddings, settings.embedding_dimensions)
+
+    async def close(self) -> None:
+        await self._pool.close()
+
+    # ---- writes -------------------------------------------------------------------------
+
+    async def add_document(self, doc: DocumentRecord, chunks: list[ChunkInput]) -> None:
+        # 1. Embed first: a slow network call must not happen inside a transaction.
+        texts = [self._embedding_text(doc, c) for c in chunks]
+        vectors = await self._embeddings.aembed_documents(texts) if texts else []
+        for vector in vectors:
+            if len(vector) != self._dimensions:
+                raise ValueError(
+                    f"Embedding has {len(vector)} dimensions, tables expect {self._dimensions}"
+                )
+        rows = [
+            (
+                chunk_uuid(doc.doc_id, doc.version, c.chunk_index),
+                doc.doc_id,
+                doc.version,
+                c.chunk_index,
+                c.section,
+                c.content,
+                _vector_literal(vector),
+                self._fts_text(doc, c),
+            )
+            for c, vector in zip(chunks, vectors, strict=True)
+        ]
+        table = chunk_table(doc.domain)
+        # 2. One transaction: either the document and all its chunks are stored, or nothing.
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute(
+                """
+                INSERT INTO documents
+                    (doc_id, version, domain, title, status, authority, effective_date,
+                     source_path, retired_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NULL)
+                ON CONFLICT (doc_id, version) DO UPDATE SET
+                    domain = EXCLUDED.domain, title = EXCLUDED.title, status = EXCLUDED.status,
+                    authority = EXCLUDED.authority, effective_date = EXCLUDED.effective_date,
+                    source_path = EXCLUDED.source_path, retired_at = NULL
+                """,
+                (
+                    doc.doc_id,
+                    doc.version,
+                    doc.domain.value,
+                    doc.title,
+                    doc.status.value,
+                    doc.authority.value,
+                    doc.effective_date,
+                    doc.source_path,
+                ),
+            )
+            # Replace the chunk set (a re-ingested document may have fewer chunks than before).
+            await conn.execute(
+                f"DELETE FROM {table} WHERE doc_id = %s AND version = %s",
+                (doc.doc_id, doc.version),
+            )
+            async with conn.cursor() as cur:
+                await cur.executemany(
+                    f"""
+                    INSERT INTO {table}
+                        (chunk_id, doc_id, version, chunk_index, section, content, embedding, tsv)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s::vector, to_tsvector('english', %s))
+                    """,
+                    rows,
+                )
+        logger.info("Stored %s v%s: %d chunks", doc.doc_id, doc.version, len(rows))
+
+    async def retire_document(self, doc_id: str, version: int | None = None) -> int:
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                """
+                UPDATE documents SET status = 'retired', retired_at = now()
+                WHERE doc_id = %s AND status = 'active' AND (%s::int IS NULL OR version = %s)
+                """,
+                (doc_id, version, version),
+            )
+            return cur.rowcount
+
+    async def delete_document(self, doc_id: str, version: int | None = None) -> int:
+        # Chunks go too: the foreign key is ON DELETE CASCADE.
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                "DELETE FROM documents WHERE doc_id = %s AND (%s::int IS NULL OR version = %s)",
+                (doc_id, version, version),
+            )
+            return cur.rowcount
+
+    async def list_documents(
+        self, domain: Domain | None = None, status: DocStatus | None = None
+    ) -> list[DocumentRecord]:
+        domain_value = domain.value if domain else None
+        status_value = status.value if status else None
+        rows = await self._fetch(
+            """
+            SELECT doc_id, version, domain, title, status, authority, effective_date, source_path
+            FROM documents
+            WHERE (%s::text IS NULL OR domain = %s) AND (%s::text IS NULL OR status = %s)
+            ORDER BY doc_id, version
+            """,
+            (domain_value, domain_value, status_value, status_value),
+        )
+        return [DocumentRecord(**row) for row in rows]
+
+    # ---- search -------------------------------------------------------------------------
+
+    async def search(
+        self,
+        domain: Domain,
+        query: str,
+        *,
+        k: int = 4,
+        fetch_k: int | None = None,
+        mode: SearchMode = SearchMode.HYBRID,
+        filters: dict[str, str] | None = None,
+    ) -> list[RetrievedChunk]:
+        unknown = set(filters or {}) - ALLOWED_FILTERS
+        if unknown:
+            raise ValueError(f"Unsupported filters: {sorted(unknown)}")
+        if k < 1:
+            raise ValueError("k must be at least 1")
+        fetch_k = max(fetch_k or max(3 * k, 10), k)
+        table = chunk_table(domain)
+        where, params = self._where(filters)
+
+        # The two legs are independent, so run them concurrently: the dense leg waits on the
+        # embedding API and then the database; the keyword leg only waits on the database.
+        (vector, dense), keyword = await asyncio.gather(
+            self._dense_leg(table, where, params, query, fetch_k)
+            if mode in (SearchMode.DENSE, SearchMode.HYBRID)
+            else self._no_dense(),
+            self._keyword_leg(table, where, params, query, fetch_k)
+            if mode in (SearchMode.KEYWORD, SearchMode.HYBRID)
+            else self._no_keyword(),
+        )
+
+        dense_rank = {r["chunk_id"]: i for i, r in enumerate(dense, start=1)}
+        keyword_rank = {r["chunk_id"]: i for i, r in enumerate(keyword, start=1)}
+        if mode == SearchMode.DENSE:
+            scores = {r["chunk_id"]: float(r["similarity"]) for r in dense}
+        elif mode == SearchMode.KEYWORD:
+            scores = {r["chunk_id"]: float(r["kw_score"]) for r in keyword}
+        else:
+            scores = rrf_fuse([list(dense_rank), list(keyword_rank)])
+        top_ids = sorted(scores, key=lambda cid: (-scores[cid], str(cid)))[:k]
+        if not top_ids:
+            return []
+
+        # One query for the text and metadata of the winners; the cosine similarity is
+        # computed here for every winner (also keyword hits outside the dense top fetch_k).
+        similarity_sql = (
+            "1 - (c.embedding <=> %(vec)s::vector)" if vector is not None else "NULL::float8"
+        )
+        detail_params: dict[str, Any] = {"ids": top_ids}
+        if vector is not None:
+            detail_params["vec"] = vector
+        details = {
+            r["chunk_id"]: r
+            for r in await self._fetch(
+                f"""
+                SELECT c.chunk_id, c.doc_id, c.version, c.section, c.content,
+                       d.title, d.authority, d.effective_date, {similarity_sql} AS similarity
+                FROM {table} c JOIN documents d USING (doc_id, version)
+                WHERE c.chunk_id = ANY(%(ids)s)
+                """,
+                detail_params,
+            )
+        }
+        return [
+            RetrievedChunk(
+                chunk_id=cid,
+                doc_id=details[cid]["doc_id"],
+                version=details[cid]["version"],
+                title=details[cid]["title"],
+                section=details[cid]["section"],
+                content=details[cid]["content"],
+                authority=Authority(details[cid]["authority"]),
+                effective_date=details[cid]["effective_date"],
+                score=scores[cid],
+                similarity=details[cid]["similarity"],
+                dense_rank=dense_rank.get(cid),
+                keyword_rank=keyword_rank.get(cid),
+            )
+            for cid in top_ids
+        ]
+
+    async def _dense_leg(
+        self, table: str, where: str, params: dict[str, Any], query: str, n: int
+    ) -> tuple[str, list[dict]]:
+        """Embed the query (network), then rank chunks by cosine distance (database)."""
+        vector = _vector_literal(await self._embeddings.aembed_query(query))
+        rows = await self._fetch(
+            f"""
+            SELECT c.chunk_id, 1 - (c.embedding <=> %(vec)s::vector) AS similarity
+            FROM {table} c JOIN documents d USING (doc_id, version)
+            WHERE {where}
+            ORDER BY c.embedding <=> %(vec)s::vector
+            LIMIT %(n)s
+            """,
+            {**params, "vec": vector, "n": n},
+        )
+        return vector, rows
+
+    async def _keyword_leg(
+        self, table: str, where: str, params: dict[str, Any], query: str, n: int
+    ) -> list[dict]:
+        """Rank chunks by full-text relevance to the OR-query built from the question."""
+        keyword_query = build_keyword_query(query)
+        if keyword_query is None:
+            return []
+        return await self._fetch(
+            f"""
+            SELECT c.chunk_id, ts_rank_cd(c.tsv, q) AS kw_score
+            FROM {table} c JOIN documents d USING (doc_id, version),
+                 to_tsquery('english', %(q)s) q
+            WHERE {where} AND c.tsv @@ q
+            ORDER BY kw_score DESC, c.chunk_id
+            LIMIT %(n)s
+            """,
+            {**params, "q": keyword_query, "n": n},
+        )
+
+    @staticmethod
+    async def _no_dense() -> tuple[None, list[dict]]:
+        return None, []
+
+    @staticmethod
+    async def _no_keyword() -> list[dict]:
+        return []
+
+    # ---- helpers ------------------------------------------------------------------------
+
+    async def _fetch(self, sql: str, params: Any) -> list[dict]:
+        """Run one query on its own pooled connection (a connection runs one query at a time,
+        so concurrent legs each borrow their own)."""
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(sql, params)
+            return await cur.fetchall()
+
+    @staticmethod
+    def _where(filters: dict[str, str] | None) -> tuple[str, dict[str, Any]]:
+        """The one place the ``status = 'active'`` rule is enforced."""
+        clauses = ["d.status = 'active'"]
+        params: dict[str, Any] = {}
+        for key, value in (filters or {}).items():
+            clauses.append(f"d.{key} = %(f_{key})s")
+            params[f"f_{key}"] = value
+        return " AND ".join(clauses), params
+
+    @staticmethod
+    def _embedding_text(doc: DocumentRecord, chunk: ChunkInput) -> str:
+        """Text sent to the embedding model: the chunk plus its title and section for context."""
+        if chunk.section:
+            return f"{doc.title} — {chunk.section}\n{chunk.content}"
+        return f"{doc.title}\n{chunk.content}"
+
+    @staticmethod
+    def _fts_text(doc: DocumentRecord, chunk: ChunkInput) -> str:
+        """Text indexed for keyword search: includes the doc id and title so ID queries hit."""
+        return f"{doc.doc_id} {doc.title} {chunk.section} {chunk.content}"

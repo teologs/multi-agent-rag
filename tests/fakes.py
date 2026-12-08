@@ -63,7 +63,9 @@ class InMemoryVectorStore(VectorStoreManager):
     async def search(
         self, domain, query, *, k=4, fetch_k=None, mode=SearchMode.HYBRID, filters=None
     ):
-        self.search_calls.append({"domain": domain, "query": query, "k": k, "mode": mode})
+        self.search_calls.append(
+            {"domain": domain, "query": query, "k": k, "fetch_k": fetch_k, "mode": mode}
+        )
         return self.chunks_by_domain.get(domain, [])[:k]
 
     async def retire_document(self, doc_id, version=None) -> int:

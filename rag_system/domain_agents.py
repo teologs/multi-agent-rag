@@ -31,6 +31,7 @@ from rag_system.schemas import (
     DomainAnswer,
     GeneratedAnswer,
     GradeResult,
+    RetrievalParams,
 )
 from rag_system.vector_store import VectorStoreManager
 
@@ -38,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 NO_EVIDENCE_TEXT = "The knowledge base has no information that answers this question."
 MAX_K = 20
+MAX_FETCH_K = 60
 SNIPPET_CHARS = 200
 
 
@@ -52,6 +54,7 @@ class DomainConfig:
     default_k: int = 5
     max_attempts: int = 2  # first retrieval + one widened retry
     escalation_contact: str = ""  # surfaced when the system cannot answer
+    k_bonus: int = 0  # extra chunks for domains where a missed passage is costly
 
 
 TECHNICAL = DomainConfig(
@@ -69,6 +72,39 @@ TECHNICAL = DomainConfig(
     escalation_contact="Platform on-call (#platform-help)",
 )
 
+BUSINESS = DomainConfig(
+    name="business",
+    table="chunks_business",
+    description=(
+        "Business processes and approvals: budgets and spending limits, procurement and "
+        "vendors, project and change approvals, ownership and escalation paths, SLAs and "
+        "customer commitments, onboarding of new workflows."
+    ),
+    system_prompt=(
+        "You are the business knowledge agent of the Acme Platform. You answer questions "
+        "about business processes, approvals and ownership from the business documentation."
+    ),
+    escalation_contact="Business operations (#biz-ops)",
+)
+
+COMPLIANCE = DomainConfig(
+    name="compliance",
+    table="chunks_compliance",
+    description=(
+        "Compliance and policy: security policies, data protection and privacy rules, "
+        "audit and logging requirements, data retention, access control, regulatory "
+        "obligations and the checks required before changes go live."
+    ),
+    system_prompt=(
+        "You are the compliance knowledge agent of the Acme Platform. You answer questions "
+        "about policies, regulations and required controls from the compliance documentation."
+    ),
+    escalation_contact="Compliance office (#compliance)",
+    k_bonus=2,  # policies are long and a missed clause is costly
+)
+
+DOMAINS: dict[Domain, DomainConfig] = {Domain(c.name): c for c in (TECHNICAL, BUSINESS, COMPLIANCE)}
+
 
 @dataclass
 class DomainAgentDeps:
@@ -83,6 +119,8 @@ class DomainAgentState(TypedDict, total=False):
     domain: str
     sub_query: str
     k: int
+    fetch_k: int  # candidates each search leg fetches before fusion
+    max_attempts: int  # retrieval rounds allowed (1 = no retry)
     attempt: int
     retrieved: list[RetrievedChunk]
     relevant_ids: list[str]  # real chunk ids (as strings) that passed the grader
@@ -135,14 +173,15 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
     async def retrieve(state: DomainAgentState) -> dict[str, Any]:
         started = state.get("started") or time.perf_counter()
         k = state.get("k") or config.default_k
+        fetch_k = state.get("fetch_k") or max(3 * k, 12)
         attempt = state.get("attempt", 1)
-        base = {"started": started, "k": k, "attempt": attempt}
+        base = {"started": started, "k": k, "fetch_k": fetch_k, "attempt": attempt}
         try:
             chunks = await deps.store.search(
                 domain,
                 state["sub_query"],
                 k=k,
-                fetch_k=max(3 * k, 12),
+                fetch_k=fetch_k,
                 mode=SearchMode.HYBRID,
             )
         except Exception as exc:
@@ -167,7 +206,11 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
 
     async def widen(state: DomainAgentState) -> dict[str, Any]:
         """The one retry: fetch twice as many chunks."""
-        return {"k": min(state["k"] * 2, MAX_K), "attempt": state["attempt"] + 1}
+        return {
+            "k": min(state["k"] * 2, MAX_K),
+            "fetch_k": min(state["fetch_k"] * 2, MAX_FETCH_K),
+            "attempt": state["attempt"] + 1,
+        }
 
     async def generate(state: DomainAgentState) -> dict[str, Any]:
         relevant_set = set(state["relevant_ids"])
@@ -259,7 +302,8 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
             return "finalize"
         if state.get("relevant_ids"):
             return "generate"
-        return "widen" if state["attempt"] < config.max_attempts else "no_evidence"
+        allowed = state.get("max_attempts") or config.max_attempts
+        return "widen" if state["attempt"] < allowed else "no_evidence"
 
     graph = StateGraph(DomainAgentState)
     graph.add_node("retrieve", retrieve)
@@ -281,12 +325,19 @@ def build_domain_agent(config: DomainConfig, deps: DomainAgentDeps) -> CompiledS
 
 
 async def run_domain_agent(
-    agent: CompiledStateGraph, config: DomainConfig, sub_query: str, *, k: int | None = None
+    agent: CompiledStateGraph,
+    config: DomainConfig,
+    sub_query: str,
+    *,
+    params: RetrievalParams | None = None,
 ) -> DomainAnswer:
-    """Run a compiled agent for one sub-question and return its typed answer."""
+    """Run a compiled agent for one sub-question and return its typed answer.
+
+    ``params`` (from the retrieval strategy) override the domain's default search settings.
+    """
     initial: DomainAgentState = {"domain": config.name, "sub_query": sub_query, "attempt": 1}
-    if k is not None:
-        initial["k"] = k
+    if params is not None:
+        initial.update(k=params.k, fetch_k=params.fetch_k, max_attempts=params.max_attempts)
     final = await agent.ainvoke(initial)
     return final["answer"]
 

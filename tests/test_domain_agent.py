@@ -12,7 +12,7 @@ from rag_system.domain_agents import (
 )
 from rag_system.models import Domain
 from rag_system.prompts import chunk_aliases, format_chunks, generator_messages, grader_messages
-from rag_system.schemas import GeneratedAnswer, GeneratedClaim, GradeResult
+from rag_system.schemas import GeneratedAnswer, GeneratedClaim, GradeResult, RetrievalParams
 from tests.fakes import InMemoryVectorStore, make_chunk
 
 CHUNKS = [
@@ -107,10 +107,33 @@ async def test_grader_returning_nothing_widens_once_then_no_evidence():
 
 async def test_widen_rescues_a_question_that_needed_more_chunks():
     store = RecordingStore(CHUNKS, min_k=2)  # k=1 finds nothing, k=2 finds chunks
-    answer = await run(store, grader("c1"), generator(("Roll back.", ["c1"])), k=1)
+    answer = await run(
+        store,
+        grader("c1"),
+        generator(("Roll back.", ["c1"])),
+        params=RetrievalParams(k=1, fetch_k=3, max_attempts=2),
+    )
     assert answer.status == "answered"
     assert answer.signals.attempts == 2
     assert [c["k"] for c in store.search_calls] == [1, 2]
+
+
+async def test_retrieval_params_are_applied_and_the_retry_widens_both_sizes():
+    store = RecordingStore(CHUNKS)
+    answer = await run(
+        store, grader(), generator(), params=RetrievalParams(k=2, fetch_k=7, max_attempts=2)
+    )
+    assert answer.status == "no_evidence"
+    assert [(c["k"], c["fetch_k"]) for c in store.search_calls] == [(2, 7), (4, 14)]
+
+
+async def test_max_attempts_of_one_disables_the_retry():
+    store = RecordingStore(CHUNKS)
+    answer = await run(
+        store, grader(), generator(), params=RetrievalParams(k=2, fetch_k=7, max_attempts=1)
+    )
+    assert answer.status == "no_evidence" and answer.signals.attempts == 1
+    assert len(store.search_calls) == 1
 
 
 async def test_empty_retrieval_skips_the_grader_llm():

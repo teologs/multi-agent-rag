@@ -12,6 +12,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+Complexity = Literal["simple", "moderate", "complex"]
+
+
+class RetrievalParams(BaseModel):
+    """How a domain agent searches for one sub-question (chosen by code, not by the LLM)."""
+
+    k: int = Field(description="Chunks kept after search")
+    fetch_k: int = Field(description="Candidates each search leg fetches before fusion")
+    max_attempts: int = Field(description="Retrieval rounds before giving up (1 = no retry)")
+
+
 # --------------------------------------------------------------------------------------
 # What the LLM returns
 # --------------------------------------------------------------------------------------

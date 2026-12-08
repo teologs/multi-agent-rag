@@ -25,9 +25,10 @@ class DomainConfig:
 TECHNICAL = DomainConfig(
     name="technical",
     description=(
-        "Engineering how-to and troubleshooting: deploying and rolling back services, "
-        "Kubernetes, CI, APIs and error codes, performance, databases, observability, "
-        "incidents, secrets and networking."
+        "How things work and how to do them: engineering how-to and troubleshooting, "
+        "deploying and rolling back services, Kubernetes, CI, APIs and error codes, "
+        "performance, databases, observability, incident handling steps, secrets and "
+        "networking. Not what is mandatory or who decides."
     ),
     system_prompt=(
         "You are the technical knowledge agent of the Acme Platform. You answer engineering "
@@ -39,9 +40,10 @@ TECHNICAL = DomainConfig(
 BUSINESS = DomainConfig(
     name="business",
     description=(
-        "Business processes and approvals: budgets and spending limits, procurement and "
-        "vendors, project and change approvals, ownership and escalation paths, SLAs and "
-        "customer commitments, onboarding of new workflows."
+        "Who decides and who pays: budgets and spending limits, procurement and vendor "
+        "contracts, project approvals and sign-offs, ownership and escalation paths, SLAs "
+        "(service-level agreements: promised uptime, response and resolution times) and "
+        "other customer commitments, onboarding of new workflows."
     ),
     system_prompt=(
         "You are the business knowledge agent of the Acme Platform. You answer questions "
@@ -53,8 +55,9 @@ BUSINESS = DomainConfig(
 COMPLIANCE = DomainConfig(
     name="compliance",
     description=(
-        "Compliance and policy: security policies, data protection and privacy rules, "
-        "audit and logging requirements, data retention, access control, regulatory "
+        "What is mandatory or forbidden, and the evidence to keep: security policies, data "
+        "protection and privacy rules, the mandatory review steps for changes, audit and "
+        "logging requirements, data retention and deletion, access control, regulatory "
         "obligations and the checks required before changes go live."
     ),
     system_prompt=(

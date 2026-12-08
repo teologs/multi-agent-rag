@@ -60,7 +60,7 @@
   expected: [technical, compliance]
 - id: multi-signoff-rollback
   question: "Who signs off a production change, and how do I roll it back if it fails?"
-  expected: [business, technical]
+  expected: [business, compliance, technical]  # relabelled in It10: SEC-POL-009 sets the review rules
 - id: multi-sla-incident
   question: "What does our SLA say about incident response times, and how do I declare an incident?"
   expected: [business, technical]
@@ -70,6 +70,32 @@
 - id: multi-payment-launch
   question: "What business approvals, security policies and deployment steps apply to launching a new payment service?"
   expected: [business, compliance, technical]
+
+# --- a rule that lives in another domain (the classifier must also pick compliance) ------
+- id: rule-hotfix-reviewers
+  question: "How many reviewers do I need for a hotfix to production?"
+  expected: [technical, compliance]
+- id: rule-rollback-approval
+  question: "Is a second reviewer required for a production rollback, and what are the steps?"
+  expected: [technical, compliance]
+- id: rule-prod-data-access
+  question: "How do I get temporary read access to the production database to debug an issue?"
+  expected: [technical, compliance]
+- id: rule-copy-data-ticket
+  question: "Can I attach the failed requests of a customer, with their email addresses, to a support ticket?"
+  expected: [technical, compliance]
+- id: rule-log-retention
+  question: "How do I change how long the log shipper keeps application logs?"
+  expected: [technical, compliance]
+- id: rule-vendor-customer-data
+  question: "We want to onboard an analytics vendor that will process customer data. What is the procedure?"
+  expected: [business, compliance]
+- id: rule-contractor-access
+  question: "Do we need a business sign-off and a security review before a contractor gets access to customer data?"
+  expected: [business, compliance]
+- id: rule-keep-records-longer
+  question: "Who decides to keep customer records longer than the usual retention period, and what does policy allow?"
+  expected: [business, compliance]
 
 # --- out of scope and edge cases --------------------------------------------------------
 - id: oos-weather

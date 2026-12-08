@@ -9,18 +9,20 @@ import psycopg
 import pytest
 import pytest_asyncio
 
-from rag_system.config import get_settings
+from rag_system.config import Settings, get_settings
 from rag_system.feedback import CachedRoutingHints, CachedWeightProvider, FeedbackService
 from rag_system.query_log import QueryLogger
 from rag_system.wiring import Learning
 from tests.fakes import InMemoryLearning, InMemoryQueryLog
 
+# A setting exported in the developer's shell (for example LLM_REASONING_EFFORT) must not
+# change what the tests see, so every setting variable is removed before the fakes are set.
+for name in Settings.model_fields:
+    os.environ.pop(name.upper(), None)
 os.environ["OPENAI_API_KEY"] = "sk-test"
 os.environ["LLM_PRIMARY_MODEL"] = "primary-model"
 os.environ["LLM_FALLBACK_MODEL"] = "fallback-model"
 os.environ["POSTGRES_DSN"] = "postgresql://rag:rag@localhost:5433/rag"
-for name in ("LLM_SECONDARY_PROVIDER", "LLM_SECONDARY_MODEL", "LLM_SECONDARY_API_KEY"):
-    os.environ.pop(name, None)
 
 
 @pytest.fixture(autouse=True)

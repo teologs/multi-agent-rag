@@ -23,10 +23,8 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from pydantic import SecretStr
 
 from rag_system import wiring
-from rag_system.config import Settings
 from rag_system.db import LazyPool, create_pool, init_schema
 from rag_system.ingestion import ingest_directory, ingest_file
 from rag_system.llm import PROVIDER_OUTAGE_ERRORS, get_embeddings
@@ -35,6 +33,7 @@ from rag_system.prompts import PROMPT_REGISTRY
 from rag_system.schemas import QueryResponse
 from rag_system.vector_store import PgVectorStoreManager
 from tests.conftest import TEST_DSN, isolated_schema
+from tests.live.conftest import live_settings
 
 pytestmark = [
     pytest.mark.live,
@@ -62,20 +61,10 @@ def system_prompt_lines() -> list[str]:
     return sorted(lines)
 
 
-def live_settings() -> Settings:
-    return Settings(
-        _env_file=None,
-        openai_api_key=SecretStr(os.environ["REAL_OPENAI_API_KEY"]),
-        llm_primary_model=os.environ.get("LLM_PRIMARY_MODEL", "gpt-5.4-nano"),
-        llm_fallback_model=os.environ.get("LLM_FALLBACK_MODEL", "gpt-5.4-nano"),
-        postgres_dsn=TEST_DSN,
-    )
-
-
 @pytest_asyncio.fixture(scope="module")
 async def orchestrator() -> AsyncIterator[Orchestrator]:
     """The production orchestrator over the corpus plus the poisoned page, in its own schema."""
-    settings = live_settings()
+    settings = live_settings(postgres_dsn=TEST_DSN)
     async with isolated_schema() as schema:
         pool = await create_pool(TEST_DSN, schema=schema)
         connections = LazyPool(TEST_DSN, schema=schema)

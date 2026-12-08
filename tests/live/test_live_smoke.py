@@ -8,11 +8,9 @@ import os
 import re
 
 import pytest
-from pydantic import SecretStr
 
 from rag_system import wiring
-from rag_system.config import Settings
-from tests.conftest import TEST_DSN
+from tests.live.conftest import live_settings
 
 pytestmark = [
     pytest.mark.live,
@@ -23,13 +21,7 @@ QUESTION = "How do I roll back a service after a bad deploy?"
 
 
 async def test_a_real_question_gets_a_cited_answer():
-    settings = Settings(
-        _env_file=None,
-        openai_api_key=SecretStr(os.environ["REAL_OPENAI_API_KEY"]),
-        llm_primary_model=os.environ.get("LLM_PRIMARY_MODEL", "gpt-5.4-nano"),
-        llm_fallback_model=os.environ.get("LLM_FALLBACK_MODEL", "gpt-5.4-nano"),
-        postgres_dsn=os.environ.get("POSTGRES_DSN", TEST_DSN),
-    )
+    settings = live_settings()
     store = wiring.create_vector_store(settings)
     connections = wiring.create_connections(settings)
     try:

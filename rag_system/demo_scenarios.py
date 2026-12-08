@@ -12,11 +12,15 @@ import re
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from IPython.display import HTML, Markdown, display
 
+from rag_system.config import Settings
 from rag_system.demo import html_table
+from rag_system.demo_state import DemoSession
+from rag_system.models import ModelRole
 from rag_system.scenario_checks import CHECKS, ScenarioContext
 from rag_system.scenario_checks.base import ROOT
 
@@ -144,3 +148,29 @@ def show_summary(ctx: ScenarioContext) -> None:
     display(HTML(summary_table(ctx)))
     failed, not_run = len(done) - passed, total - len(done)
     display(Markdown(f"**{passed} of {total} scenarios PASS**, {failed} FAIL, {not_run} not run."))
+
+
+def run_record(settings: Settings, session: DemoSession, today: date | None = None) -> str:
+    """The closing record of a notebook run: when, which models and efforts, how long, how much."""
+    efforts = ", ".join(
+        f"{role.value}={settings.reasoning_effort_for(role) or 'default'}" for role in ModelRole
+    )
+    models = ", ".join(
+        f"{role.value}={settings.primary_model_for(role)}"
+        for role in (ModelRole.CLASSIFIER, ModelRole.GENERATOR, ModelRole.CONFLICT)
+    )
+    fallback_effort = settings.llm_fallback_reasoning_effort or "default"
+    return (
+        "**Run record**\n\n"
+        f"- date: {(today or date.today()).isoformat()}\n"
+        f"- models: {models}; fallback={settings.llm_fallback_model}\n"
+        f"- reasoning effort: {efforts}; fallback={fallback_effort}\n"
+        f"- total time: {session.elapsed_s:.0f} s\n"
+        f"- tokens: {session.input_tokens} input + {session.output_tokens} output "
+        f"({session.reasoning_tokens} reasoning); {session.budget_line()}"
+    )
+
+
+def show_run_record(settings: Settings, session: DemoSession) -> None:
+    """Display the run record (the notebook check requires it in the last cell)."""
+    display(Markdown(run_record(settings, session)))

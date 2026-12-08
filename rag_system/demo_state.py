@@ -6,6 +6,7 @@ reset refuses to run in production.
 """
 
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -154,6 +155,7 @@ class DemoSession:
     output_tokens: int = 0
     reasoning_tokens: int = 0
     models: dict[str, int] = field(default_factory=dict)
+    started: float = field(default_factory=time.monotonic)
 
     @property
     def tokens(self) -> int:
@@ -189,6 +191,11 @@ class DemoSession:
         self.reasoning_tokens += usage.get("reasoning_tokens") or 0
         for model, calls in (usage.get("models") or {}).items():
             self.models[model] = self.models.get(model, 0) + calls
+
+    @property
+    def elapsed_s(self) -> float:
+        """Wall-clock seconds since the session started (everything the notebook did)."""
+        return time.monotonic() - self.started
 
     def budget_line(self) -> str:
         """Tokens, time and the estimated cost so far, in one line."""

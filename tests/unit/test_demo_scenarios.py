@@ -1,5 +1,7 @@
 """The scenario runner: every catalogue row has a check, and the offline checks pass."""
 
+from datetime import date
+
 import pytest
 from pydantic import SecretStr
 
@@ -11,6 +13,7 @@ from rag_system.demo_scenarios import (
     groups,
     load_catalogue,
     results_table,
+    run_record,
     run_scenario,
     run_scenarios,
     show_summary,
@@ -159,3 +162,22 @@ OFFLINE = [
 async def test_the_offline_checks_pass(scenario_id):
     outcome = await CHECKS[scenario_id](context())
     assert outcome.passed, outcome.actual
+
+
+def test_the_run_record_names_the_date_the_models_the_effort_the_time_and_the_tokens():
+    settings = Settings(
+        _env_file=None,
+        llm_primary_model="gpt-5-nano",
+        llm_reasoning_effort="minimal",
+        llm_reasoning_effort_by_role={"synthesis": "low"},
+        llm_conflict_model="gpt-5.4-nano",
+    )
+    session = DemoSession(None, "gpt-5-nano", 1000)  # type: ignore[arg-type]
+    session.input_tokens, session.output_tokens, session.reasoning_tokens = 100, 50, 20
+    record = run_record(settings, session, today=date(2026, 12, 9))
+    assert "- date: 2026-12-09" in record
+    assert "conflict=gpt-5.4-nano" in record
+    assert "synthesis=low" in record
+    assert "classifier=minimal" in record
+    assert "- total time:" in record
+    assert "100 input + 50 output (20 reasoning)" in record

@@ -1,0 +1,17 @@
+.venv
+.git
+.env
+.env.*
+!.env.example
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+.ipynb_checkpoints
+notebooks
+eval
+tests
+docs

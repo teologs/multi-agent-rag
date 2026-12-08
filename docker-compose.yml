@@ -1,4 +1,6 @@
-# Local development infrastructure. The Python app runs on the host (see README).
+# Postgres for local development (the Python app then runs on the host, see the README), and
+# the `app` profile, which also builds and runs the API and loads the documents in containers:
+#   docker compose --profile app up --build
 services:
   postgres:
     image: pgvector/pgvector:0.8.7-pg17   # Postgres 17 with the pgvector extension preinstalled
@@ -17,6 +19,38 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+
+  # The API. Inside the compose network Postgres is `postgres:5432`, not the host port above,
+  # so the connection string is set here and not taken from .env.
+  api:
+    profiles: ["app"]
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env          # OPENAI_API_KEY and the model settings; optional so that a missing
+        required: false     # file reaches the application's own "missing setting" error
+    environment:
+      POSTGRES_DSN: postgresql://rag:rag@postgres:5432/rag
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-shot: loads the documents under data/ (a second run changes nothing), then exits.
+  seed:
+    profiles: ["app"]
+    build: .
+    command: ["python", "scripts/seed.py"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_DSN: postgresql://rag:rag@postgres:5432/rag
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   pgdata:

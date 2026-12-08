@@ -31,6 +31,22 @@ def format_report(response: QueryResponse) -> str:
         lines.append(
             f"Timing: total {response.total_ms} ms, agents summed {agent_ms_sum(response)} ms"
         )
+    confidence = response.confidence
+    if confidence.level is not None and confidence.score is not None:
+        lines.append(f"Confidence: {confidence.level} ({confidence.score:.2f})")
+        for name, domain in sorted(confidence.per_domain.items()):
+            reasons = f" - {'; '.join(domain.reasons)}" if domain.reasons else ""
+            lines.append(f"  {name:<11} {domain.level:<7} {domain.score:.2f}{reasons}")
+    for conflict in response.conflicts:
+        side = ", ".join(f"[{m}]" for m in conflict.winner_markers) or "none"
+        status = f"prefer {side}" if conflict.resolved else "unresolved"
+        flag = " (policy conflict)" if conflict.policy_conflict else ""
+        lines.append(f"Conflict: {conflict.topic}: {status}{flag}: {conflict.reason}")
+    for item in response.escalation.items:
+        ticket = item.ticket_id or "no ticket"
+        lines.append(
+            f"Escalation: {item.domain} {item.reason} ({ticket}) -> {item.suggested_contact}"
+        )
     if response.classification_fallback:
         lines.append("Note: the classifier failed, so every domain was asked.")
     return "\n".join(lines).rstrip()

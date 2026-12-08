@@ -5,8 +5,9 @@ with ``wiring`` and awaits ``orchestrator.run`` with top-level ``await``. Everyt
 renders output lives here, so the cells stay short and the helpers can be unit-tested.
 """
 
+import contextlib
 import html
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import psycopg
@@ -15,8 +16,12 @@ from langgraph.graph.state import CompiledStateGraph
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from rag_system.config import Settings
+from rag_system.db import ConnectionSource
+from rag_system.errors import DocumentNotFound
 from rag_system.health import check_database
+from rag_system.knowledge_base import KnowledgeBaseService, UpsertResult
 from rag_system.models import Domain
+from rag_system.records import MetricsReport
 from rag_system.schemas import QueryResponse
 from rag_system.vector_store import DocumentStore
 
@@ -25,6 +30,25 @@ ASSIGNMENT_QUESTIONS = (
     "How do I troubleshoot API performance issues while following our security policies?",
     "What business approvals are required for implementing a new data processing workflow?",
 )
+
+# The notebook's own document: a question only it answers, so retiring it leaves a real gap.
+DEMO_DOC_ID = "TECH-DEMO-001"
+DEMO_QUESTION = "How many days before a release freeze must it be announced, and where?"
+_DEMO_TEMPLATE = """---
+doc_id: TECH-DEMO-001
+title: Release Freeze Announcements
+domain: technical
+authority: official
+effective_date: 2026-01-15
+---
+# Release Freeze Announcements
+
+A release freeze must be announced at least {days} days before it starts. The announcement is
+posted in the {channel} channel and repeated in the weekly engineering summary. Teams that need
+an exception ask the release manager before the announcement deadline.
+"""
+DEMO_DOCUMENT_V1 = _DEMO_TEMPLATE.format(days=2, channel="#release-notices")
+DEMO_DOCUMENT_V2 = _DEMO_TEMPLATE.format(days=5, channel="#release-board")
 
 _MASK = "***"
 _UNPARSEABLE_DSN = "<unparseable connection string hidden>"
@@ -131,8 +155,51 @@ def domains_table(response: QueryResponse) -> str:
     )
 
 
+def confidence_table(response: QueryResponse) -> str:
+    """HTML table with the overall and per-domain confidence and the reasons."""
+    rows = [
+        (name, f"{c.score:.2f}", c.level, "; ".join(c.reasons) or "-")
+        for name, c in sorted(response.confidence.per_domain.items())
+    ]
+    overall = response.confidence
+    if overall.level is not None and overall.score is not None:
+        rows.append(
+            ("overall", f"{overall.score:.2f}", overall.level, "the weakest domain decides")
+        )
+    return _table(["domain", "score", "level", "reasons"], rows)
+
+
+def conflicts_table(response: QueryResponse) -> str:
+    """HTML table of the conflicts: how each was settled and which citations say what."""
+    return _table(
+        ["topic", "resolved", "preferred", "others", "policy conflict", "reason"],
+        [
+            (
+                c.topic,
+                c.resolved,
+                ", ".join(f"[{m}]" for m in c.winner_markers) or "-",
+                ", ".join(f"[{m}]" for m in c.other_markers) or "-",
+                c.policy_conflict,
+                c.reason,
+            )
+            for c in response.conflicts
+        ],
+    )
+
+
+def escalation_table(response: QueryResponse) -> str:
+    """HTML table of the escalations; a missing ticket id means it could not be recorded."""
+    return _table(
+        ["domain", "reason", "contact", "ticket"],
+        [
+            (i.domain, i.reason, i.suggested_contact, i.ticket_id or "(not recorded)")
+            for i in response.escalation.items
+        ],
+    )
+
+
 def show(response: QueryResponse) -> None:
-    """Display the answer, its citations and the status of every domain."""
+    """Display the answer, its citations, the status of every domain and the assessment."""
     display(Markdown(response.answer))
     if response.citations:
         display(Markdown("**Citations**"))
@@ -140,6 +207,15 @@ def show(response: QueryResponse) -> None:
     if response.domains:
         display(Markdown("**Domains**"))
         display(HTML(domains_table(response)))
+    if response.confidence.level is not None:
+        display(Markdown("**Confidence**"))
+        display(HTML(confidence_table(response)))
+    if response.conflicts:
+        display(Markdown("**Conflicts**"))
+        display(HTML(conflicts_table(response)))
+    if response.escalation.required:
+        display(Markdown("**Escalation**"))
+        display(HTML(escalation_table(response)))
     agents_ms = sum(d.latency_ms or 0 for d in response.domains)
     display(Markdown(f"*total {response.total_ms} ms; agents summed {agents_ms} ms*"))
 
@@ -152,3 +228,64 @@ def show_debug(response: QueryResponse) -> None:
     display(JSON(response.debug["classification"]))
     display(Markdown("**Signals per domain**"))
     display(JSON(response.debug["signals"]))
+
+
+async def escalation_rows(connections: ConnectionSource, query_id: str) -> list[dict[str, Any]]:
+    """The ``escalations`` rows of one query, straight from the database."""
+    async with connections.connection() as conn:
+        cur = await conn.execute(
+            "SELECT id, domain, reason, status, suggested_contact FROM escalations "
+            "WHERE query_id = %s ORDER BY domain, reason",
+            (query_id,),
+        )
+        return [{**row, "id": str(row["id"])} for row in await cur.fetchall()]
+
+
+def show_escalation_rows(rows: list[dict[str, Any]]) -> None:
+    """Display ticket rows read with ``escalation_rows``."""
+    display(
+        HTML(
+            _table(
+                ["ticket id", "domain", "reason", "status", "contact"],
+                [
+                    (r["id"], r["domain"], r["reason"], r["status"], r["suggested_contact"])
+                    for r in rows
+                ],
+            )
+        )
+    )
+
+
+def weights_table(before: Mapping[str, float], after: Mapping[str, float]) -> str:
+    """HTML table comparing the reliability weights before and after feedback."""
+    return _table(
+        ["domain", "before", "after"],
+        [(d, f"{before.get(d, 1.0):.3f}", f"{after.get(d, 1.0):.3f}") for d in sorted(after)],
+    )
+
+
+async def reset_demo_document(service: KnowledgeBaseService) -> UpsertResult:
+    """Put the notebook's document back to a single version 1 (so the notebook can re-run)."""
+    with contextlib.suppress(DocumentNotFound):  # the first run: nothing to remove
+        await service.delete(DEMO_DOC_ID)
+    return await service.upsert(DEMO_DOCUMENT_V1, source="notebook")
+
+
+async def reset_learning(connections: ConnectionSource) -> None:
+    """Reset the learned weights and routing bias, so the learning demo starts from 1.0."""
+    async with connections.connection() as conn:
+        await conn.execute("UPDATE agent_weights SET weight = 1.0, n_updates = 0")
+        await conn.execute("UPDATE routing_feedback SET missing_count = 0, bias = 0")
+
+
+def show_assessment(response: QueryResponse) -> None:
+    """Display the raw assessment of a ``debug=True`` run: components, conflict report, tickets."""
+    if response.debug is None or response.debug.get("assessment") is None:
+        raise ValueError("The response has no assessment; run the question with debug=True")
+    display(Markdown("**Assessment (raw)**"))
+    display(JSON(response.debug["assessment"]))
+
+
+def show_metrics(report: MetricsReport) -> None:
+    """Display a metrics report."""
+    display(JSON(report.model_dump(mode="json")))

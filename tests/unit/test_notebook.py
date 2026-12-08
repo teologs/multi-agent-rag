@@ -48,7 +48,12 @@ def test_the_sections_are_present_in_order(notebook):
         "## 2. Architecture",
         "## 3. The three assignment questions",
         "## 4. Partial failure with fault injection",
-        "## 5. Clean up",
+        "## 5. Conflicts",
+        "## 6. Unanswerable questions",
+        "## 7. Mixed confidence",
+        "## 8. Knowledge updates",
+        "## 9. Learning and monitoring",
+        "## 10. Clean up",
     ]
 
 
@@ -69,3 +74,23 @@ def test_the_notebook_runs_the_three_assignment_questions_and_the_fault_demo(not
     for index in range(3):
         assert f"demo.ASSIGNMENT_QUESTIONS[{index}]" in source
     assert "fault_injection_domains" in source
+
+
+def test_the_later_sections_use_the_service_the_feedback_api_and_the_ticket_table(notebook):
+    source = "\n".join(code_cells(notebook))
+    for needle in (
+        "kb.upsert(demo.DEMO_DOCUMENT_V2",
+        "kb.retire(demo.DEMO_DOC_ID)",
+        "kb.get_chunk(",
+        "learning.feedback.submit(",
+        "demo.escalation_rows(",
+        "learning.metrics.report(",
+        "demo.show_assessment(",
+    ):
+        assert needle in source, needle
+
+
+def test_the_notebook_restores_the_state_it_changes(notebook):
+    cells = code_cells(notebook)
+    assert sum("demo.reset_demo_document(kb)" in c for c in cells) >= 2  # start and restore
+    assert sum("demo.reset_learning(connections)" in c for c in cells) >= 2

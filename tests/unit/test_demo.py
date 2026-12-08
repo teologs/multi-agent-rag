@@ -4,7 +4,15 @@ import pytest
 
 from rag_system import demo
 from rag_system.config import Settings
+from rag_system.knowledge_base import KnowledgeBaseService
 from rag_system.models import DocumentRecord, Domain
+from rag_system.schemas import (
+    ConfidenceOut,
+    ConflictOut,
+    DomainConfidenceOut,
+    EscalationItem,
+    EscalationOut,
+)
 from tests.fakes import InMemoryVectorStore
 from tests.unit.test_orchestrator import Harness, classification
 from tests.unit.test_report import response
@@ -153,3 +161,60 @@ def test_the_architecture_is_a_mermaid_block_with_every_node():
 
 def test_the_assignment_questions_are_the_three_from_the_task():
     assert len(demo.ASSIGNMENT_QUESTIONS) == 3
+
+
+def test_confidence_conflict_and_escalation_tables_render_the_assessment(shown):
+    r = response(
+        confidence=ConfidenceOut(
+            score=0.3,
+            level="low",
+            per_domain={"compliance": DomainConfidenceOut(score=0.3, level="low", reasons=["<b>"])},
+        ),
+        conflicts=[
+            ConflictOut(
+                topic="t",
+                resolved=True,
+                winner_markers=[1],
+                other_markers=[2],
+                reason="newer",
+                policy_conflict=True,
+            )
+        ],
+        escalation=EscalationOut(
+            required=True,
+            items=[
+                EscalationItem(
+                    domain="compliance",
+                    reason="low_confidence",
+                    sub_query="q",
+                    suggested_contact="Compliance office",
+                )
+            ],
+        ),
+    )
+    assert "&lt;b&gt;" in demo.confidence_table(r)
+    assert "overall" in demo.confidence_table(r)
+    assert "[1]" in demo.conflicts_table(r)
+    assert "(not recorded)" in demo.escalation_table(r)
+    demo.show(r)
+    texts = [getattr(item, "data", "") for item in shown]
+    assert "**Confidence**" in texts
+    assert "**Conflicts**" in texts
+    assert "**Escalation**" in texts
+
+
+def test_the_weights_table_compares_before_and_after():
+    table = demo.weights_table({"technical": 1.0}, {"technical": 0.8, "business": 1.0})
+    assert "0.800" in table
+    assert table.count("<tr>") == 3  # header and two domains
+
+
+async def test_the_demo_document_is_reset_to_one_version_and_can_be_changed():
+    service = KnowledgeBaseService(InMemoryVectorStore())
+    first = await demo.reset_demo_document(service)
+    assert (first.outcome, first.version) == ("created", 1)
+    changed = await service.upsert(demo.DEMO_DOCUMENT_V2, source="notebook")
+    assert (changed.outcome, changed.version, changed.retired_versions) == ("new_version", 2, [1])
+    again = await demo.reset_demo_document(service)  # the notebook can run twice
+    assert (again.outcome, again.version) == ("created", 1)
+    assert [v.version for v in await service.get(demo.DEMO_DOC_ID)] == [1]

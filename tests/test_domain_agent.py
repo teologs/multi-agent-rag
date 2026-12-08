@@ -15,7 +15,7 @@ from rag_system.domains import TECHNICAL
 from rag_system.models import Domain
 from rag_system.prompts import chunk_aliases, format_chunks, generator_messages, grader_messages
 from rag_system.schemas import GeneratedAnswer, GeneratedClaim, GradeResult, RetrievalParams
-from tests.fakes import InMemoryVectorStore, make_chunk
+from tests.fakes import CannedRetriever, make_chunk
 
 CHUNKS = [
     make_chunk("TECH-DEP-002", "Run rollctl rollback <service> --to-previous.", similarity=0.8),
@@ -52,7 +52,7 @@ def boom(_):
     raise RuntimeError("provider down")
 
 
-class RecordingStore(InMemoryVectorStore):
+class RecordingStore(CannedRetriever):
     """Returns the first ``k`` chunks, but only once k reaches ``min_k`` (to test the retry)."""
 
     def __init__(self, chunks, min_k=1):

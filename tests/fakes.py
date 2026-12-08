@@ -3,8 +3,10 @@
 import hashlib
 import math
 import re
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, override
+from uuid import UUID
 
 from langchain_core.embeddings import Embeddings
 
@@ -18,7 +20,7 @@ from rag_system.models import (
     SearchMode,
     chunk_uuid,
 )
-from rag_system.vector_store import VectorStoreManager
+from rag_system.vector_store import VectorStoreManager, check_search_args, rrf_fuse
 
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -53,35 +55,169 @@ class HashingEmbeddings(Embeddings):
         return self._embed(text)
 
 
-class InMemoryVectorStore(VectorStoreManager):
-    """Minimal store for agent/orchestrator tests: returns canned chunks per domain."""
+class CannedRetriever:
+    """A ``Retriever`` that returns fixed chunks per domain and records every call.
 
-    def __init__(self, chunks_by_domain: dict[Domain, list[RetrievedChunk]] | None = None):
+    What agent tests use: they care about what the agent does with the chunks, not about how
+    they were found.
+    """
+
+    def __init__(self, chunks_by_domain: dict[Domain, list[RetrievedChunk]] | None = None) -> None:
         self.chunks_by_domain = chunks_by_domain or {}
         self.search_calls: list[dict[str, Any]] = []
 
-    async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
-        hits = self.chunks_by_domain.setdefault(doc.domain, [])
-        for c in chunks:
-            hits.append(make_chunk(doc.doc_id, c.content, version=doc.version, section=c.section))
-
-    async def search(  # noqa: PLR0913 - mirrors the store interface
-        self, domain, query, *, k=4, fetch_k=None, mode=SearchMode.HYBRID, filters=None
-    ):
+    async def search(  # noqa: PLR0913 - mirrors the retriever interface
+        self,
+        domain: Domain,
+        query: str,
+        *,
+        k: int = 4,
+        fetch_k: int | None = None,
+        mode: SearchMode = SearchMode.HYBRID,
+        filters: Mapping[str, str] | None = None,
+    ) -> list[RetrievedChunk]:
         self.search_calls.append(
             {"domain": domain, "query": query, "k": k, "fetch_k": fetch_k, "mode": mode}
         )
         return self.chunks_by_domain.get(domain, [])[:k]
 
-    async def retire_document(self, doc_id, version=None) -> int:
-        return 0
 
-    async def delete_document(self, doc_id, version=None) -> int:
-        return 0
+def _tokens(text: str) -> set[str]:
+    return set(_WORD.findall(text.lower()))
 
-    async def list_documents(self, domain=None, status: DocStatus | None = None):
-        return []
 
+@dataclass
+class _StoredChunk:
+    doc: DocumentRecord
+    chunk: ChunkInput
+    vector: list[float]
+
+    @property
+    def chunk_id(self) -> UUID:
+        return chunk_uuid(self.doc.doc_id, self.doc.version, self.chunk.chunk_index)
+
+
+class InMemoryVectorStore(VectorStoreManager):
+    """A real, small ``VectorStoreManager`` that needs no database.
+
+    The dense leg ranks by cosine similarity of ``HashingEmbeddings`` vectors, the keyword leg
+    by the number of query words a chunk contains, and ``rrf_fuse`` merges them, exactly as
+    the Postgres implementation does. Re-adding a document version replaces its chunks (ids are
+    deterministic), retired documents are never returned, and ties break on the chunk id.
+    """
+
+    def __init__(self, embeddings: Embeddings | None = None) -> None:
+        self._embeddings = embeddings or HashingEmbeddings()
+        self._documents: dict[tuple[str, int], DocumentRecord] = {}
+        self._chunks: dict[tuple[str, int], list[_StoredChunk]] = {}
+
+    @override
+    async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
+        texts = [f"{doc.title}\n{c.content}" for c in chunks]
+        vectors = await self._embeddings.aembed_documents(texts) if texts else []
+        key = (doc.doc_id, doc.version)
+        stored = doc.model_copy()  # one record shared by the document and its chunks
+        self._documents[key] = stored
+        self._chunks[key] = [
+            _StoredChunk(stored, c, v) for c, v in zip(chunks, vectors, strict=True)
+        ]
+
+    @override
+    async def search(
+        self,
+        domain: Domain,
+        query: str,
+        *,
+        k: int = 4,
+        fetch_k: int | None = None,
+        mode: SearchMode = SearchMode.HYBRID,
+        filters: Mapping[str, str] | None = None,
+    ) -> list[RetrievedChunk]:
+        fetch_k = check_search_args(query, k, fetch_k, filters)
+        candidates = [
+            c
+            for chunks in self._chunks.values()
+            for c in chunks
+            if c.doc.domain == domain
+            and c.doc.status == DocStatus.ACTIVE
+            and all(str(getattr(c.doc, name)) == value for name, value in (filters or {}).items())
+        ]
+        query_vector = (
+            await self._embeddings.aembed_query(query) if mode != SearchMode.KEYWORD else None
+        )
+        similarity = {
+            c.chunk_id: sum(a * b for a, b in zip(query_vector, c.vector, strict=True))
+            for c in candidates
+            if query_vector is not None
+        }
+        query_words = _tokens(query)
+        overlap = {
+            c.chunk_id: len(
+                query_words & _tokens(f"{c.doc.doc_id} {c.doc.title} {c.chunk.content}")
+            )
+            for c in candidates
+        }
+
+        def ranked(scores: dict[UUID, float]) -> list[UUID]:
+            return sorted(scores, key=lambda cid: (-scores[cid], str(cid)))[:fetch_k]
+
+        dense = ranked(similarity)
+        keyword = ranked({cid: n for cid, n in overlap.items() if n > 0})
+        if mode == SearchMode.DENSE:
+            scores = {cid: similarity[cid] for cid in dense}
+        elif mode == SearchMode.KEYWORD:
+            scores = {cid: float(overlap[cid]) for cid in keyword}
+        else:
+            scores = rrf_fuse([dense, keyword])
+        top = sorted(scores, key=lambda cid: (-scores[cid], str(cid)))[:k]
+        by_id = {c.chunk_id: c for c in candidates}
+        return [
+            RetrievedChunk(
+                chunk_id=cid,
+                doc_id=by_id[cid].doc.doc_id,
+                version=by_id[cid].doc.version,
+                title=by_id[cid].doc.title,
+                section=by_id[cid].chunk.section,
+                content=by_id[cid].chunk.content,
+                authority=by_id[cid].doc.authority,
+                effective_date=by_id[cid].doc.effective_date,
+                score=scores[cid],
+                similarity=similarity.get(cid),
+                dense_rank=dense.index(cid) + 1 if cid in dense else None,
+                keyword_rank=keyword.index(cid) + 1 if cid in keyword else None,
+            )
+            for cid in top
+        ]
+
+    @override
+    async def retire_document(self, doc_id: str, version: int | None = None) -> int:
+        changed = 0
+        for (stored_id, stored_version), doc in self._documents.items():
+            matches = stored_id == doc_id and version in (None, stored_version)
+            if matches and doc.status == DocStatus.ACTIVE:
+                doc.status = DocStatus.RETIRED
+                changed += 1
+        return changed
+
+    @override
+    async def delete_document(self, doc_id: str, version: int | None = None) -> int:
+        keys = [k for k in self._documents if k[0] == doc_id and version in (None, k[1])]
+        for key in keys:
+            del self._documents[key]
+            del self._chunks[key]
+        return len(keys)
+
+    @override
+    async def list_documents(
+        self, domain: Domain | None = None, status: DocStatus | None = None
+    ) -> list[DocumentRecord]:
+        return [
+            doc.model_copy()
+            for _, doc in sorted(self._documents.items())
+            if domain in (None, doc.domain) and status in (None, doc.status)
+        ]
+
+    @override
     async def close(self) -> None:
         return None
 

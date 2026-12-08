@@ -1,0 +1,102 @@
+"""Agent Communication Protocol, version 1.
+
+Principle: **the LLM writes words; code computes numbers and checks references.**
+
+- ``GeneratedAnswer`` / ``GradeResult`` are what the LLM returns (``with_structured_output``).
+  They stay simple (strings, lists), and their field descriptions are part of the prompt.
+- ``DomainAnswer`` is what a domain agent hands to the orchestrator. Code builds it, so the
+  citations are verified and every number is computed, never self-reported by the model.
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+# --------------------------------------------------------------------------------------
+# What the LLM returns
+# --------------------------------------------------------------------------------------
+
+
+class GradeResult(BaseModel):
+    """The grader's verdict on a batch of retrieved chunks."""
+
+    relevant_chunk_ids: list[str] = Field(
+        description="Ids (like c1, c3) of the chunks that help answer the question. "
+        "Empty if none of them do."
+    )
+    reason: str = Field(description="One short sentence explaining the verdict.")
+
+
+class GeneratedClaim(BaseModel):
+    text: str = Field(description="One factual statement answering part of the question.")
+    chunk_ids: list[str] = Field(
+        description="Ids (like c1, c3) of the chunks that support this statement."
+    )
+
+
+class GeneratedAnswer(BaseModel):
+    answer: str = Field(
+        description="A concise answer to the question, using only the provided chunks."
+    )
+    claims: list[GeneratedClaim] = Field(
+        description="The facts in the answer, each with the chunks that support it."
+    )
+    missing_info: list[str] = Field(
+        description="Parts of the question the chunks do not answer. Empty if fully answered."
+    )
+
+
+# --------------------------------------------------------------------------------------
+# What the agent returns (built by code)
+# --------------------------------------------------------------------------------------
+
+
+class Citation(BaseModel):
+    """Traceability from a claim back to a source chunk."""
+
+    chunk_id: str
+    doc_id: str
+    version: int
+    title: str
+    section: str
+    authority: str
+    snippet: str = Field(description="The first ~200 characters of the chunk")
+
+
+class Claim(BaseModel):
+    claim_id: str = Field(
+        description='"<domain>:<n>", e.g. "technical:0"; used by conflict detection'
+    )
+    text: str
+    citations: list[Citation]
+
+
+class ConfidenceSignals(BaseModel):
+    """Measured evidence quality. The confidence score is computed from these."""
+
+    top_dense_similarity: float | None = Field(
+        default=None, description="Best cosine similarity among the relevant chunks"
+    )
+    top_retrieved_similarity: float | None = Field(
+        default=None,
+        description="Best cosine similarity among all retrieved chunks, even if none were relevant",
+    )
+    retrieved: int = 0
+    relevant: int = Field(default=0, description="Chunks that passed the grader")
+    citation_coverage: float = Field(
+        default=0.0, description="Share of claims with at least one valid citation"
+    )
+    invalid_citations_removed: int = 0
+    attempts: int = Field(default=0, description="Retrieval rounds used")
+
+
+class DomainAnswer(BaseModel):
+    domain: str
+    sub_query: str
+    status: Literal["answered", "no_evidence", "error", "timeout"]
+    answer: str
+    claims: list[Claim] = Field(default_factory=list)
+    missing_info: list[str] = Field(default_factory=list)
+    signals: ConfidenceSignals = Field(default_factory=ConfidenceSignals)
+    latency_ms: int = 0
+    error: str | None = Field(default=None, description="Short reason when status is error")

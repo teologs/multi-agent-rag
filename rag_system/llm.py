@@ -12,6 +12,7 @@ from typing import Any
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from pydantic import BaseModel
 
 from rag_system.config import Settings, get_settings
 
@@ -80,6 +81,16 @@ def _chat_models(settings: Settings) -> list[Any]:
 def get_chat_model() -> Any:
     """Chat model with the full fallback chain."""
     primary, *fallbacks = _chat_models(get_settings())
+    return build_chain(primary, fallbacks)
+
+
+def get_structured_model(schema: type[BaseModel]) -> Any:
+    """Chat model that returns a validated ``schema`` object, with the full fallback chain.
+
+    ``with_structured_output`` is applied to **each** model *before* chaining the fallbacks:
+    a fallback chain built first would hand the fallback models a plain-text request.
+    """
+    primary, *fallbacks = (m.with_structured_output(schema) for m in _chat_models(get_settings()))
     return build_chain(primary, fallbacks)
 
 

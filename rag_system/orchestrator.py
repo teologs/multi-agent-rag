@@ -2,16 +2,22 @@
 
 The graph (LangGraph)::
 
-    START -> classify -+- out of scope -----------------> out_of_scope -> END
-                       +- a built domain is needed ----> <domain>_agent -> synthesize -> END
-                       +- only unbuilt domains --------> synthesize -> END
+    START -> classify -+- out of scope ---------------------> out_of_scope -> END
+                       +- built domains are needed --------> <domain>_agent -> synthesize -> END
+                       +- only unbuilt domains ------------> synthesize -> END
+
+The routing edge returns the list of agent nodes to run; LangGraph runs them concurrently in
+one step and ``synthesize`` waits for all of them. There is exactly one sub-question per
+domain, so the fan-out is bounded and known up front: static named nodes (readable in Studio
+and traces) are enough, and ``Send`` is only needed for a dynamic number of branches.
 
 Design points:
 
 - A domain agent is called through a *wrapper node*, not added as a sub-graph. The wrapper
   translates between the orchestrator state and the agent's own state, so the parent only
   ever sees the typed ``DomainAnswer`` (the protocol boundary). It is also the one place that
-  times an agent and contains its failures: an exception becomes ``status="error"``.
+  times an agent and contains its failures: an exception becomes ``status="error"`` and a
+  run over its time limit ``status="timeout"``. Cancellation is never contained.
 - ``domain_answers`` has an ``operator.add`` reducer, so nodes *append* their answers; several
   agents can write to it in the same step without overwriting each other.
 - Domains the classifier asks for that have no agent yet are reported as ``unavailable``,
@@ -19,11 +25,13 @@ Design points:
 - ``Orchestrator.run`` is the only entry point; the API, scripts and tests all use it.
 """
 
+import asyncio
 import logging
 import operator
 import time
 import uuid
 from collections.abc import Awaitable, Mapping
+from dataclasses import dataclass
 from typing import Annotated, Any, Protocol, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -32,8 +40,10 @@ from langgraph.graph.state import CompiledStateGraph
 from rag_system.domains import DOMAINS, DomainConfig
 from rag_system.models import Domain
 from rag_system.query_classifier import QueryClassifier
+from rag_system.retrieval_strategy import retrieval_params
 from rag_system.schemas import (
     AgentRequest,
+    AnswerStatus,
     ClassificationResult,
     DomainAnswer,
     DomainRunner,
@@ -81,30 +91,85 @@ OrchestratorGraph = CompiledStateGraph[
 ]
 
 
-def make_agent_node(domain: Domain, runner: DomainRunner) -> AgentNode:
-    """Wrapper node: this domain's sub-question in, a contained ``DomainAnswer`` out."""
+@dataclass(frozen=True)
+class AgentPolicy:
+    """Limits and test hooks that apply to every domain agent run."""
 
-    async def node(state: OrchestratorState) -> dict[str, Any]:
+    timeout_s: float = 30
+    # Domains whose agent fails on purpose. The composition root leaves this empty in prod.
+    fault_domains: frozenset[Domain] = frozenset()
+
+
+class _ContainedAgent:
+    """One domain's wrapper node: its sub-question in, a ``DomainAnswer`` out, never an exception.
+
+    Containment covers everything from looking up the sub-question to the runner's result: a
+    missing sub-question or parameter, an injected fault, any exception and the time limit each
+    become a typed answer of this domain only, so the other agents of the same step still
+    answer. ``asyncio.CancelledError`` is not an ``Exception`` and always propagates (the
+    request-level timeout cancels the whole run through it).
+    """
+
+    def __init__(
+        self, domain: Domain, runner: DomainRunner, config: DomainConfig, policy: AgentPolicy
+    ) -> None:
+        self._domain = domain
+        self._runner = runner
+        self._config = config
+        self._policy = policy
+
+    async def __call__(self, state: OrchestratorState) -> dict[str, Any]:
+        started = time.perf_counter()
         result = state["classification"]
         sub_query = next(
-            sq.question for sq in result.classification.sub_queries if sq.domain == domain
+            (sq.question for sq in result.classification.sub_queries if sq.domain == self._domain),
+            None,
         )
-        started = time.perf_counter()
+        if sub_query is None:  # the routing edge only picks domains that have a sub-question
+            logger.error("No sub-question for %s", self._domain.value)
+            return self._failed("", "error", "no_sub_query", started)
+        params = result.params.get(self._domain)
+        if params is None:
+            logger.warning("No search parameters for %s; using the moderate defaults", self._domain)
+            params = retrieval_params("moderate", self._config, sub_query)
+        limit: asyncio.Timeout | None = None
         try:
-            answer = await runner(AgentRequest(sub_query, result.params[domain]))
+            if self._domain in self._policy.fault_domains:
+                logger.warning("Fault injection is active: failing %s on purpose", self._domain)
+                raise RuntimeError("injected fault")  # noqa: TRY301 - the same containment applies
+            async with asyncio.timeout(self._policy.timeout_s) as limit:
+                answer = await self._runner(AgentRequest(sub_query, params))
         except Exception as exc:
-            logger.exception("Agent %s failed", domain.value)
-            answer = DomainAnswer(
-                domain=domain.value,
-                sub_query=sub_query,
-                status="error",
-                answer="",
-                error=type(exc).__name__,
-                latency_ms=int((time.perf_counter() - started) * 1000),
-            )
+            if isinstance(exc, TimeoutError) and limit is not None and limit.expired():
+                logger.warning("Agent %s timed out after %gs", self._domain, self._policy.timeout_s)
+                return self._failed(sub_query, "timeout", "agent_timeout", started)
+            # any other exception, including a TimeoutError raised inside the agent itself
+            logger.exception("Agent %s failed", self._domain.value)
+            return self._failed(sub_query, "error", type(exc).__name__, started)
         return {"domain_answers": [answer]}
 
-    return node
+    def _failed(
+        self, sub_query: str, status: AnswerStatus, error: str, started: float
+    ) -> dict[str, Any]:
+        answer = DomainAnswer(
+            domain=self._domain.value,
+            sub_query=sub_query,
+            status=status,
+            answer="",
+            error=error,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+        )
+        return {"domain_answers": [answer]}
+
+
+def make_agent_node(
+    domain: Domain,
+    runner: DomainRunner,
+    config: DomainConfig,
+    policy: AgentPolicy = AgentPolicy(),
+) -> AgentNode:
+    """Wrapper node for ``domain``: its sub-question in, a contained ``DomainAnswer`` out."""
+    return _ContainedAgent(domain, runner, config, policy)
 
 
 def build_orchestrator_graph(
@@ -112,6 +177,7 @@ def build_orchestrator_graph(
     runners: Mapping[Domain, DomainRunner],
     synthesizer: Synthesizer,
     domain_configs: Mapping[Domain, DomainConfig],
+    policy: AgentPolicy = AgentPolicy(),
 ) -> OrchestratorGraph:
     """Compile the orchestrator graph. Every dependency is injected, so tests pass fakes."""
 
@@ -155,7 +221,9 @@ def build_orchestrator_graph(
     graph.add_node("synthesize", synthesize)
     agent_nodes = [node_name(d) for d in runners]
     for domain, runner in runners.items():
-        graph.add_node(node_name(domain), make_agent_node(domain, runner))
+        graph.add_node(
+            node_name(domain), make_agent_node(domain, runner, domain_configs[domain], policy)
+        )
         graph.add_edge(node_name(domain), "synthesize")
     graph.add_edge(START, "classify")
     graph.add_conditional_edges("classify", route, ["out_of_scope", "synthesize", *agent_nodes])
@@ -173,8 +241,11 @@ class Orchestrator:
         runners: Mapping[Domain, DomainRunner],
         synthesizer: Synthesizer,
         domain_configs: Mapping[Domain, DomainConfig] = DOMAINS,
+        policy: AgentPolicy = AgentPolicy(),
     ) -> None:
-        self.graph = build_orchestrator_graph(classifier, runners, synthesizer, domain_configs)
+        self.graph = build_orchestrator_graph(
+            classifier, runners, synthesizer, domain_configs, policy
+        )
 
     async def run(
         self, query: str, *, debug: bool = False, query_id: str | None = None

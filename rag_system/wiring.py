@@ -9,6 +9,7 @@ vector store opens its connection pool on first use, so building the orchestrato
 neither the network nor a running database.
 """
 
+import logging
 from collections.abc import Awaitable, Callable
 from functools import partial
 
@@ -19,7 +20,7 @@ from rag_system.domains import DOMAINS
 from rag_system.errors import ConfigurationError
 from rag_system.llm import get_chat_model, get_embeddings, get_structured_model
 from rag_system.models import Domain
-from rag_system.orchestrator import Orchestrator
+from rag_system.orchestrator import AgentPolicy, Orchestrator
 from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import Classification, DomainRunner, GeneratedAnswer, GradeResult
 from rag_system.synthesis import Synthesizer
@@ -29,6 +30,8 @@ from rag_system.vector_store import (
     Retriever,
     VectorStoreManager,
 )
+
+logger = logging.getLogger(__name__)
 
 
 async def _open_pgvector(settings: Settings) -> VectorStoreManager:
@@ -100,6 +103,23 @@ def create_runners(settings: Settings, retriever: Retriever) -> dict[Domain, Dom
     return {domain: make_runner(DOMAINS[domain], deps) for domain in enabled}
 
 
+def create_agent_policy(settings: Settings) -> AgentPolicy:
+    """The agent time limit and, outside production, the domains that fail on purpose."""
+    faults = frozenset(settings.fault_injection_domains)
+    if faults and settings.app_env == "prod":
+        logger.warning(
+            "Fault injection is configured for %s but ignored in production",
+            sorted(d.value for d in faults),
+        )
+        faults = frozenset()
+    elif faults:
+        logger.warning(
+            "Fault injection is ACTIVE: the agents of %s will fail on every request",
+            sorted(d.value for d in faults),
+        )
+    return AgentPolicy(timeout_s=settings.agent_timeout_s, fault_domains=faults)
+
+
 def create_orchestrator(settings: Settings, retriever: Retriever) -> Orchestrator:
     """The production orchestrator: real models, the enabled domains' agents, the retriever."""
     return Orchestrator(
@@ -107,4 +127,5 @@ def create_orchestrator(settings: Settings, retriever: Retriever) -> Orchestrato
         runners=create_runners(settings, retriever),
         synthesizer=create_synthesizer(settings),
         domain_configs=DOMAINS,
+        policy=create_agent_policy(settings),
     )

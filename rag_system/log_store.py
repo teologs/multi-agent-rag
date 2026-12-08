@@ -42,12 +42,16 @@ _SINCE_INTERVAL: dict[str, str | None] = {"24h": "24 hours", "7d": "7 days", "al
 _RATING = {"up": 1, "down": -1}
 
 
-class QueryLogRepository(Protocol):
-    """The log of every query."""
+class QueryLogWriter(Protocol):
+    """The write side of the log: all that answering a question needs."""
 
     async def record(self, entry: QueryLogEntry) -> None:
         """Store an entry; the same ``query_id`` again replaces it (a retry is an upsert)."""
         ...
+
+
+class QueryLogRepository(QueryLogWriter, Protocol):
+    """The log of every query, readable and prunable."""
 
     async def get(self, query_id: str) -> QueryLogEntry | None:
         """One entry, or None."""

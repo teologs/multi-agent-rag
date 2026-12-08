@@ -9,7 +9,7 @@ import asyncio
 import logging
 from collections.abc import Sequence
 
-from rag_system.log_store import QueryLogRepository
+from rag_system.log_store import QueryLogWriter
 from rag_system.records import ConflictStatusText, DomainLog, QueryLogEntry
 from rag_system.schemas import DomainAnswer, QueryResponse
 from rag_system.usage import UsageSummary
@@ -61,7 +61,7 @@ class QueryLogger:
     """Records entries without ever raising and without waiting longer than ``timeout_s``."""
 
     def __init__(
-        self, repository: QueryLogRepository, *, timeout_s: float = 2.0, max_query_chars: int = 2000
+        self, repository: QueryLogWriter, *, timeout_s: float = 2.0, max_query_chars: int = 2000
     ) -> None:
         self._repository = repository
         self._timeout_s = timeout_s

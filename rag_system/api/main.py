@@ -14,11 +14,13 @@ from rag_system.api.errors import register_error_handlers
 from rag_system.api.routes import router
 from rag_system.api.routes_documents import router as documents_router
 from rag_system.api.routes_documents import warn_if_open
+from rag_system.api.routes_feedback import router as feedback_router
 from rag_system.config import get_settings
 from rag_system.utils import configure_logging, query_id_var
 from rag_system.wiring import (
     create_connections,
     create_knowledge_base,
+    create_learning,
     create_orchestrator,
     create_vector_store,
 )
@@ -38,7 +40,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     connections = create_connections(settings)
     app.state.knowledge_base = create_knowledge_base(settings, store)
     warn_if_open(settings)
-    app.state.orchestrator = create_orchestrator(settings, store, connections)
+    app.state.learning = create_learning(settings, connections)
+    app.state.orchestrator = create_orchestrator(settings, store, connections, app.state.learning)
     logger.info("API started")
     try:
         yield
@@ -56,6 +59,7 @@ app = FastAPI(
 register_error_handlers(app)
 app.include_router(router)
 app.include_router(documents_router)
+app.include_router(feedback_router)
 
 
 @app.middleware("http")

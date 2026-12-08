@@ -11,6 +11,7 @@ neither the network nor a running database.
 
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from functools import partial
 
 from rag_system.assessment import Assessor, ResolutionSettings, WeightProvider
@@ -23,6 +24,7 @@ from rag_system.domains import DOMAINS
 from rag_system.errors import ConfigurationError
 from rag_system.escalation import Escalator
 from rag_system.escalation_store import PgEscalationRepository
+from rag_system.feedback import CachedRoutingHints, CachedWeightProvider, FeedbackService
 from rag_system.knowledge_base import KnowledgeBaseService
 from rag_system.llm import (
     PROVIDER_OUTAGE_ERRORS,
@@ -30,9 +32,19 @@ from rag_system.llm import (
     get_embeddings,
     get_structured_model,
 )
+from rag_system.log_store import (
+    MetricsRepository,
+    PgFeedbackRepository,
+    PgMetricsRepository,
+    PgQueryLogRepository,
+    PgRoutingFeedbackRepository,
+    PgWeightRepository,
+    QueryLogRepository,
+)
 from rag_system.models import Domain
 from rag_system.orchestrator import AgentPolicy, Orchestrator
-from rag_system.query_classifier import QueryClassifier
+from rag_system.query_classifier import QueryClassifier, RoutingHints
+from rag_system.query_log import QueryLogger
 from rag_system.schemas import Classification, DomainRunner, GeneratedAnswer, GradeResult
 from rag_system.synthesis import Synthesizer
 from rag_system.vector_store import (
@@ -105,12 +117,12 @@ def create_domain_agent_deps(settings: Settings, retriever: Retriever) -> Domain
     )
 
 
-def create_classifier(settings: Settings) -> QueryClassifier:
+def create_classifier(settings: Settings, hints: RoutingHints | None = None) -> QueryClassifier:
     """The query classifier, on the (optionally smaller) classifier model."""
     llm = get_structured_model(
         settings, Classification, primary_model=settings.llm_classifier_model
     )
-    return QueryClassifier(llm, DOMAINS, max_query_chars=settings.max_query_chars)
+    return QueryClassifier(llm, DOMAINS, max_query_chars=settings.max_query_chars, hints=hints)
 
 
 def create_synthesizer(settings: Settings) -> Synthesizer:
@@ -186,18 +198,60 @@ def create_assessor(
     return Assessor(detector, escalator, resolution, weights)
 
 
+@dataclass(frozen=True)
+class Learning:
+    """Everything built on the application's own tables: the log, feedback and what they teach."""
+
+    logs: QueryLogRepository
+    query_logger: QueryLogger
+    weights: CachedWeightProvider
+    routing_hints: CachedRoutingHints
+    feedback: FeedbackService
+    metrics: MetricsRepository
+
+
+def create_learning(settings: Settings, connections: ConnectionSource) -> Learning:
+    """The query log, feedback service, cached weights and hints and the metrics reader."""
+    logs = PgQueryLogRepository(connections)
+    weight_repository = PgWeightRepository(connections)
+    weights = CachedWeightProvider(weight_repository, ttl_s=settings.weights_cache_s)
+    return Learning(
+        logs=logs,
+        query_logger=QueryLogger(
+            logs, timeout_s=settings.log_timeout_s, max_query_chars=settings.max_query_chars
+        ),
+        weights=weights,
+        routing_hints=CachedRoutingHints(
+            PgRoutingFeedbackRepository(connections),
+            threshold=settings.routing_hint_threshold,
+            ttl_s=settings.weights_cache_s,
+        ),
+        feedback=FeedbackService(
+            logs, PgFeedbackRepository(connections), weight_repository, weights
+        ),
+        metrics=PgMetricsRepository(connections),
+    )
+
+
 def create_orchestrator(
-    settings: Settings, retriever: Retriever, connections: ConnectionSource
+    settings: Settings,
+    retriever: Retriever,
+    connections: ConnectionSource,
+    learning: Learning | None = None,
 ) -> Orchestrator:
     """The production orchestrator: real models, the enabled domains' agents, the retriever.
 
-    ``connections`` serve the application's own tables (tickets); the caller closes them.
+    ``connections`` serve the application's own tables; the caller closes them. Pass the
+    ``learning`` the API also uses so the weights and hints are shared; without it the
+    orchestrator builds its own.
     """
+    learning = learning or create_learning(settings, connections)
     return Orchestrator(
-        classifier=create_classifier(settings),
+        classifier=create_classifier(settings, learning.routing_hints),
         runners=create_runners(settings, retriever),
         synthesizer=create_synthesizer(settings),
-        assessor=create_assessor(settings, connections),
+        assessor=create_assessor(settings, connections, learning.weights),
+        query_logger=learning.query_logger,
         domain_configs=DOMAINS,
         policy=create_agent_policy(settings),
     )

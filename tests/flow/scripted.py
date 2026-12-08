@@ -12,12 +12,14 @@ from typing import Any
 
 from langchain_core.runnables import Runnable, RunnableConfig
 
+from rag_system.assessment import WeightProvider
 from rag_system.domain_agents import DomainAgentDeps, make_runner
 from rag_system.domains import DOMAINS
 from rag_system.escalation_store import EscalationRepository
 from rag_system.models import Domain, RetrievedChunk, SearchMode
 from rag_system.orchestrator import AgentPolicy, Orchestrator
 from rag_system.query_classifier import QueryClassifier
+from rag_system.query_log import QueryLogger
 from rag_system.schemas import DomainRunner, QueryResponse
 from rag_system.synthesis import Synthesizer
 from rag_system.vector_store import Retriever
@@ -113,6 +115,8 @@ class FlowHarness:
         policy: AgentPolicy | None = None,
         delays: Mapping[Domain, float] | None = None,
         repository: EscalationRepository | None = None,
+        query_logger: QueryLogger | None = None,
+        weights: WeightProvider | None = None,
     ) -> None:
         if delays:
             retriever = DelayedRetriever(retriever, delays)
@@ -133,7 +137,8 @@ class FlowHarness:
             classifier=QueryClassifier(self.classifier_model, DOMAINS),
             runners={d: self._runner(d, retriever) for d in built_domains},
             synthesizer=Synthesizer(self.synthesizer_model, DOMAINS),
-            assessor=make_assessor(self.detector_model, self.repository),
+            assessor=make_assessor(self.detector_model, self.repository, weights),
+            query_logger=query_logger,
             domain_configs=DOMAINS,
             policy=policy or AgentPolicy(),
         )

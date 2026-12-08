@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     # Domains whose agent fails on purpose (to demonstrate partial answers); ignored in prod.
     fault_injection_domains: Annotated[list[Domain], NoDecode] = []
     app_env: Literal["dev", "test", "prod"] = "dev"
+    demo_max_tokens: int = Field(400_000, gt=0)  # the notebook stops asking when it is used up
     # Confidence levels (score at or above ``conf_high`` is high, at or above ``conf_low``
     # medium) and the similarity range that maps to retrieval strength 0..1. Picked from a
     # calibration run (``uv run poe calibrate``).

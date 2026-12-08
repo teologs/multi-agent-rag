@@ -334,7 +334,7 @@ CASES = [
         classifier=[classify(*ROUTES)],
         grader={T: [relevant("c1")], B: [relevant("c1")]},
         generator={T: [answer(ROLLBACK)], B: [answer(SIGN_OFF)]},
-        synthesizer=[text("Deploy [2] after sign-off [1]. The checks could not be retrieved.")],
+        synthesizer=[text("Deploy [2] after sign-off [1].")],
         expected_path=[
             "classify",
             *agent_steps(B, *ANSWERED),
@@ -349,6 +349,10 @@ CASES = [
         delays={C: 1.0},
         citations_used={"technical": 1, "business": 1, "compliance": 0},
         prompt_mentions=("compliance (question: Which checks?): the knowledge base took too long",),
+        answer_contains=(
+            "Not available: compliance (the knowledge base took too long to respond). "
+            "This part of the question is not answered.",
+        ),
     ),
     FlowCase(
         name="one_domain_errors",
@@ -356,13 +360,17 @@ CASES = [
         classifier=[classify(*ROUTES)],
         grader={d: [relevant("c1")] for d in ALL_DOMAINS},
         generator={T: [answer(ROLLBACK)], B: [answer(SIGN_OFF)], C: [RuntimeError("refusal")]},
-        synthesizer=[text("Deploy [2] after sign-off [1]. The checks could not be retrieved.")],
+        synthesizer=[text("Deploy [2] after sign-off [1].")],
         expected_path=PARALLEL_OK,
         expected_status={"technical": "answered", "business": "answered", "compliance": "error"},
         synthesizer_calls=1,
         built=ALL_DOMAINS,
         citations_used={"technical": 1, "business": 1, "compliance": 0},
         prompt_mentions=("compliance (question: Which checks?): the knowledge base could not",),
+        answer_contains=(
+            "Not available: compliance (the knowledge base could not be queried). "
+            "This part of the question is not answered.",
+        ),
     ),
     FlowCase(
         name="all_domains_fail",

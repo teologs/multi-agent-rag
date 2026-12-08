@@ -56,6 +56,14 @@ REASON_TEXT: dict[EscalationReason, str] = {
 }
 MEDIUM_LINE = "Confidence is medium: please verify the cited sources."
 
+# Why a domain that failed to run could not contribute (the statuses other than answered and
+# no_evidence); shown to the model as context and to the user as the closing notice.
+FAILURE_TEXT: dict[str, str] = {
+    "error": "the knowledge base could not be queried",
+    "timeout": "the knowledge base took too long to respond",
+    "unavailable": "this knowledge base is not available yet",
+}
+
 
 @dataclass(frozen=True)
 class SynthesisGuidance:
@@ -81,6 +89,21 @@ def escalation_footer(items: Sequence[EscalationItem], overall: Level | None) ->
     if overall == "medium":
         lines.append(MEDIUM_LINE)
     return lines
+
+
+def failure_notices(answers: Sequence[DomainAnswer]) -> list[str]:
+    """One line per domain that failed to run (error, timeout, unavailable), by domain name.
+
+    Written by code, not by the model: a model asked to name the failed domain sometimes
+    leaves it out. Domains with no evidence or weak evidence are reported by the escalation
+    footer instead, so they do not appear here.
+    """
+    return [
+        f"Not available: {a.domain} ({FAILURE_TEXT[a.status]}). "
+        "This part of the question is not answered."
+        for a in sorted(answers, key=lambda a: a.domain)
+        if a.status in FAILURE_TEXT
+    ]
 
 
 def _markers(
@@ -253,6 +276,11 @@ def count_uncited_sentences(text: str) -> int:
     return sum(1 for s in sentences if len(s) >= _MIN_SENTENCE_CHARS and not _MARKER.search(s))
 
 
+def _closing_lines(lines: Sequence[str]) -> str:
+    """The lines appended to the answer: a blank line before the first, then one per line."""
+    return "".join(f"\n\n{line}" if n == 0 else f"\n{line}" for n, line in enumerate(lines))
+
+
 def _message_text(message: object) -> str:
     content = getattr(message, "content", message)
     if isinstance(content, list):  # content blocks: keep the text ones
@@ -286,12 +314,14 @@ class Synthesizer:
         answers = limit_findings(answers)
         usable = [a for a in answers if a.domain not in guidance.excluded]
         citations = number_citations(usable)
-        footer = "".join(
-            f"\n\n{line}" if n == 0 else f"\n{line}" for n, line in enumerate(guidance.footer)
-        )
         gaps = self._gaps(answers, guidance.excluded)
         if not citations:
-            return SynthesisResult(answer=self._nothing_found(answers, guidance.excluded) + footer)
+            # the template already lists every failed domain, so no notice is added to it
+            return SynthesisResult(
+                answer=self._nothing_found(answers, guidance.excluded)
+                + _closing_lines(guidance.footer)
+            )
+        footer = _closing_lines([*failure_notices(answers), *guidance.footer])
         findings = render_findings(usable, citations)
         notes = [
             *conflict_notes(guidance.resolutions, usable, citations),
@@ -304,11 +334,11 @@ class Synthesizer:
             message = await self._llm.ainvoke(synthesis_messages(question, findings, gaps, notes))
         except Exception:
             logger.exception("Synthesis failed; concatenating the findings instead")
-            return self._concatenated(usable, citations, gaps, footer)
+            return self._concatenated(usable, citations, footer)
         text = _message_text(message).strip()
         if not text:
             logger.error("Synthesis returned no text; concatenating the findings instead")
-            return self._concatenated(usable, citations, gaps, footer)
+            return self._concatenated(usable, citations, footer)
         cleaned, used, removed = check_markers(text, citations)
         return SynthesisResult(
             answer=cleaned + footer,
@@ -322,12 +352,7 @@ class Synthesizer:
 
     def _gaps(self, answers: list[DomainAnswer], excluded: frozenset[str]) -> list[str]:
         """One line per domain that could not contribute, with the reason."""
-        reasons = {
-            "no_evidence": "no matching documentation was found",
-            "error": "the knowledge base could not be queried",
-            "timeout": "the knowledge base took too long to respond",
-            "unavailable": "this knowledge base is not available yet",
-        }
+        reasons = {"no_evidence": "no matching documentation was found", **FAILURE_TEXT}
         weak = "the evidence found was too weak to state reliably"
         return [
             f"{a.domain} (question: {a.sub_query}): "
@@ -352,10 +377,7 @@ class Synthesizer:
         self,
         answers: list[DomainAnswer],
         citations: list[CitationOut],
-        gaps: list[str],
         footer: str,
     ) -> SynthesisResult:
-        text = render_findings(answers, citations)
-        text += "".join(f"\n\nNot available: {gap}" for gap in gaps)
-        cleaned, used, _ = check_markers(text, citations)
+        cleaned, used, _ = check_markers(render_findings(answers, citations), citations)
         return SynthesisResult(answer=cleaned + footer, citations=used, used_llm=False)

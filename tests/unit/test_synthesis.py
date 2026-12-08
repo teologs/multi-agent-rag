@@ -17,6 +17,7 @@ from rag_system.synthesis import (
     check_markers,
     count_uncited_sentences,
     escalation_footer,
+    failure_notices,
     limit_findings,
     number_citations,
     truncate_claim,
@@ -414,3 +415,76 @@ async def test_the_footer_comes_after_the_checked_text_and_after_a_fallback_text
     fallback = await broken.synthesize("q", [answered("technical", ("Fact.", ["c1"]))], guidance)
     assert fallback.answer.endswith("\n\nLine one.\nLine two.")
     assert not fallback.used_llm
+
+
+# ---- the notice for a domain that failed ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [
+        ("error", "the knowledge base could not be queried"),
+        ("timeout", "the knowledge base took too long to respond"),
+        ("unavailable", "this knowledge base is not available yet"),
+    ],
+)
+def test_a_failed_domain_gets_one_notice_with_its_reason(status, reason):
+    assert failure_notices([failed("compliance", status)]) == [
+        f"Not available: compliance ({reason}). This part of the question is not answered."
+    ]
+
+
+def test_domains_that_answered_or_found_nothing_get_no_failure_notice():
+    answers = [
+        answered("technical", ("Fact.", ["c1"])),
+        failed("business", "no_evidence"),  # reported by the escalation footer instead
+    ]
+    assert failure_notices(answers) == []
+
+
+def test_failure_notices_are_sorted_by_domain():
+    answers = [failed("technical", "error"), failed("business", "timeout")]
+    notices = failure_notices(answers)
+    assert [n.split("(")[0] for n in notices] == [
+        "Not available: business ",
+        "Not available: technical ",
+    ]
+
+
+async def test_the_notice_is_added_even_when_the_llm_ignores_the_failed_domain():
+    synth, _ = synthesizer("Roll back first [1].")
+    result = await synth.synthesize(
+        "q", [answered("technical", ("Roll back.", ["c1"])), failed("compliance", "error")]
+    )
+    assert result.answer == (
+        "Roll back first [1].\n\nNot available: compliance "
+        "(the knowledge base could not be queried). This part of the question is not answered."
+    )
+
+
+async def test_the_notice_comes_before_the_escalation_footer():
+    synth, _ = synthesizer("Roll back first [1].")
+    result = await synth.synthesize(
+        "q",
+        [answered("technical", ("Roll back.", ["c1"])), failed("compliance", "timeout")],
+        SynthesisGuidance(footer=["Footer line."]),
+    )
+    lines = result.answer.split("\n")
+    assert lines[-1] == "Footer line."
+    assert lines[-2].startswith("Not available: compliance")
+
+
+async def test_the_concatenated_fallback_shows_the_notice_once():
+    synth, _ = synthesizer(RuntimeError("provider down"))
+    result = await synth.synthesize(
+        "q", [answered("technical", ("Roll back.", ["c1"])), failed("compliance", "error")]
+    )
+    assert not result.used_llm
+    assert result.answer.count("Not available: compliance") == 1
+
+
+async def test_nothing_answered_lists_the_failure_once_and_adds_no_second_notice():
+    synth, _ = synthesizer("never used")
+    result = await synth.synthesize("q", [failed("business", "unavailable")])
+    assert "Not available:" not in result.answer
+    assert result.answer.count("this knowledge base is not available yet") == 1

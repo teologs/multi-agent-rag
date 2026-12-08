@@ -137,9 +137,9 @@ compliance); the markers are numbered across all of them.
   agent says ... the compliance agent says ...".
 - Every factual sentence must end with the citation markers of the findings it relies on,
   for example [1] or [2][3]. Use only the markers that appear in the findings.
-- If a part of the question has no findings (listed under "Not available"), say plainly
-  which part could not be answered and name the domain and the reason (for example it failed
-  or took too long). Never guess it.
+- If a part of the question has no findings (listed under "Not available"), never guess it
+  and never present it as answered. A notice naming those parts is added below your answer;
+  do not write it yourself.
 - The notes list how to treat conflicts between sources and findings that need checking.
   Follow them. When a note says to prefer a marker, give that version and say in one sentence
   that the other marker says otherwise. When a note says the sources cannot be ranked, present

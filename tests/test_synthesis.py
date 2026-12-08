@@ -99,6 +99,10 @@ def test_uncited_sentences_are_counted_but_short_fragments_are_not():
     assert count_uncited_sentences(text) == 1
 
 
+def test_a_marker_after_the_full_stop_still_cites_its_sentence():
+    assert count_uncited_sentences("- Run the rollback tool for the service. [1]") == 0
+
+
 # ---- synthesis ------------------------------------------------------------------------
 
 

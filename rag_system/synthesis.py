@@ -29,7 +29,8 @@ from rag_system.schemas import CitationOut, DomainAnswer
 logger = logging.getLogger(__name__)
 
 _MARKER = re.compile(r"\[(\d+)\]")
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+# A marker written after the full stop ("... done. [1]") belongs to the sentence before it.
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?!\[)")
 _MIN_SENTENCE_CHARS = 25  # shorter fragments (headings, labels) are not counted as claims
 
 

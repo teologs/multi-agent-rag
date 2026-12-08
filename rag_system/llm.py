@@ -10,6 +10,7 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
+import openai
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.runnables import Runnable
@@ -22,6 +23,19 @@ logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 60
 MAX_RETRIES = 2
+
+# Errors that mean "the provider cannot serve us right now" (network, timeout, rate limit,
+# server error, rejected credentials), as opposed to a bug in our call. Only these may be
+# reported to clients as a temporary outage; anything else must surface as an internal error.
+PROVIDER_OUTAGE_ERRORS: tuple[type[Exception], ...] = (
+    openai.APIConnectionError,  # includes APITimeoutError
+    openai.RateLimitError,
+    openai.InternalServerError,
+    openai.AuthenticationError,
+    openai.PermissionDeniedError,
+    TimeoutError,
+    OSError,
+)
 
 # provider name -> (module, class) of its LangChain chat model; packages are optional.
 _SECONDARY_PROVIDERS = {

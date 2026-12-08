@@ -18,7 +18,12 @@ from rag_system.db import DbLimits
 from rag_system.domain_agents import DomainAgentDeps, make_runner
 from rag_system.domains import DOMAINS
 from rag_system.errors import ConfigurationError
-from rag_system.llm import get_chat_model, get_embeddings, get_structured_model
+from rag_system.llm import (
+    PROVIDER_OUTAGE_ERRORS,
+    get_chat_model,
+    get_embeddings,
+    get_structured_model,
+)
 from rag_system.models import Domain
 from rag_system.orchestrator import AgentPolicy, Orchestrator
 from rag_system.query_classifier import QueryClassifier
@@ -46,6 +51,7 @@ async def _open_pgvector(settings: Settings) -> VectorStoreManager:
             connect_timeout_s=settings.db_connect_timeout_s,
             statement_timeout_ms=settings.db_statement_timeout_ms,
         ),
+        outage_errors=PROVIDER_OUTAGE_ERRORS,
     )
 
 

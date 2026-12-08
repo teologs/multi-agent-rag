@@ -230,14 +230,26 @@ class VectorStoreManager(ABC):
 
 
 class PgVectorStoreManager(VectorStoreManager):
-    """Postgres + pgvector implementation."""
+    """Postgres + pgvector implementation.
+
+    ``outage_errors`` are the embedding client's exception types that mean "the provider is
+    unavailable right now"; they become ``EmbeddingUnavailable`` (503). Any other exception from
+    the embedding client is a bug and propagates unchanged, so it is not disguised as an outage.
+    The composition root passes the provider's types; the default covers plain network errors.
+    """
 
     def __init__(
-        self, pool: AsyncConnectionPool[Any], embeddings: Embeddings, dimensions: int = 1536
+        self,
+        pool: AsyncConnectionPool[Any],
+        embeddings: Embeddings,
+        dimensions: int = 1536,
+        *,
+        outage_errors: tuple[type[Exception], ...] = (TimeoutError, OSError),
     ) -> None:
         self._pool = pool
         self._embeddings = embeddings
         self._dimensions = dimensions
+        self._outage_errors = outage_errors
 
     @classmethod
     @_translate_db_errors
@@ -248,6 +260,7 @@ class PgVectorStoreManager(VectorStoreManager):
         dsn: str,
         dimensions: int,
         limits: DbLimits = DbLimits(),  # noqa: B008
+        outage_errors: tuple[type[Exception], ...] = (TimeoutError, OSError),
     ) -> Self:
         """Open the pool, make sure the schema exists, and return a ready manager."""
         pool = await create_pool(dsn, limits=limits)
@@ -258,7 +271,7 @@ class PgVectorStoreManager(VectorStoreManager):
         finally:
             if not ready:  # do not leak the pool when the schema step fails or is cancelled
                 await pool.close()
-        return cls(pool, embeddings, dimensions)
+        return cls(pool, embeddings, dimensions, outage_errors=outage_errors)
 
     @override
     async def close(self) -> None:
@@ -491,13 +504,13 @@ class PgVectorStoreManager(VectorStoreManager):
     async def _embed_documents(self, texts: list[str]) -> list[list[float]]:
         try:
             return await self._embeddings.aembed_documents(texts)
-        except Exception as exc:  # the provider's client raises its own error types
+        except self._outage_errors as exc:
             raise EmbeddingUnavailable("The embedding service is unavailable.") from exc
 
     async def _embed_query(self, text: str) -> list[float]:
         try:
             return await self._embeddings.aembed_query(text)
-        except Exception as exc:  # the provider's client raises its own error types
+        except self._outage_errors as exc:
             raise EmbeddingUnavailable("The embedding service is unavailable.") from exc
 
     @staticmethod

@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from typing import Any
 
+import openai
 import psycopg
 import pytest
 from fastapi import FastAPI
@@ -12,7 +13,8 @@ from psycopg_pool import PoolTimeout
 
 from rag_system import errors
 from rag_system.api.errors import register_error_handlers
-from rag_system.models import Domain, SearchMode
+from rag_system.llm import PROVIDER_OUTAGE_ERRORS
+from rag_system.models import ChunkInput, DocumentRecord, Domain, SearchMode
 from rag_system.vector_store import PgVectorStoreManager
 from tests.fakes import HashingEmbeddings
 
@@ -86,15 +88,54 @@ async def test_data_errors_are_not_translated():
 
 
 class FailingEmbeddings(Embeddings):
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        raise RuntimeError("rate limited")
+        raise self.error
 
     def embed_query(self, text: str) -> list[float]:
-        raise RuntimeError("rate limited")
+        raise self.error
 
 
-async def test_embedding_failure_becomes_embedding_unavailable():
-    store = PgVectorStoreManager(BrokenPool(AssertionError("unused")), FailingEmbeddings())  # type: ignore[arg-type]
+class ProviderDown(Exception):
+    """Stands in for a provider's 'service unavailable' exception type."""
+
+
+async def test_embedding_outage_becomes_embedding_unavailable():
+    store = PgVectorStoreManager(
+        BrokenPool(AssertionError("unused")),  # type: ignore[arg-type]
+        FailingEmbeddings(ProviderDown("rate limited")),
+        outage_errors=(ProviderDown,),
+    )
     with pytest.raises(errors.EmbeddingUnavailable) as raised:
         await store.search(Domain.TECHNICAL, "anything", mode=SearchMode.DENSE)
-    assert isinstance(raised.value.__cause__, RuntimeError)
+    assert isinstance(raised.value.__cause__, ProviderDown)
+
+
+async def test_network_errors_count_as_an_outage_by_default():
+    store = PgVectorStoreManager(
+        BrokenPool(AssertionError("unused")),  # type: ignore[arg-type]
+        FailingEmbeddings(TimeoutError()),
+    )
+    with pytest.raises(errors.EmbeddingUnavailable):
+        await store.add_document(
+            DocumentRecord(doc_id="TECH-X-001", domain=Domain.TECHNICAL, title="t"),
+            [ChunkInput(chunk_index=0, content="text")],
+        )
+
+
+async def test_a_bug_in_the_embedding_client_is_not_disguised_as_an_outage():
+    store = PgVectorStoreManager(
+        BrokenPool(AssertionError("unused")),  # type: ignore[arg-type]
+        FailingEmbeddings(TypeError("bad argument")),
+        outage_errors=(ProviderDown,),
+    )
+    with pytest.raises(TypeError, match="bad argument"):
+        await store.search(Domain.TECHNICAL, "anything", mode=SearchMode.DENSE)
+
+
+def test_provider_outage_errors_cover_the_openai_failure_modes():
+    for error in (openai.APITimeoutError, openai.RateLimitError, openai.InternalServerError):
+        assert issubclass(error, PROVIDER_OUTAGE_ERRORS)
+    assert not issubclass(openai.BadRequestError, PROVIDER_OUTAGE_ERRORS)  # our bug, not theirs

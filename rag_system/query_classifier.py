@@ -57,7 +57,9 @@ def validate_classification(raw: Classification, query: str) -> Classification:
     sub_queries: dict[Domain, SubQuery] = {}
     for sq in raw.sub_queries:
         question = sq.question.strip() or query  # a blank sub-question falls back to the original
-        sub_queries.setdefault(sq.domain, SubQuery(domain=sq.domain, question=question))
+        sub_queries.setdefault(
+            sq.domain, SubQuery(domain=sq.domain, question=question, clarity=sq.clarity)
+        )
     in_scope = raw.in_scope and bool(sub_queries)
     return Classification(
         reasoning=raw.reasoning,
@@ -99,7 +101,7 @@ class QueryClassifier:
             )
             classification = validate_classification(raw, query)
             fallback = False
-        except Exception:
+        except Exception:  # containment boundary: no classification means every domain is asked
             logger.exception("Classifier failed; routing to every domain")
             classification, fallback = self._route_everywhere(query), True
         return ClassificationResult(

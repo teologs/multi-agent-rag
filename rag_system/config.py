@@ -11,6 +11,8 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from rag_system.models import Domain, ModelRole, ReasoningEffort
+from rag_system.pipeline import DEFAULT_PRESET, check_preset
+from rag_system.utils import check_schema_name
 
 # The ``.env`` next to ``pyproject.toml``, found from any working directory: the notebook
 # kernel runs in ``notebooks/`` and scripts may be started from elsewhere.
@@ -68,6 +70,9 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-large"
     embedding_dimensions: int = Field(1536, gt=0)  # must match the model; the tables use it
     postgres_dsn: str = "postgresql://rag:rag@localhost:5433/rag"
+    # Reads an index variant built by ``scripts/build_index_variant.py`` instead of the real
+    # knowledge base (which lives in the default schema); never ``public``.
+    postgres_schema: str | None = None
     log_level: str = "INFO"
     llm_classifier_model: str | None = None  # a smaller model for routing; default: primary
     llm_conflict_model: str | None = None  # model for conflict detection; default: primary
@@ -95,6 +100,9 @@ class Settings(BaseSettings):
     db_statement_timeout_ms: int = Field(5000, gt=0)  # one SQL statement
     store_retry_after_s: float = Field(5, ge=0)  # fail fast this long after a failed open
     agent_timeout_s: float = Field(30, gt=0)  # one domain agent; on expiry: status timeout
+    # The RAG pipeline of a run that names no preset (see ``rag_system.pipeline.PRESETS``).
+    pipeline_preset: str = DEFAULT_PRESET
+    strategy_timeout_s: float = Field(15, gt=0)  # one optional step (rewrite, HyDE, rerank)
     # Domains that get an agent. A domain the classifier asks for that is not enabled is
     # reported as unavailable. Environment form: ``ENABLED_DOMAINS=technical,compliance``.
     enabled_domains: Annotated[list[Domain], NoDecode, Field(min_length=1)] = list(Domain)
@@ -117,6 +125,33 @@ class Settings(BaseSettings):
     authority_weight_official: float = Field(1.0, ge=0)  # source authority in conflict scoring
     authority_weight_wiki: float = Field(0.5, ge=0)
     conflict_margin: float = Field(0.15, ge=0, lt=1)  # closer scores than this stay unresolved
+    # Evaluation data (``scripts/eval_data.py``). No default model: the choice is the user's.
+    eval_card_model: str | None = None  # writes the document cards
+    eval_card_reasoning_effort: ReasoningEffort | None = None  # None: the model's own default
+    eval_question_model: str | None = None  # writes the questions, from the cards only
+    eval_question_reasoning_effort: ReasoningEffort | None = None
+    eval_judge_model: str | None = None  # reads the documents and labels each question
+    eval_judge_reasoning_effort: ReasoningEffort | None = None
+    # Grades the system's answers against the key facts. Not the system's own models and not the
+    # question writer (checked per profile), so it is not set per profile.
+    eval_answer_judge_model: str = "gpt-5.4"
+    eval_answer_judge_reasoning_effort: ReasoningEffort | None = "low"
+    eval_concurrency: int = Field(4, ge=1)  # model calls in flight at once
+    eval_card_max_chars: int = Field(24_000, ge=1000)  # longer documents are summarised in parts
+
+    @field_validator("postgres_schema", mode="before")
+    @classmethod
+    def _valid_schema(cls, value: object) -> object:
+        """Empty means the default schema; a name must be a safe, non-reserved one."""
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        return check_schema_name(str(value).strip())
+
+    @field_validator("pipeline_preset")
+    @classmethod
+    def _known_preset(cls, value: str) -> str:
+        """Fail at startup for a preset name that does not exist (the message lists them)."""
+        return check_preset(value)
 
     @field_validator("routing_hint_threshold", mode="before")
     @classmethod
@@ -126,7 +161,15 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("llm_reasoning_effort", "llm_fallback_reasoning_effort", mode="before")
+    @field_validator(
+        "llm_reasoning_effort",
+        "llm_fallback_reasoning_effort",
+        "eval_card_reasoning_effort",
+        "eval_question_reasoning_effort",
+        "eval_judge_reasoning_effort",
+        "eval_answer_judge_reasoning_effort",
+        mode="before",
+    )
     @classmethod
     def _empty_effort_is_the_default(cls, value: object) -> object:
         """Let an empty value (or ``default``) mean the model's own default."""

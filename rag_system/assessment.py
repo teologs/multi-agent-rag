@@ -36,6 +36,7 @@ from rag_system.schemas import (
     EscalationOut,
 )
 from rag_system.synthesis import SynthesisGuidance, escalation_footer
+from rag_system.utils import log_contained_failure
 
 logger = logging.getLogger(__name__)
 
@@ -93,11 +94,21 @@ class Assessor:
         self._resolution = resolution
         self._weights = weights or ConstantWeights()
 
-    async def assess(self, query_id: str, answers: Sequence[DomainAnswer]) -> Assessment:
-        """Assess ``answers``; never raises (except for cancellation)."""
+    async def assess(
+        self, query_id: str, answers: Sequence[DomainAnswer], *, detect_conflicts: bool = True
+    ) -> Assessment:
+        """Assess ``answers``; never raises (except for cancellation).
+
+        ``detect_conflicts=False`` (a pipeline without the check) skips the detector, so no
+        conflict is reported and none is resolved.
+        """
         degraded: list[str] = []
         weights = await self._read_weights(degraded)
-        report = await self._detector.detect(answers)
+        report = (
+            await self._detector.detect(answers)
+            if detect_conflicts
+            else ConflictReport(status="skipped", detail="disabled by the pipeline")
+        )
         if report.status == "failed":
             degraded.append("conflict_detection")
         resolutions = self._resolve(report, answers, weights, degraded)
@@ -117,7 +128,7 @@ class Assessor:
         try:
             return await self._weights.weights()
         except Exception:  # containment boundary: weights only refine the scores
-            logger.exception("Reading the reliability weights failed; using 1.0")
+            log_contained_failure(logger, "Reading the reliability weights failed; using 1.0")
             degraded.append("weights")
             return {}
 

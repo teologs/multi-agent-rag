@@ -81,6 +81,15 @@ async def test_missing_domains_are_routing_feedback_without_weight_changes(servi
     assert result.weights["technical"] == 1.0  # up moves 1.0 towards 1.0
 
 
+async def test_a_bad_answer_with_a_missing_domain_blames_the_routing_not_the_agents(
+    service, learning
+):
+    result = await service.submit(submission(rating="down", missing_domains=[Domain.BUSINESS]))
+    assert learning.bias["business"] == pytest.approx(0.1)
+    assert result.weights["technical"] == 1.0
+    assert result.weights["compliance"] == 1.0
+
+
 async def test_an_unknown_query_is_not_found(service):
     with pytest.raises(QueryNotFound):
         await service.submit(submission(query_id="nope"))

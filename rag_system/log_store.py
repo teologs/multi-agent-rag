@@ -101,8 +101,8 @@ class RoutingFeedbackRepository(Protocol):
 class MetricsRepository(Protocol):
     """Performance numbers computed from the log."""
 
-    async def report(self, since: Since, fallback_models: Sequence[str] = ()) -> MetricsReport:
-        """The report for the period; ``fallback_models`` are the names that count as fallback."""
+    async def report(self, since: Since) -> MetricsReport:
+        """The report for the period."""
         ...
 
 
@@ -179,11 +179,11 @@ class PgQueryLogRepository(_PgRepository):
                     """
                     INSERT INTO query_log
                         (query_id, query, in_scope, classification_fallback, complexity,
-                         domains, confidence_level, conflict_status, total_ms, models, tokens,
-                         preset, http_status)
+                         domains, confidence_level, conflict_status, total_ms, models,
+                         fallback_calls, tokens, preset, http_status)
                     VALUES (%(query_id)s, %(query)s, %(in_scope)s, %(fallback)s, %(complexity)s,
                             %(domains)s, %(level)s, %(conflict)s, %(total_ms)s, %(models)s,
-                            %(tokens)s, %(preset)s, %(http_status)s)
+                            %(fallback_calls)s, %(tokens)s, %(preset)s, %(http_status)s)
                     ON CONFLICT (query_id) DO UPDATE SET
                         query = EXCLUDED.query, in_scope = EXCLUDED.in_scope,
                         classification_fallback = EXCLUDED.classification_fallback,
@@ -191,7 +191,8 @@ class PgQueryLogRepository(_PgRepository):
                         confidence_level = EXCLUDED.confidence_level,
                         conflict_status = EXCLUDED.conflict_status,
                         total_ms = EXCLUDED.total_ms, models = EXCLUDED.models,
-                        tokens = EXCLUDED.tokens, preset = EXCLUDED.preset,
+                        fallback_calls = EXCLUDED.fallback_calls, tokens = EXCLUDED.tokens,
+                        preset = EXCLUDED.preset,
                         http_status = EXCLUDED.http_status
                     """,
                     {
@@ -205,6 +206,7 @@ class PgQueryLogRepository(_PgRepository):
                         "conflict": entry.conflict_status,
                         "total_ms": entry.total_ms,
                         "models": Jsonb(entry.models),
+                        "fallback_calls": entry.fallback_calls,
                         "tokens": Jsonb(entry.tokens),
                         "preset": entry.preset,
                         "http_status": entry.http_status,
@@ -235,6 +237,7 @@ class PgQueryLogRepository(_PgRepository):
             conflict_status=row["conflict_status"],
             total_ms=row["total_ms"],
             models=row["models"],
+            fallback_calls=row["fallback_calls"],
             tokens=row["tokens"] or {"input": None, "output": None},
             preset=row["preset"],
             http_status=row["http_status"],
@@ -351,12 +354,12 @@ def _window(since: str) -> tuple[str, dict[str, Any]]:
 class PgMetricsRepository(_PgRepository):
     """Metrics as SQL aggregates over ``query_log`` (and feedback, weights, escalations)."""
 
-    async def report(self, since: Since, fallback_models: Sequence[str] = ()) -> MetricsReport:
+    async def report(self, since: Since) -> MetricsReport:
         """The numbers for the period; an empty log gives zeros."""
         window, params = _window(since)
         try:
             async with self._connections.connection() as conn:
-                overall = await self._overall(conn, window, params, list(fallback_models))
+                overall = await self._overall(conn, window, params)
                 domains = await self._domains(conn, window, params)
         except psycopg.OperationalError as exc:
             raise _translate(exc) from exc
@@ -364,7 +367,7 @@ class PgMetricsRepository(_PgRepository):
 
     @staticmethod
     async def _overall(
-        conn: AsyncConnection[Any], window: str, params: dict[str, Any], fallbacks: list[str]
+        conn: AsyncConnection[Any], window: str, params: dict[str, Any]
     ) -> dict[str, Any]:
         cur = await conn.execute(
             f"""
@@ -381,9 +384,7 @@ class PgMetricsRepository(_PgRepository):
                 coalesce(percentile_cont(0.95) WITHIN GROUP (ORDER BY q.total_ms), 0) AS p95,
                 count(*) FILTER (WHERE q.http_status = 503) AS http_503,
                 count(*) FILTER (WHERE q.http_status = 504) AS http_504,
-                coalesce(avg((EXISTS (
-                    SELECT 1 FROM jsonb_object_keys(q.models) k, unnest(%(fallbacks)s::text[]) f
-                    WHERE k = f OR k LIKE f || '-%%'))::int), 0) AS fallback_model_rate,
+                coalesce(avg((q.fallback_calls > 0)::int), 0) AS fallback_model_rate,
                 coalesce(sum((q.tokens ->> 'input')::bigint), 0) AS input_tokens,
                 coalesce(sum((q.tokens ->> 'output')::bigint), 0) AS output_tokens,
                 count(*) FILTER (WHERE q.conflict_status = 'ok') AS runs,
@@ -391,7 +392,7 @@ class PgMetricsRepository(_PgRepository):
                 count(*) FILTER (WHERE q.conflict_status = 'failed') AS failed
             FROM query_log q WHERE {window}
             """,  # noqa: S608 - the window comes from a fixed allow-list, values are bound
-            {**params, "fallbacks": fallbacks},
+            params,
         )
         row = await cur.fetchone()
         if row is None:  # an aggregate query always returns one row

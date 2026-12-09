@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from rag_system.config import Settings
 from rag_system.models import ModelRole, ReasoningEffort
+from rag_system.usage import FALLBACK_TAG
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +57,12 @@ def build_chain(
 ) -> Runnable[Any, Any]:
     """Wrap ``primary`` so each model in ``fallbacks`` is tried in order if it fails.
 
-    Pure function (takes model objects), so tests can pass fakes.
+    Each fallback carries ``FALLBACK_TAG``, so a recorder can see which model answered. Pure
+    function (takes model objects), so tests can pass fakes.
     """
-    return primary.with_fallbacks(fallbacks) if fallbacks else primary
+    if not fallbacks:
+        return primary
+    return primary.with_fallbacks([m.with_config(tags=[FALLBACK_TAG]) for m in fallbacks])
 
 
 def build_secondary(settings: Settings) -> BaseChatModel | None:

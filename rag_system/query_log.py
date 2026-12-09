@@ -13,6 +13,7 @@ from rag_system.log_store import QueryLogWriter
 from rag_system.records import ConflictStatusText, DomainLog, QueryLogEntry
 from rag_system.schemas import DomainAnswer, QueryResponse
 from rag_system.usage import UsageSummary
+from rag_system.utils import log_contained_failure
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +29,11 @@ def entry_from_response(  # noqa: PLR0913 - the response and the facts only the 
     *,
     complexity: str | None,
     conflict_status: ConflictStatusText | None,
+    preset: str | None = None,
 ) -> QueryLogEntry:
     """The log entry of a finished request (200, or 503 when every needed domain failed)."""
     errors = {a.domain: a.error for a in answers if a.error}
+    degraded = {a.domain: a.trace.degraded for a in answers if a.trace.degraded}
     confidence = response.confidence.per_domain
     return QueryLogEntry(
         query_id=response.query_id,
@@ -45,6 +48,7 @@ def entry_from_response(  # noqa: PLR0913 - the response and the facts only the 
                 confidence=confidence[d.domain].score if d.domain in confidence else None,
                 citations_used=d.citations_used,
                 error=errors.get(d.domain),
+                degraded=degraded.get(d.domain, []),
             )
             for d in response.domains
         },
@@ -52,7 +56,9 @@ def entry_from_response(  # noqa: PLR0913 - the response and the facts only the 
         conflict_status=conflict_status,
         total_ms=response.total_ms,
         models=usage.models,
+        fallback_calls=usage.fallback_calls,
         tokens=usage.tokens,
+        preset=preset,
         http_status=HTTP_UNAVAILABLE if response.all_agents_failed() else HTTP_OK,
     )
 
@@ -73,8 +79,15 @@ class QueryLogger:
         try:
             async with asyncio.timeout(self._timeout_s):
                 await self._repository.record(entry)
+        except TimeoutError:
+            logger.warning(
+                "Recording the query log entry took longer than %gs; the response is unaffected",
+                self._timeout_s,
+            )
         except Exception:  # containment boundary: logging is optional
-            logger.exception("Recording the query log entry failed; the response is unaffected")
+            log_contained_failure(
+                logger, "Recording the query log entry failed; the response is unaffected"
+            )
 
     async def log_failure(
         self, query_id: str, query: str, http_status: int, total_ms: int = 0

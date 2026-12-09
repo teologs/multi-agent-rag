@@ -25,7 +25,10 @@ Design points:
 - ``assess`` detects and resolves conflicts, scores confidence and records escalations (see
   ``assessment.py``); ``synthesize`` then leaves out low-confidence domains and appends the
   deterministic footer.
-- ``Orchestrator.run`` is the only entry point; the API, scripts and tests all use it.
+- ``Orchestrator.run`` is the only entry point; the API, scripts and tests all use it. It
+  resolves the pipeline flags of the run (a preset name, explicit flags, or the configured
+  default) and passes them to every node as LangGraph runtime context, and to each domain agent
+  inside its request. The graph has one shape for every preset.
 """
 
 import asyncio
@@ -39,6 +42,7 @@ from typing import Annotated, Any, Protocol, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import Runtime
 
 from rag_system.assessment import (
     Assessment,
@@ -51,6 +55,15 @@ from rag_system.assessment import (
 )
 from rag_system.domains import DOMAINS, DomainConfig
 from rag_system.models import Domain
+from rag_system.pipeline import (
+    DEFAULT_PRESET,
+    PipelineFlags,
+    ResolvedPipeline,
+    RunContext,
+    describe,
+    flags_in,
+    resolve,
+)
 from rag_system.query_classifier import QueryClassifier
 from rag_system.query_log import QueryLogger, entry_from_response
 from rag_system.records import QueryLogEntry
@@ -100,12 +113,14 @@ def node_name(domain: Domain) -> str:
 class AgentNode(Protocol):
     """A graph node: orchestrator state in, a partial state update out."""
 
-    def __call__(self, state: OrchestratorState) -> Awaitable[dict[str, Any]]:
+    def __call__(
+        self, state: OrchestratorState, runtime: Runtime[RunContext] | None = None
+    ) -> Awaitable[dict[str, Any]]:
         """Run the node."""
 
 
 OrchestratorGraph = CompiledStateGraph[
-    OrchestratorState, None, OrchestratorState, OrchestratorState
+    OrchestratorState, RunContext, OrchestratorState, OrchestratorState
 ]
 
 
@@ -136,27 +151,36 @@ class _ContainedAgent:
         self._config = config
         self._policy = policy
 
-    async def __call__(self, state: OrchestratorState) -> dict[str, Any]:
+    async def __call__(
+        self, state: OrchestratorState, runtime: Runtime[RunContext] | None = None
+    ) -> dict[str, Any]:
         started = time.perf_counter()
         result = state["classification"]
-        sub_query = next(
-            (sq.question for sq in result.classification.sub_queries if sq.domain == self._domain),
-            None,
+        sub = next(
+            (sq for sq in result.classification.sub_queries if sq.domain == self._domain), None
         )
-        if sub_query is None:  # the routing edge only picks domains that have a sub-question
+        if sub is None:  # the routing edge only picks domains that have a sub-question
             logger.error("No sub-question for %s", self._domain.value)
             return self._failed("", "error", "no_sub_query", started)
+        sub_query = sub.question
         params = result.params.get(self._domain)
         if params is None:
             logger.warning("No search parameters for %s; using the moderate defaults", self._domain)
             params = retrieval_params("moderate", self._config, sub_query)
+        request = AgentRequest(
+            sub_query,
+            params,
+            context=(runtime.context if runtime else None) or RunContext(),
+            complexity=result.classification.complexity,
+            clarity=sub.clarity,
+        )
         limit: asyncio.Timeout | None = None
         try:
             if self._domain in self._policy.fault_domains:
                 logger.warning("Fault injection is active: failing %s on purpose", self._domain)
                 raise RuntimeError("injected fault")  # noqa: TRY301 - the same containment applies
             async with asyncio.timeout(self._policy.timeout_s) as limit:
-                answer = await self._runner(AgentRequest(sub_query, params))
+                answer = await self._runner(request)
         except Exception as exc:
             if isinstance(exc, TimeoutError) and limit is not None and limit.expired():
                 logger.warning("Agent %s timed out after %gs", self._domain, self._policy.timeout_s)
@@ -204,6 +228,7 @@ class OrchestratorDeps:
     domain_configs: Mapping[Domain, DomainConfig] = field(default_factory=lambda: dict(DOMAINS))
     policy: AgentPolicy = field(default_factory=AgentPolicy)
     query_logger: QueryLogger | None = None
+    default_preset: str = DEFAULT_PRESET  # the pipeline of a run that names no preset
 
 
 def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
@@ -225,7 +250,7 @@ def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
     async def out_of_scope(state: OrchestratorState) -> dict[str, Any]:
         return {"final": SynthesisResult(answer=out_of_scope_text(domain_configs))}
 
-    async def assess(state: OrchestratorState) -> dict[str, Any]:
+    async def assess(state: OrchestratorState, runtime: Runtime[RunContext]) -> dict[str, Any]:
         classification = state["classification"].classification
         unavailable = [
             DomainAnswer(
@@ -235,13 +260,20 @@ def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
             if sq.domain not in runners
         ]
         answers = [*state.get("domain_answers", []), *unavailable]
-        assessment = await assessor.assess(state["query_id"], answers)
+        assessment = await assessor.assess(
+            state["query_id"],
+            answers,
+            detect_conflicts=flags_in(runtime.context).conflict_detection,
+        )
         return {"domain_answers": unavailable, "assessment": assessment}
 
-    async def synthesize(state: OrchestratorState) -> dict[str, Any]:
+    async def synthesize(state: OrchestratorState, runtime: Runtime[RunContext]) -> dict[str, Any]:
         assessment = state["assessment"]
         final = await synthesizer.synthesize(
-            state["query"], assessment.answers, synthesis_guidance(assessment)
+            state["query"],
+            assessment.answers,
+            synthesis_guidance(assessment),
+            use_llm=flags_in(runtime.context).synthesis == "llm",
         )
         return {"final": final}
 
@@ -252,7 +284,7 @@ def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
         built = [node_name(d) for d in classification.domains if d in runners]
         return built or "assess"
 
-    graph = StateGraph(OrchestratorState)
+    graph = StateGraph(OrchestratorState, context_schema=RunContext)
     graph.add_node("classify", classify)
     graph.add_node("out_of_scope", out_of_scope)
     graph.add_node("assess", assess)
@@ -277,12 +309,25 @@ class Orchestrator:
     def __init__(self, deps: OrchestratorDeps) -> None:
         """Compile the graph from ``deps``."""
         self._query_logger = deps.query_logger
+        self._default_preset = deps.default_preset
         self.graph = build_orchestrator_graph(deps)
 
     async def run(
-        self, query: str, *, debug: bool = False, query_id: str | None = None
+        self,
+        query: str,
+        *,
+        debug: bool = False,
+        query_id: str | None = None,
+        preset: str | None = None,
+        flags: PipelineFlags | None = None,
     ) -> QueryResponse:
-        """Answer ``query``; ``debug`` adds internals, ``query_id`` reuses a request id."""
+        """Answer ``query``; ``debug`` adds internals, ``query_id`` reuses a request id.
+
+        ``preset`` (a name from ``pipeline.PRESETS``) or explicit ``flags`` choose the pipeline;
+        giving neither uses the configured default preset. ``ValueError`` for an unknown preset
+        or for both given.
+        """
+        pipeline = resolve(preset, flags, default=self._default_preset)
         query_id = query_id or str(uuid.uuid4())
         token = query_id_var.set(query_id)
         started = time.perf_counter()
@@ -294,23 +339,30 @@ class Orchestrator:
                     {"query_id": query_id, "query": query},
                     config={
                         "run_name": "query",
-                        "metadata": {"query_id": query_id},
+                        "metadata": {"query_id": query_id, "preset": pipeline.name},
                         "callbacks": [recorder],
                     },
+                    context=RunContext(
+                        flags=pipeline.flags, preset=pipeline.name, query_id=query_id
+                    ),
                 ),
             )
         finally:
             query_id_var.reset(token)
         usage = recorder.summary()
         total_ms = int((time.perf_counter() - started) * 1000)
-        response = self._response(state, query_id, total_ms, debug, usage)
+        response = self._response(state, query_id, total_ms, debug, usage, pipeline)
         if self._query_logger is not None:
-            await self._query_logger.log(self._log_entry(query, state, response, usage))
+            await self._query_logger.log(self._log_entry(query, state, response, usage, pipeline))
         return response
 
     @staticmethod
     def _log_entry(
-        query: str, state: OrchestratorState, response: QueryResponse, usage: UsageSummary
+        query: str,
+        state: OrchestratorState,
+        response: QueryResponse,
+        usage: UsageSummary,
+        pipeline: ResolvedPipeline,
     ) -> QueryLogEntry:
         assessment = state.get("assessment")
         status = assessment.report.status if assessment else None
@@ -321,15 +373,17 @@ class Orchestrator:
             usage,
             complexity=state["classification"].classification.complexity,
             conflict_status=status,
+            preset=pipeline.name,
         )
 
     @staticmethod
-    def _response(
+    def _response(  # noqa: PLR0913, PLR0917 - the state plus what only ``run`` knows
         state: OrchestratorState,
         query_id: str,
         total_ms: int,
         debug: bool,
         usage: UsageSummary,
+        pipeline: ResolvedPipeline,
     ) -> QueryResponse:
         classification = state["classification"]
         final = state["final"]
@@ -356,22 +410,28 @@ class Orchestrator:
             confidence=confidence_out(assessment) if assessment else ConfidenceOut(),
             conflicts=conflicts_out(assessment, final.citations) if assessment else [],
             escalation=escalation_out(assessment) if assessment else EscalationOut(),
-            debug=_debug(classification, final, answers, assessment, usage) if debug else None,
+            debug=_debug(classification, final, answers, assessment, usage, pipeline)
+            if debug
+            else None,
         )
 
 
-def _debug(
+def _debug(  # noqa: PLR0913, PLR0917 - every part of the debug payload
     classification: ClassificationResult,
     final: SynthesisResult,
     answers: list[DomainAnswer],
     assessment: Assessment | None,
     usage: UsageSummary,
+    pipeline: ResolvedPipeline,
 ) -> dict[str, Any]:
     return {
+        "pipeline": {"preset": pipeline.name, "flags": describe(pipeline.flags)},
+        "degraded": {a.domain: a.trace.degraded for a in answers if a.trace.degraded},
         "usage": usage.model_dump(),
         "assessment": assessment_debug(assessment) if assessment else None,
         "classification": classification.model_dump(mode="json"),
         "signals": {a.domain: a.signals.model_dump() for a in answers},
+        "traces": {a.domain: a.trace.model_dump() for a in answers},
         "errors": {a.domain: a.error for a in answers if a.error},
         "removed_markers": final.removed_markers,
         "uncited_sentences": final.uncited_sentences,

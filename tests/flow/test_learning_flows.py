@@ -5,6 +5,7 @@ import asyncio
 import pytest
 from langchain_core.messages import AIMessage
 
+from rag_system.errors import KnowledgeBaseUnavailable
 from rag_system.feedback import CachedWeightProvider, FeedbackService, FeedbackSubmission
 from rag_system.llm import build_chain
 from rag_system.models import Domain
@@ -94,15 +95,37 @@ async def test_a_failing_log_repository_does_not_change_the_response():
     assert response.confidence == plain.confidence
 
 
-async def test_a_slow_log_repository_is_given_up_on():
+async def test_a_log_database_that_is_down_costs_one_warning_line_not_a_traceback(caplog):
+    class DownQueryLog:
+        async def record(self, entry):
+            raise KnowledgeBaseUnavailable("The database is unavailable.")
+
+    harness = FlowHarness(
+        three_domain_script(),
+        retriever(),
+        built_domains=ALL_DOMAINS,
+        query_logger=QueryLogger(DownQueryLog()),
+    )
+    with caplog.at_level("WARNING", logger="rag_system.query_log"):
+        await harness.ask(QUESTION)
+    [record] = caplog.records
+    assert record.levelname == "WARNING"
+    assert record.exc_info is None
+
+
+async def test_a_slow_log_repository_is_given_up_on(caplog):
     harness = FlowHarness(
         three_domain_script(),
         retriever(),
         built_domains=ALL_DOMAINS,
         query_logger=QueryLogger(FailingQueryLog(delay=5), timeout_s=0.05),
     )
-    response = await harness.ask(QUESTION)
+    with caplog.at_level("WARNING", logger="rag_system.query_log"):
+        response = await harness.ask(QUESTION)
     assert response.in_scope
+    [record] = caplog.records  # one warning line: giving up on a slow log is not an error
+    assert record.levelname == "WARNING"
+    assert record.exc_info is None
 
 
 async def test_an_all_failed_run_is_logged_as_503():
@@ -194,6 +217,7 @@ async def test_the_models_that_answered_are_recorded_and_a_silent_fallback_becom
     assert response.debug["usage"]["input_tokens"] == 3
     entry = log.entries[response.query_id]
     assert entry.models == {"fallback-model": 1}
+    assert entry.fallback_calls == 1
     assert entry.tokens == {"input": 3, "output": 2, "reasoning": None}
 
 

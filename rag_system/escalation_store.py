@@ -67,3 +67,16 @@ class PgEscalationRepository:
         except psycopg.OperationalError as exc:
             raise KnowledgeBaseUnavailable("The ticket store is unavailable.") from exc
         return recorded
+
+
+class NullEscalationRepository:
+    """Records nothing and returns the items without a ticket id.
+
+    For runs that must leave no trace in the database (measurements): the answer then says
+    "please contact ..." instead of naming a ticket, which is the same behaviour as when the
+    ticket store is down.
+    """
+
+    async def record(self, query_id: str, items: Sequence[EscalationItem]) -> list[EscalationItem]:
+        """Return ``items`` as they are."""
+        return list(items)

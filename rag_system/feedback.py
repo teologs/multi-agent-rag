@@ -26,6 +26,7 @@ from rag_system.log_store import (
 )
 from rag_system.models import Domain
 from rag_system.records import DomainLog, DomainVerdict, FeedbackOutcome, FeedbackRecord, Rating
+from rag_system.utils import log_contained_failure
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,9 @@ class CachedWeightProvider:
         try:
             self._weights = await self._repository.get_all()
         except Exception:  # containment boundary: weights only refine the scores
-            logger.exception("Reading the reliability weights failed; keeping the last known")
+            log_contained_failure(
+                logger, "Reading the reliability weights failed; keeping the last known"
+            )
         self._read_at = now  # also after a failure, so a down database is not hammered
         return self._weights
 
@@ -120,7 +123,9 @@ class CachedRoutingHints:
                 key=lambda d: d.value,
             )
         except Exception:  # containment boundary: a hint is optional
-            logger.exception("Reading the routing bias failed; keeping the last known hints")
+            log_contained_failure(
+                logger, "Reading the routing bias failed; keeping the last known hints"
+            )
         self._read_at = now
         return self._hinted
 
@@ -170,7 +175,7 @@ class FeedbackService:
         try:
             weights = await self._weights.get_all()
         except Exception:  # containment boundary: the feedback itself is already stored
-            logger.exception("Reading the weights after feedback failed")
+            log_contained_failure(logger, "Reading the weights after feedback failed")
             weights = {}
         return FeedbackResult(status=outcome, weights=weights)
 

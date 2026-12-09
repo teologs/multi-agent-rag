@@ -9,15 +9,17 @@ Principle: **the LLM writes words; code computes numbers and checks references.*
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from rag_system.models import Domain
+from rag_system.pipeline import RunContext
 
 Complexity = Literal["simple", "moderate", "complex"]
+Clarity = Literal["clear", "vague"]
 Level = Literal["high", "medium", "low"]
 EscalationReason = Literal["low_confidence", "no_evidence", "policy_conflict"]
 # "unavailable": the domain was needed but has no agent yet (set by the orchestrator, not an agent)
@@ -41,6 +43,9 @@ class AgentRequest:
 
     sub_query: str
     params: RetrievalParams
+    context: RunContext = field(default_factory=RunContext)  # the pipeline flags of the run
+    complexity: Complexity = "moderate"  # the classifier's label for this question
+    clarity: Clarity = "clear"  # whether the classifier found the sub-question too vague to search
 
 
 # --------------------------------------------------------------------------------------
@@ -53,6 +58,11 @@ class SubQuery(BaseModel):  # noqa: D101 - a docstring would become part of the 
     question: str = Field(
         description="A self-contained question for this domain only. Keep exact identifiers "
         "(service names, error codes, policy ids) from the user's question."
+    )
+    clarity: Clarity = Field(
+        default="clear",
+        description="vague: missing the object or context needed to search (for example "
+        "'it is slow' or 'what is the process?'). clear: a search can find the answer.",
     )
 
 
@@ -99,6 +109,32 @@ class GradeResult(BaseModel):
     reason: str = Field(description="One short sentence explaining the verdict.")
 
 
+class Rewrite(BaseModel):
+    """A vague question rewritten into precise search queries."""
+
+    queries: list[str] = Field(
+        description="One to three search queries that find the documents answering the question. "
+        "Keep every identifier of the question exactly as written."
+    )
+
+
+class HypotheticalPassage(BaseModel):
+    """A short imagined answer, written only to find similar real documents."""
+
+    passage: str = Field(
+        description="A short passage (at most 120 words) in the style of an internal document "
+        "that would answer the question."
+    )
+
+
+class Ranking(BaseModel):
+    """The chunks ordered by how useful they are for a question."""
+
+    ranked_ids: list[str] = Field(
+        description="Chunk ids (like c1, c3), the most useful first. Use each id once."
+    )
+
+
 class GeneratedClaim(BaseModel):  # noqa: D101 - a docstring would become part of the LLM schema
     text: str = Field(description="One factual statement answering part of the question.")
     chunk_ids: list[str] = Field(
@@ -112,6 +148,26 @@ class GeneratedAnswer(BaseModel):  # noqa: D101 - a docstring would become part 
     )
     claims: list[GeneratedClaim] = Field(
         description="The facts in the answer, each with the chunks that support it."
+    )
+    missing_info: list[str] = Field(
+        description="Parts of the question the chunks do not answer. Empty if fully answered."
+    )
+
+
+class MergedAnswer(BaseModel):  # noqa: D101 - a docstring would become part of the LLM schema
+    verdict: Literal["answer", "insufficient"] = Field(
+        description="answer: the chunks answer at least part of the question. insufficient: "
+        "they do not, so nothing can be answered from them."
+    )
+    relevant_chunk_ids: list[str] = Field(
+        description="Ids (like c1, c3) of the chunks that help answer the question. "
+        "Empty if none of them do."
+    )
+    answer: str = Field(
+        description="A concise answer using only the relevant chunks; empty if insufficient."
+    )
+    claims: list[GeneratedClaim] = Field(
+        description="The facts in the answer, each with the relevant chunks that support it."
     )
     missing_info: list[str] = Field(
         description="Parts of the question the chunks do not answer. Empty if fully answered."
@@ -170,6 +226,35 @@ class ConfidenceSignals(BaseModel):
     attempts: int = Field(default=0, description="Retrieval rounds used")
 
 
+class TraceHit(BaseModel):
+    """One retrieved chunk as the agent saw it: where it ranked and how it scored."""
+
+    chunk_id: str
+    doc_id: str
+    rank: int = Field(description="Position in the agent's final result list, starting at 1")
+    dense_rank: int | None = None
+    keyword_rank: int | None = None
+    similarity: float | None = None
+    content: str = Field(default="", description="The chunk text, cut to a readable length")
+
+
+class AgentTrace(BaseModel):
+    """What an agent searched and found, for measuring retrieval without running it again.
+
+    Only the last retrieval round is kept: it is the list the grader and generator worked on.
+    """
+
+    queries: list[str] = Field(default_factory=list, description="Every query searched")
+    transform: str = Field(default="", description="What the query transform did, in a phrase")
+    retrieved: list[TraceHit] = Field(default_factory=list)
+    relevant_ids: list[str] = Field(default_factory=list, description="Chunks the grader kept")
+    generation: str = Field(default="separate", description="separate or merged")
+    verdict: str | None = Field(default=None, description="The merged call's verdict, if any")
+    degraded: list[str] = Field(
+        default_factory=list, description="Optional steps that failed and were skipped"
+    )
+
+
 class DomainAnswer(BaseModel):
     """What a domain agent returns to the orchestrator (built by code, not by the LLM)."""
 
@@ -182,6 +267,7 @@ class DomainAnswer(BaseModel):
     signals: ConfidenceSignals = Field(default_factory=ConfidenceSignals)
     latency_ms: int = 0
     error: str | None = Field(default=None, description="Short reason when status is error")
+    trace: AgentTrace = Field(default_factory=AgentTrace, description="Only shown in ``debug``")
 
 
 # Runs one domain agent: its request in, its typed answer out.

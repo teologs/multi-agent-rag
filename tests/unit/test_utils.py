@@ -3,11 +3,18 @@
 import logging
 import os
 
+import psycopg
 import pytest
 from pydantic import SecretStr
 
 from rag_system.config import Settings
-from rag_system.utils import configure_tracing
+from rag_system.errors import EmbeddingUnavailable, KnowledgeBaseUnavailable
+from rag_system.utils import (
+    RedactingFormatter,
+    configure_logging,
+    configure_tracing,
+    log_contained_failure,
+)
 
 TRACING_VARIABLES = ("LANGSMITH_TRACING", "LANGSMITH_API_KEY", "LANGSMITH_PROJECT")
 
@@ -74,3 +81,80 @@ def test_the_langsmith_values_are_read_from_the_environment(monkeypatch):
     loaded = settings()
     assert loaded.langsmith_tracing is True
     assert loaded.langsmith_api_key == SecretStr("ls-key")
+
+
+def formatted(message: str, *args: object, exc: Exception | None = None) -> str:
+    record = logging.LogRecord(
+        "x", logging.ERROR, __file__, 1, message, args, (type(exc), exc, None) if exc else None
+    )
+    record.query_id = "q"
+    return RedactingFormatter("%(message)s").format(record)
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        (
+            "Incorrect API key provided: sk-wrong. You can",
+            "Incorrect API key provided: sk-***. You can",
+        ),
+        ("key sk-proj-abcDEF_123-xyz used", "key sk-*** used"),
+        ("masked sk-proj-********abcd", "masked sk-***"),
+        ("masked sk-proj-****...abcd end", "masked sk-*** end"),
+        (
+            "connect postgresql://rag:s3cret@db:5432/rag failed",
+            "connect postgresql://rag:***@db:5432/rag failed",
+        ),
+        ("a risk-based task-list sk", "a risk-based task-list sk"),  # nothing to mask
+    ],
+)
+def test_secrets_are_masked_in_a_formatted_line(message, expected):
+    assert formatted(message) == expected
+
+
+def test_a_key_inside_a_traceback_is_masked_too():
+    line = formatted("call failed", exc=RuntimeError("Incorrect API key provided: sk-wrong."))
+    assert "sk-wrong" not in line
+    assert "sk-***" in line
+
+
+def test_configure_logging_installs_the_masking_formatter(caplog):
+    configure_logging("INFO")
+    handlers = logging.getLogger().handlers
+    assert handlers
+    assert all(isinstance(h.formatter, RedactingFormatter) for h in handlers)
+
+
+def contained(error: Exception) -> None:
+    try:
+        raise error  # noqa: TRY301 - the helper must run inside a handler
+    except Exception:
+        log_contained_failure(logging.getLogger("contained"), "read failed")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        KnowledgeBaseUnavailable("db down"),
+        EmbeddingUnavailable("api down"),
+        psycopg.OperationalError("connection refused"),
+    ],
+)
+def test_an_expected_outage_is_one_warning_line_without_a_traceback(caplog, error):
+    with caplog.at_level(logging.DEBUG, logger="contained"):
+        contained(error)
+    [record] = caplog.records
+    assert record.levelno == logging.WARNING
+    assert record.exc_info is None
+    assert "read failed" in record.getMessage()
+    assert str(error) in record.getMessage()
+
+
+@pytest.mark.parametrize("error", [RuntimeError("bug"), ValueError("bad")])
+def test_any_other_failure_keeps_its_traceback_at_error(caplog, error):
+    with caplog.at_level(logging.DEBUG, logger="contained"):
+        contained(error)
+    [record] = caplog.records
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None
+    assert record.exc_info[1] is error

@@ -286,13 +286,6 @@ async def reset_demo_document(service: KnowledgeBaseService) -> UpsertResult:
     return await service.upsert(DEMO_DOCUMENT_V1, source="notebook")
 
 
-async def reset_learning(connections: ConnectionSource) -> None:
-    """Reset the learned weights and routing bias, so the learning demo starts from 1.0."""
-    async with connections.connection() as conn:
-        await conn.execute("UPDATE agent_weights SET weight = 1.0, n_updates = 0")
-        await conn.execute("UPDATE routing_feedback SET missing_count = 0, bias = 0")
-
-
 def show_assessment(response: QueryResponse) -> None:
     """Display the raw assessment of a ``debug=True`` run: components, conflict report, tickets."""
     if response.debug is None or response.debug.get("assessment") is None:

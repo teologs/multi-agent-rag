@@ -159,6 +159,10 @@ async def test_debug_output_is_included_only_when_requested():
     assert response.debug["removed_markers"] == [9]
     assert response.debug["synthesized_by_llm"] is True
     assert "technical" in response.debug["signals"]
+    trace = response.debug["traces"]["technical"]
+    assert {"queries", "retrieved", "relevant_ids"} <= set(trace)
+    plain = await h.ask()
+    assert plain.debug is None  # the trace appears only in debug
 
 
 async def test_the_given_query_id_is_used_and_restored_afterwards():

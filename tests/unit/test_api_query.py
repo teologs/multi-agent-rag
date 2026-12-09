@@ -32,8 +32,8 @@ class FakeOrchestrator:
         self.error = error
         self.calls: list[dict[str, Any]] = []
 
-    async def run(self, query, *, debug=False, query_id=None):
-        self.calls.append({"query": query, "debug": debug, "query_id": query_id})
+    async def run(self, query, *, debug=False, query_id=None, preset=None, flags=None):
+        self.calls.append({"query": query, "debug": debug, "query_id": query_id, "preset": preset})
         await asyncio.sleep(self.delay)
         if self.error:
             raise self.error
@@ -73,6 +73,34 @@ def test_debug_flag_is_passed_through(make_client):
     fake = FakeOrchestrator()
     make_client(fake).post("/query", json={"query": "q", "debug": True})
     assert fake.calls[0]["debug"] is True
+
+
+def test_a_named_preset_is_passed_to_the_orchestrator(make_client):
+    fake = FakeOrchestrator()
+    make_client(fake).post("/query", json={"query": "q", "preset": "rerank"})
+    assert fake.calls[0]["preset"] == "rerank"
+
+
+def test_no_preset_means_the_configured_default(make_client):
+    fake = FakeOrchestrator()
+    make_client(fake).post("/query", json={"query": "q"})
+    assert fake.calls[0]["preset"] is None
+
+
+def test_an_unknown_preset_is_a_422_that_lists_the_valid_ones(make_client):
+    fake = FakeOrchestrator()
+    response = make_client(fake).post("/query", json={"query": "q", "preset": "nope"})
+    assert response.status_code == 422
+    detail = response.json()["error"]["details"][0]
+    assert detail["field"] == "preset"
+    assert "naive_2step" in detail["message"]
+    assert fake.calls == []
+
+
+def test_flags_cannot_be_sent_over_http(make_client):
+    fake = FakeOrchestrator()
+    make_client(fake).post("/query", json={"query": "q", "flags": {"rerank": "llm"}})
+    assert fake.calls[0]["preset"] is None  # unknown body fields are ignored, never applied
 
 
 @pytest.mark.parametrize("payload", [{"query": ""}, {"query": "   "}, {}, {"query": 5}])

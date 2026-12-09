@@ -50,6 +50,8 @@ class ModelRole(StrEnum):
     GENERATOR = "generator"
     CONFLICT = "conflict"
     SYNTHESIS = "synthesis"
+    REWRITER = "rewriter"  # query rewriting and HyDE passages
+    RERANKER = "reranker"
 
 
 # How long a reasoning model thinks before it answers (OpenAI ``reasoning_effort``). Not every

@@ -277,3 +277,30 @@ async def test_a_chunk_without_date_or_similarity_gives_none():
     citation = answer.claims[0].citations[0]
     assert citation.effective_date is None
     assert citation.similarity is None
+
+
+async def test_the_trace_records_the_last_retrieval_round_with_ranks_and_the_graders_choice():
+    answer = await run(
+        RecordingStore(CHUNKS),
+        grader("c2"),
+        generator(("ERR-5021 is a timeout.", ["c1"])),
+    )
+    trace = answer.trace
+    assert trace.queries == ["How do I roll back?"]
+    assert [(h.rank, h.doc_id) for h in trace.retrieved] == [
+        (1, "TECH-DEP-002"),
+        (2, "TECH-API-002"),
+        (3, "TECH-NET-001"),
+    ]
+    assert trace.retrieved[0].similarity == 0.8
+    assert trace.retrieved[1].content.startswith("ERR-5021")
+    assert trace.relevant_ids == [trace.retrieved[1].chunk_id]
+
+
+async def test_the_trace_is_filled_when_nothing_was_found_and_when_an_agent_failed():
+    none = await run(RecordingStore([]), grader(), generator())
+    assert none.status == "no_evidence"
+    assert none.trace.retrieved == []
+    failed = await run(RecordingStore(CHUNKS), RunnableLambda(boom), generator())
+    assert failed.status == "error"
+    assert len(failed.trace.retrieved) == 3

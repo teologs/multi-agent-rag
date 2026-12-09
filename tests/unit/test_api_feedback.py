@@ -30,10 +30,10 @@ ANSWERED = QueryLogEntry(
 
 class FakeMetrics:
     def __init__(self) -> None:
-        self.calls: list[tuple[str, list[str]]] = []
+        self.calls: list[str] = []
 
-    async def report(self, since, fallback_models=()):
-        self.calls.append((since, list(fallback_models)))
+    async def report(self, since):
+        self.calls.append(since)
         return MetricsReport(since=since, queries=3)
 
 
@@ -150,17 +150,11 @@ def test_missing_domains_are_accepted_for_an_unanswered_domain(setup):
     assert ctx.learning.bias["compliance"] == pytest.approx(0.1)
 
 
-def test_metrics_default_to_all_and_pass_the_fallback_model(setup):
-    client, _, ctx = setup(llm_primary_model="primary", llm_fallback_model="backup")
+def test_metrics_default_to_all_time(setup):
+    client, _, ctx = setup()
     assert client.get("/metrics").json()["queries"] == 3
     client.get("/metrics?since=24h")
-    assert ctx.metrics.calls == [("all", ["backup"]), ("24h", ["backup"])]
-
-
-def test_the_fallback_model_is_not_counted_when_it_is_the_primary(setup):
-    client, _, ctx = setup(llm_primary_model="same", llm_fallback_model="same")
-    client.get("/metrics?since=7d")
-    assert ctx.metrics.calls == [("7d", [])]
+    assert ctx.metrics.calls == ["all", "24h"]
 
 
 @pytest.mark.parametrize("since", ["1h", "'; DROP TABLE query_log; --", "ALL"])

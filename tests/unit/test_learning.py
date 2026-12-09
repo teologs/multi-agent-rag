@@ -79,6 +79,30 @@ def test_missing_domains_are_routing_feedback_only():
     assert (only_missing.steps, only_missing.missing_domains) == ([], ["business"])
 
 
+def test_a_down_rating_with_a_missing_domain_does_not_punish_the_agents_that_answered():
+    result = credit_assignment(
+        entry(technical=3, compliance=1), "down", missing_domains=["business"]
+    )
+    assert result.steps == []
+    assert result.missing_domains == ["business"]
+
+
+def test_a_down_rating_without_a_missing_domain_still_spreads_over_the_contributors():
+    result = credit_assignment(entry(technical=1), "down", missing_domains=[])
+    assert steps(result) == {"technical": (0.0, 0.1)}
+
+
+def test_explicit_verdicts_win_over_the_missing_domain_rule():
+    result = credit_assignment(
+        entry(technical=3, compliance=1),
+        "down",
+        [DomainVerdict(domain="compliance", verdict="wrong")],
+        missing_domains=["business"],
+    )
+    assert steps(result) == {"compliance": (0.0, 0.2)}
+    assert result.missing_domains == ["business"]
+
+
 def test_the_learning_rates_can_be_changed():
     result = credit_assignment(entry(technical=1), "down", lr_overall=0.3)
     assert steps(result) == {"technical": (0.0, 0.3)}

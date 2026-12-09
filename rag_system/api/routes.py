@@ -5,12 +5,13 @@ import time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from rag_system import health as health_checks
 from rag_system.api.errors import RETRY_AFTER_S, ApiError
 from rag_system.config import Settings, get_settings
 from rag_system.orchestrator import Orchestrator
+from rag_system.pipeline import check_preset
 from rag_system.query_log import QueryLogger
 from rag_system.schemas import QueryResponse
 
@@ -50,6 +51,16 @@ class QueryRequest(BaseModel):
 
     query: str
     debug: bool = False
+    preset: str | None = Field(
+        default=None,
+        description="RAG pipeline preset for this request (see pipeline.PRESETS); "
+        "omitted: the configured default",
+    )
+
+    @field_validator("preset")
+    @classmethod
+    def _known_preset(cls, value: str | None) -> str | None:
+        return None if value is None else check_preset(value)
 
     @field_validator("query")
     @classmethod
@@ -99,7 +110,7 @@ async def query(
     try:
         async with asyncio.timeout(settings.request_timeout_s) as limit:
             result = await orchestrator.run(
-                body.query, debug=body.debug, query_id=request.state.query_id
+                body.query, debug=body.debug, query_id=request.state.query_id, preset=body.preset
             )
     except TimeoutError:
         if not limit.expired():

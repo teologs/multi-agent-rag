@@ -17,6 +17,7 @@ from typing import Any, Protocol
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
+from rag_system.errors import ConfigurationError
 from rag_system.models import Domain
 
 logger = logging.getLogger(__name__)
@@ -74,8 +75,31 @@ async def create_pool(
         timeout=limits.pool_timeout_s,
         open=False,
     )
-    await pool.open(wait=True, timeout=limits.pool_timeout_s)
+    try:
+        await pool.open(wait=True, timeout=limits.pool_timeout_s)
+    except BaseException:
+        # An unreachable database must not leave the pool behind: its background workers would
+        # keep reconnecting (and warning) for as long as the process lives.
+        await pool.close()
+        raise
     return pool
+
+
+async def require_schema(pool: AsyncConnectionPool[Any], schema: str | None) -> None:
+    """Fail clearly when the configured ``schema`` does not exist.
+
+    Postgres skips a missing schema in the ``search_path``, so without this check the tables
+    would silently be created in ``public``, the real knowledge base's schema.
+    """
+    if not schema:
+        return
+    async with pool.connection() as conn:
+        cursor = await conn.execute("SELECT 1 FROM pg_namespace WHERE nspname = %s", (schema,))
+        if await cursor.fetchone() is None:
+            raise ConfigurationError(
+                f"the schema {schema!r} does not exist; "
+                "build it with scripts/build_index_variant.py"
+            )
 
 
 async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) -> None:
@@ -190,6 +214,10 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
             """
         )
         await conn.execute(
+            "ALTER TABLE query_log "
+            "ADD COLUMN IF NOT EXISTS fallback_calls integer NOT NULL DEFAULT 0"
+        )
+        await conn.execute(
             "CREATE INDEX IF NOT EXISTS query_log_created_idx ON query_log (created_at)"
         )
         await conn.execute(
@@ -270,6 +298,7 @@ class LazyPool:
             if self._pool is None:
                 pool = await create_pool(self._dsn, schema=self._schema, limits=self._limits)
                 try:
+                    await require_schema(pool, self._schema)
                     await init_schema(pool, self._dimensions)
                 except BaseException:
                     await pool.close()

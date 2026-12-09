@@ -128,6 +128,20 @@ def test_blank_sub_question_falls_back_to_the_original_query():
     assert fixed.sub_queries[0].question == "Who approves?"
 
 
+def test_a_sub_question_is_clear_unless_the_classifier_says_vague():
+    assert SubQuery(domain=Domain.TECHNICAL, question="q").clarity == "clear"
+
+
+def test_the_clarity_of_a_sub_question_survives_validation():
+    raw = Classification(
+        reasoning="r",
+        in_scope=True,
+        sub_queries=[SubQuery(domain=Domain.TECHNICAL, question="it is slow", clarity="vague")],
+        complexity="simple",
+    )
+    assert validate_classification(raw, "q").sub_queries[0].clarity == "vague"
+
+
 # ---- failure handling -----------------------------------------------------------------
 
 

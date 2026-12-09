@@ -106,3 +106,17 @@ def test_the_assessor_is_built_offline_with_the_configured_scoring():
     assessor = wiring.create_assessor(settings, wiring.create_connections(settings))
     assert assessor._resolution.authority_weights == {"official": 1.0, "wiki": 0.25}
     assert assessor._resolution.margin == 0.3
+
+
+def test_the_stateless_orchestrator_needs_no_connections_and_builds_offline():
+    settings = fake_settings()
+    orchestrator = wiring.create_stateless_orchestrator(
+        settings, wiring.create_vector_store(settings)
+    )
+    assert isinstance(orchestrator, Orchestrator)
+    assert orchestrator._query_logger is None  # nothing is logged
+
+
+def test_an_assessor_needs_somewhere_to_record_tickets():
+    with pytest.raises(ConfigurationError, match="tickets need"):
+        wiring.create_assessor(fake_settings(), None)

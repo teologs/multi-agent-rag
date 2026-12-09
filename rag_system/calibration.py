@@ -78,13 +78,6 @@ def score_summary(scores: Sequence[float]) -> dict[str, float]:
     return {"min": min(scores), "median": statistics.median(scores), "max": max(scores)}
 
 
-def level_of(score: float, low: float, high: float) -> str:
-    """The confidence level of a score for the thresholds ``low`` and ``high``."""
-    if score >= high:
-        return "high"
-    return "medium" if score >= low else "low"
-
-
 def threshold_grid(
     runs: Sequence[RunScores], lows: Sequence[float], highs: Sequence[float]
 ) -> list[dict[str, float]]:

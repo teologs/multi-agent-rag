@@ -78,10 +78,19 @@ async def test_a_garbled_connection_string_is_an_error_not_an_exception():
     assert result["postgres"].startswith("error: ")
 
 
-def test_a_long_or_multiline_error_is_cut_to_its_first_line_and_200_characters():
-    text = health._error(RuntimeError("first line " + "x" * 500 + "\nsecond line"))
-    assert "second line" not in text
-    assert len(text) == 200
+def test_a_failed_check_shows_the_error_type_only_and_logs_the_first_line(caplog):
+    with caplog.at_level("WARNING", logger="rag_system.health"):
+        text = health._error("postgres", RuntimeError("host 10.0.0.5 refused\nsecond line"))
+    assert text == "error: RuntimeError"
+    [record] = caplog.records
+    assert "host 10.0.0.5 refused" in record.getMessage()
+    assert "second line" not in record.getMessage()
+
+
+async def test_an_unreachable_database_does_not_reveal_its_address():
+    result = await health.check_database("postgresql://rag:pw@127.0.0.1:1/rag")
+    assert result["postgres"] == "error: OperationalError"
+    assert "127.0.0.1" not in str(result)
 
 
 class _FakeModels:

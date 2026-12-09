@@ -276,6 +276,11 @@ def count_uncited_sentences(text: str) -> int:
     return sum(1 for s in sentences if len(s) >= _MIN_SENTENCE_CHARS and not _MARKER.search(s))
 
 
+def is_closing_line(line: str) -> bool:
+    """True for the lines code appends to every answer (confidence notes, tickets, failures)."""
+    return line.startswith(("Not confirmed for ", "Not available: ")) or line == MEDIUM_LINE
+
+
 def _closing_lines(lines: Sequence[str]) -> str:
     """The lines appended to the answer: a blank line before the first, then one per line."""
     return "".join(f"\n\n{line}" if n == 0 else f"\n{line}" for n, line in enumerate(lines))
@@ -303,8 +308,13 @@ class Synthesizer:
         question: str,
         answers: list[DomainAnswer],
         guidance: SynthesisGuidance | None = None,
+        *,
+        use_llm: bool = True,
     ) -> SynthesisResult:
         """Combine ``answers`` into one cited answer to ``question``.
+
+        ``use_llm=False`` concatenates the findings without a model call (the same text the
+        fallback produces when the model fails).
 
         ``guidance`` (from the assessment) removes low-confidence domains from the findings,
         tells the model how to present conflicts and which parts to verify, and supplies the
@@ -323,6 +333,8 @@ class Synthesizer:
             )
         footer = _closing_lines([*failure_notices(answers), *guidance.footer])
         findings = render_findings(usable, citations)
+        if not use_llm:
+            return self._concatenated(usable, citations, footer)
         notes = [
             *conflict_notes(guidance.resolutions, usable, citations),
             *(

@@ -8,14 +8,26 @@ towards a target:
   rate 0.2.
 - **overall rating** (when there is no explicit verdict): each domain that contributed
   (``citations_used > 0``) moves towards 1.0 (up) or 0.0 (down) at rate 0.1 x its share of
-  all citations used.
+  all citations used. One exception: a "down" rating that names missing domains (and has no
+  verdict) changes no weight, see the last point.
 - a domain that contributed nothing (no evidence, error, timeout, unavailable) is not changed
   by the overall rating.
 - a conflict loser's dropped claims get no penalty: their markers are not in ``citations_used``.
-- **missing domains** are routing feedback only; no agent weight changes.
+- **missing domains** are routing feedback: they move the routing bias of the named domains.
+  When the rating is "down", there is no verdict and a domain is missing, the missing domain is
+  the stated reason for the bad answer, so no agent weight changes either: the agents that did
+  answer were not at fault. An "up" rating with missing domains still credits the contributing
+  agents.
 
 Explicit verdicts replace the spread of the overall rating: "the compliance part is wrong" must
 not also punish the agent that was right.
+
+| rating | verdicts | missing domains | agent weights | routing bias |
+|---|---|---|---|---|
+| any | given | any | the judged domains only | named domains |
+| up | none | none or some | contributing domains towards 1.0 | named domains |
+| down | none | none | contributing domains towards 0.0 | none |
+| down | none | some | unchanged | named domains |
 """
 
 from collections.abc import Sequence
@@ -67,6 +79,8 @@ def credit_assignment(  # noqa: PLR0913 - the feedback's parts and two learning 
             CreditStep(domain=v.domain, target=VERDICT_TARGET[v.verdict], rate=lr_explicit)
             for v in verdicts
         ]
+    elif rating == "down" and missing_domains:
+        steps = []  # the missing domain is the reason; the agents that answered were not at fault
     else:
         contributing = entry.contributing()
         total = sum(contributing.values())

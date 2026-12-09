@@ -7,8 +7,9 @@ import pytest
 from rag_system.confidence import ConfidenceThresholds, assess_confidence
 from rag_system.domains import DOMAINS
 from rag_system.escalation import Escalator, decide_escalations
+from rag_system.escalation_store import NullEscalationRepository
 from rag_system.models import Domain
-from rag_system.schemas import ConfidenceSignals, ConflictResolution, DomainAnswer
+from rag_system.schemas import ConfidenceSignals, ConflictResolution, DomainAnswer, EscalationItem
 from tests.fakes import FailingEscalationRepository, InMemoryEscalationRepository
 
 T = ConfidenceThresholds(high=0.7, low=0.4, sim_low=0.2, sim_high=0.6)
@@ -137,3 +138,11 @@ async def test_cancellation_reaches_the_caller():
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+async def test_the_null_repository_records_nothing_and_returns_items_without_a_ticket():
+    item = EscalationItem(
+        domain="technical", reason="no_evidence", sub_query="q", suggested_contact="owner"
+    )
+    assert await NullEscalationRepository().record("q-1", [item]) == [item]
+    assert (await NullEscalationRepository().record("q-1", [])) == []

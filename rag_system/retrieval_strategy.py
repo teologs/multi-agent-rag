@@ -13,6 +13,7 @@ that label to numbers, so the choice is deterministic, unit-testable and easy to
 import re
 
 from rag_system.domains import DomainConfig
+from rag_system.pipeline import FIXED_FETCH_K, FIXED_K, PipelineFlags
 from rag_system.schemas import Complexity, RetrievalParams
 
 BASE_PARAMS: dict[Complexity, RetrievalParams] = {
@@ -32,6 +33,11 @@ def has_identifier(text: str) -> bool:
     return _IDENTIFIER.search(text) is not None
 
 
+def find_identifiers(text: str) -> list[str]:
+    """The exact identifiers in ``text``, in order of appearance, without duplicates."""
+    return list(dict.fromkeys(_IDENTIFIER.findall(text)))
+
+
 def retrieval_params(
     complexity: Complexity, config: DomainConfig, sub_query: str
 ) -> RetrievalParams:
@@ -42,3 +48,16 @@ def retrieval_params(
     if has_identifier(sub_query):
         fetch_k += IDENTIFIER_FETCH_BONUS
     return RetrievalParams(k=k, fetch_k=fetch_k, max_attempts=base.max_attempts)
+
+
+def apply_flags(params: RetrievalParams, flags: PipelineFlags) -> RetrievalParams:
+    """The search parameters a run uses: the classifier's, or the fixed ones the flags ask for.
+
+    Without dynamic retrieval every sub-question gets ``FIXED_K`` / ``FIXED_FETCH_K`` and one
+    attempt; without ``retry`` the attempts are cut to one.
+    """
+    if not flags.dynamic_retrieval:
+        return RetrievalParams(k=FIXED_K, fetch_k=FIXED_FETCH_K, max_attempts=1)
+    if not flags.retry and params.max_attempts != 1:
+        return params.model_copy(update={"max_attempts": 1})
+    return params

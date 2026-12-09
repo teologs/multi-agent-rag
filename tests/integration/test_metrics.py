@@ -37,6 +37,7 @@ ENTRIES = [
         {"technical": d("answered", 100, 0.9, 2), "compliance": d("answered", 300, 0.5, 1)},
         total_ms=1000,
         models={"primary-2025-01-01": 3},
+        fallback_calls=0,
         tokens={"input": 100, "output": 50},
         conflict_status="ok",
         confidence_level="medium",
@@ -46,6 +47,7 @@ ENTRIES = [
         {"technical": d("no_evidence", 200, 0.0), "business": d("timeout", 500)},
         total_ms=2000,
         models={"fallback-model-2025-01-01": 2},
+        fallback_calls=2,
         tokens={"input": 10, "output": 5},
         classification_fallback=True,
         conflict_status="skipped",
@@ -100,7 +102,7 @@ async def seeded() -> AsyncIterator[PgMetricsRepository]:
 
 
 async def test_every_overall_number_over_all_time(seeded):
-    report = await seeded.report("all", ["fallback-model"])
+    report = await seeded.report("all")
     assert report.since == "all"
     assert report.queries == 6
     assert report.in_scope_rate == pytest.approx(4 / 6)
@@ -115,7 +117,7 @@ async def test_every_overall_number_over_all_time(seeded):
 
 
 async def test_every_domain_number_over_all_time(seeded):
-    report = await seeded.report("all", [])
+    report = await seeded.report("all")
     technical = report.domains["technical"]
     assert technical.routed == 4
     assert technical.answered_rate == pytest.approx(0.5)
@@ -139,18 +141,35 @@ async def test_every_domain_number_over_all_time(seeded):
 
 
 async def test_the_period_limits_the_rows(seeded):
-    day = await seeded.report("24h", [])
+    day = await seeded.report("24h")
     assert day.queries == 5
     assert day.domains["technical"].routed == 3
     assert day.answered_rate == pytest.approx(1 / 3)
-    week = await seeded.report("7d", [])
+    week = await seeded.report("7d")
     assert week.queries == 5
 
 
-async def test_the_fallback_names_are_matched_by_prefix_and_none_means_zero(seeded):
-    assert (await seeded.report("all", [])).fallback_model_rate == 0
-    assert (await seeded.report("all", ["primary"])).fallback_model_rate == pytest.approx(1 / 6)
-    assert (await seeded.report("all", ["fallback-mod"])).fallback_model_rate == 0  # not a prefix
+async def test_a_query_counts_as_fallback_when_any_call_was_answered_by_a_fallback(seeded):
+    assert (await seeded.report("all")).fallback_model_rate == pytest.approx(1 / 6)  # q2 only
+
+
+async def test_a_model_id_shared_by_two_roles_is_not_a_fallback():
+    """The conflict model and the fallback model may be the same id: that alone is no fallback."""
+    async with isolated_schema() as schema:
+        pool = await create_pool(TEST_DSN, schema=schema)
+        try:
+            await init_schema(pool)
+            logs = PgQueryLogRepository(pool)
+            same_id = {"gpt-5.4-nano": 1, "gpt-5-nano": 4}
+            await logs.record(log("a", models=same_id, fallback_calls=0))
+            await logs.record(log("b", models=same_id, fallback_calls=1))
+            report = await PgMetricsRepository(pool).report("all")
+            stored = await logs.get("b")
+        finally:
+            await pool.close()
+    assert report.fallback_model_rate == pytest.approx(1 / 2)
+    assert stored is not None
+    assert stored.fallback_calls == 1
 
 
 async def test_an_empty_log_gives_zeros_not_nulls():
@@ -158,7 +177,7 @@ async def test_an_empty_log_gives_zeros_not_nulls():
         pool = await create_pool(TEST_DSN, schema=schema)
         try:
             await init_schema(pool)
-            report = await PgMetricsRepository(pool).report("all", ["x"])
+            report = await PgMetricsRepository(pool).report("all")
         finally:
             await pool.close()
     assert report.queries == 0
@@ -184,3 +203,19 @@ async def test_a_timed_out_request_is_logged_with_status_504_and_a_retry_overwri
             assert again.http_status == 200  # a retry with the same id upserts
         finally:
             await pool.close()
+
+
+async def test_a_database_created_before_the_column_existed_is_upgraded_in_place():
+    async with isolated_schema() as schema:
+        pool = await create_pool(TEST_DSN, schema=schema)
+        try:
+            await init_schema(pool)
+            await PgQueryLogRepository(pool).record(log("old"))
+            async with pool.connection() as conn:
+                await conn.execute("ALTER TABLE query_log DROP COLUMN fallback_calls")
+            await init_schema(pool)
+            stored = await PgQueryLogRepository(pool).get("old")
+        finally:
+            await pool.close()
+    assert stored is not None
+    assert stored.fallback_calls == 0

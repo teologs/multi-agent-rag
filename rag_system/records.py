@@ -23,6 +23,7 @@ class DomainLog(BaseModel):
     confidence: float | None = None
     citations_used: int = 0
     error: str | None = None
+    degraded: list[str] = Field(default_factory=list, description="Optional steps that fell back")
 
 
 def _unknown_tokens() -> dict[str, int | None]:
@@ -43,6 +44,7 @@ class QueryLogEntry(BaseModel):
     conflict_status: ConflictStatusText | None = None
     total_ms: int = 0
     models: dict[str, int] = Field(default_factory=dict, description="model name -> LLM calls")
+    fallback_calls: int = Field(0, description="LLM calls a fallback model answered")
     tokens: dict[str, int | None] = Field(
         default_factory=_unknown_tokens,
         description="None when no call reported its usage",
@@ -127,7 +129,9 @@ class MetricsReport(BaseModel):
     latency_p95_ms: float = 0.0
     http_503: int = 0
     http_504: int = 0
-    fallback_model_rate: float = Field(0.0, description="Share of queries a fallback model served")
+    fallback_model_rate: float = Field(
+        0.0, description="Share of queries where a fallback model answered at least one LLM call"
+    )
     total_input_tokens: int = 0
     total_output_tokens: int = 0
     domains: dict[str, DomainMetrics] = Field(default_factory=dict)

@@ -1,0 +1,24 @@
+[system]
+You write one catalogue card for a long internal document from the cards of
+its parts. Follow the same rules as for a single card:
+
+- abstract: 2 or 3 sentences, 20 to 90 words, in your own words, covering the whole document.
+  Do not quote numbers, limits or steps; name the subject instead.
+- topics: 3 to 8 short noun phrases, with no numbers, codes, identifiers or quotation marks.
+- entities: the identifiers, systems, tools, roles and teams mentioned in the parts, written
+  exactly as given there, without duplicates.
+- audience: one short phrase for who would read the document.
+
+[human]
+Domain: compliance
+Title: Production Change Approval Standard
+
+<part_card number="1">
+abstract: Explains who approves production changes.
+topics: change approval
+</part_card>
+
+<part_card number="2">
+abstract: Describes how a failed change is undone.
+topics: rollback
+</part_card>

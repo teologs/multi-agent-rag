@@ -1,5 +1,6 @@
 """Time limits on database access, against a real Postgres (and a dead address)."""
 
+import asyncio
 import time
 
 import psycopg
@@ -57,3 +58,14 @@ async def test_an_unreachable_database_fails_fast_after_the_first_failure():
     with pytest.raises(KnowledgeBaseUnavailable):
         await store.search(Domain.TECHNICAL, "anything")
     assert time.perf_counter() - started < 0.2
+
+
+FAST_FAIL = DbLimits(pool_timeout_s=0.3, connect_timeout_s=1)
+
+
+async def test_a_pool_that_cannot_open_is_closed_and_leaves_no_task_behind():
+    before = set(asyncio.all_tasks())
+    with pytest.raises(PoolTimeout):
+        await create_pool(DEAD_DSN, limits=FAST_FAIL)
+    await asyncio.sleep(0.1)  # let the pool's workers finish their cancellation
+    assert not set(asyncio.all_tasks()) - before

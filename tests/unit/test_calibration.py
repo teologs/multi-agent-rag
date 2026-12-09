@@ -9,7 +9,6 @@ from rag_system.calibration import (
     RunRecord,
     RunScores,
     conflict_report,
-    level_of,
     load_calibration,
     per_label_summary,
     score_summary,
@@ -49,13 +48,6 @@ def test_duplicate_ids_are_rejected(tmp_path):
 def test_score_summary_of_nothing_is_zero():
     assert score_summary([]) == {"min": 0.0, "median": 0.0, "max": 0.0}
     assert score_summary([0.2, 0.8, 0.5]) == {"min": 0.2, "median": 0.5, "max": 0.8}
-
-
-@pytest.mark.parametrize(
-    ("score", "level"), [(0.7, "high"), (0.69, "medium"), (0.4, "medium"), (0.39, "low")]
-)
-def test_level_of_uses_inclusive_lower_bounds(score, level):
-    assert level_of(score, 0.4, 0.7) == level
 
 
 def test_the_threshold_grid_counts_each_kind_of_mistake():

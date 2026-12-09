@@ -23,7 +23,11 @@ from rag_system.domain_agents import DomainAgentDeps, make_runner
 from rag_system.domains import DOMAINS
 from rag_system.errors import ConfigurationError
 from rag_system.escalation import Escalator
-from rag_system.escalation_store import PgEscalationRepository
+from rag_system.escalation_store import (
+    EscalationRepository,
+    NullEscalationRepository,
+    PgEscalationRepository,
+)
 from rag_system.feedback import CachedRoutingHints, CachedWeightProvider, FeedbackService
 from rag_system.knowledge_base import KnowledgeBaseService
 from rag_system.llm import (
@@ -45,7 +49,16 @@ from rag_system.models import Domain, ModelRole
 from rag_system.orchestrator import AgentPolicy, Orchestrator, OrchestratorDeps
 from rag_system.query_classifier import QueryClassifier, RoutingHints
 from rag_system.query_log import QueryLogger
-from rag_system.schemas import Classification, DomainRunner, GeneratedAnswer, GradeResult
+from rag_system.schemas import (
+    Classification,
+    DomainRunner,
+    GeneratedAnswer,
+    GradeResult,
+    HypotheticalPassage,
+    MergedAnswer,
+    Ranking,
+    Rewrite,
+)
 from rag_system.synthesis import Synthesizer
 from rag_system.vector_store import (
     DocumentStore,
@@ -71,6 +84,7 @@ async def _open_pgvector(settings: Settings) -> VectorStoreManager:
             statement_timeout_ms=settings.db_statement_timeout_ms,
         ),
         outage_errors=PROVIDER_OUTAGE_ERRORS,
+        schema=settings.postgres_schema,
     )
 
 
@@ -85,6 +99,7 @@ def create_connections(settings: Settings) -> LazyPool:
     return LazyPool(
         settings.postgres_dsn,
         dimensions=settings.embedding_dimensions,
+        schema=settings.postgres_schema,
         limits=DbLimits(
             pool_max_size=settings.db_app_pool_size,
             pool_timeout_s=settings.db_pool_timeout_s,
@@ -109,11 +124,20 @@ def create_vector_store(settings: Settings) -> VectorStoreManager:
 
 
 def create_domain_agent_deps(settings: Settings, retriever: Retriever) -> DomainAgentDeps:
-    """Agent dependencies: the retriever plus structured-output models with the fallback chain."""
+    """Agent dependencies: the retriever plus structured-output models with the fallback chain.
+
+    The models of the optional strategies (rewrite, HyDE, rerank, merged answer) are created
+    lazily by LangChain like the others, so a preset that does not use them costs nothing.
+    """
     return DomainAgentDeps(
         store=retriever,
         grader_llm=get_structured_model(settings, GradeResult, role=ModelRole.GRADER),
         generator_llm=get_structured_model(settings, GeneratedAnswer, role=ModelRole.GENERATOR),
+        rewrite_llm=get_structured_model(settings, Rewrite, role=ModelRole.REWRITER),
+        hyde_llm=get_structured_model(settings, HypotheticalPassage, role=ModelRole.REWRITER),
+        rerank_llm=get_structured_model(settings, Ranking, role=ModelRole.RERANKER),
+        merged_llm=get_structured_model(settings, MergedAnswer, role=ModelRole.GENERATOR),
+        strategy_timeout_s=settings.strategy_timeout_s,
     )
 
 
@@ -170,16 +194,24 @@ def create_thresholds(settings: Settings) -> ConfidenceThresholds:
 
 def create_assessor(
     settings: Settings,
-    connections: ConnectionSource,
+    connections: ConnectionSource | None,
     weights: WeightProvider | None = None,
+    escalations: EscalationRepository | None = None,
 ) -> Assessor:
-    """The assess step: conflict detector, resolution settings, escalator and weights."""
+    """The assess step: conflict detector, resolution settings, escalator and weights.
+
+    Tickets go to ``escalations``; by default to the table behind ``connections``.
+    """
+    if escalations is None:
+        if connections is None:
+            raise ConfigurationError("tickets need either connections or an escalation repository")
+        escalations = PgEscalationRepository(connections)
     detector = ConflictDetector(
         get_structured_model(settings, DetectedConflicts, role=ModelRole.CONFLICT),
         timeout_s=settings.conflict_timeout_s,
     )
     escalator = Escalator(
-        PgEscalationRepository(connections),
+        escalations,
         DOMAINS,
         timeout_s=settings.escalation_timeout_s,
     )
@@ -251,6 +283,27 @@ def create_orchestrator(
             query_logger=learning.query_logger,
             domain_configs=DOMAINS,
             policy=create_agent_policy(settings),
+            default_preset=settings.pipeline_preset,
+        )
+    )
+
+
+def create_stateless_orchestrator(settings: Settings, retriever: Retriever) -> Orchestrator:
+    """An orchestrator that neither reads nor writes the application's own tables.
+
+    For measurements: no query log, no tickets, no routing hints and neutral reliability weights
+    (every domain 1.0), so a run is not changed by what earlier users taught the system and
+    leaves nothing behind. It takes no connection source, so it cannot reach those tables.
+    """
+    return Orchestrator(
+        OrchestratorDeps(
+            classifier=create_classifier(settings),
+            runners=create_runners(settings, retriever),
+            synthesizer=create_synthesizer(settings),
+            assessor=create_assessor(settings, None, escalations=NullEscalationRepository()),
+            domain_configs=DOMAINS,
+            policy=create_agent_policy(settings),
+            default_preset=settings.pipeline_preset,
         )
     )
 

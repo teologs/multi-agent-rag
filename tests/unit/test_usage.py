@@ -5,10 +5,11 @@ from uuid import uuid4
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from langchain_core.output_parsers import StrOutputParser
 from langchain_core.outputs import ChatGeneration, Generation, LLMResult
 
 from rag_system.llm import build_chain
-from rag_system.usage import UNKNOWN_MODEL, UsageRecorder
+from rag_system.usage import FALLBACK_TAG, UNKNOWN_MODEL, UsageRecorder
 
 
 def result(
@@ -119,3 +120,54 @@ async def test_a_run_through_a_fallback_chain_shows_only_the_fallback_model():
     summary = recorder.summary()
     assert summary.models == {"fallback-model": 1}
     assert summary.tokens == {"input": 3, "output": 2, "reasoning": None}
+
+
+def test_calls_carrying_the_fallback_tag_are_counted_as_fallback_calls():
+    recorder = UsageRecorder()
+    recorder.on_llm_end(result("gpt-5-nano"), run_id=uuid4(), tags=["seq:step:1"])
+    recorder.on_llm_end(result("gpt-5.4-nano"), run_id=uuid4(), tags=[FALLBACK_TAG])
+    recorder.on_llm_end(result("gpt-5.4-nano"), run_id=uuid4())  # the same id as a primary
+    summary = recorder.summary()
+    assert summary.fallback_calls == 1
+    assert summary.models == {"gpt-5-nano": 1, "gpt-5.4-nano": 2}
+
+
+async def test_only_the_model_that_answered_after_a_failure_counts_as_a_fallback():
+    primary = Failing(messages=iter([]), name_reported="same-id")
+    fallback = Named(messages=iter([AIMessage(content="ok")]), name_reported="same-id")
+    recorder = UsageRecorder()
+    await build_chain(primary, [fallback]).ainvoke("hi", config={"callbacks": [recorder]})
+    assert recorder.summary().fallback_calls == 1  # the id alone could not tell
+
+
+async def test_a_primary_that_answers_is_not_a_fallback_even_with_a_fallback_configured():
+    primary = Named(messages=iter([AIMessage(content="ok")]), name_reported="same-id")
+    fallback = Named(messages=iter([]), name_reported="same-id")
+    recorder = UsageRecorder()
+    await build_chain(primary, [fallback]).ainvoke("hi", config={"callbacks": [recorder]})
+    assert recorder.summary().fallback_calls == 0
+
+
+async def test_a_model_wrapped_in_a_sequence_still_tags_its_fallback():
+    """``with_structured_output`` wraps each model in a sequence; the tag must survive that."""
+    primary = Failing(messages=iter([]), name_reported="p")
+    fallback = Named(messages=iter([AIMessage(content="ok")]), name_reported="f")
+    recorder = UsageRecorder()
+    chain = build_chain(primary | StrOutputParser(), [fallback | StrOutputParser()])
+    assert await chain.ainvoke("hi", config={"callbacks": [recorder]}) == "ok"
+    assert recorder.summary().fallback_calls == 1
+
+
+def test_tokens_are_kept_per_model_so_a_mixed_run_can_be_priced():
+    recorder = UsageRecorder()
+    recorder.on_llm_end(result("nano", output_tokens=100, reasoning_tokens=40), run_id=uuid4())
+    recorder.on_llm_end(result("mini", input_tokens=7, output_tokens=3), run_id=uuid4())
+    recorder.on_llm_end(result("nano", output_tokens=20), run_id=uuid4())
+    recorder.on_llm_end(result("nano", input_tokens=None), run_id=uuid4())  # no usage: adds none
+    by_model = recorder.summary().by_model
+    assert by_model["nano"].model_dump() == {
+        "input_tokens": 20,
+        "output_tokens": 120,
+        "reasoning_tokens": 40,
+    }
+    assert by_model["mini"].input_tokens == 7

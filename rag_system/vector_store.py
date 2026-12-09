@@ -34,7 +34,7 @@ from langchain_core.embeddings import Embeddings
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
-from rag_system.db import DbLimits, chunk_table, create_pool, init_schema
+from rag_system.db import DbLimits, chunk_table, create_pool, init_schema, require_schema
 from rag_system.errors import (
     DocumentConflict,
     EmbeddingUnavailable,
@@ -53,6 +53,7 @@ from rag_system.models import (
     SearchMode,
     chunk_uuid,
 )
+from rag_system.utils import log_contained_failure
 
 logger = logging.getLogger(__name__)
 
@@ -342,15 +343,17 @@ class PgVectorStoreManager(VectorStoreManager):
         dimensions: int = 1536,
         *,
         outage_errors: tuple[type[Exception], ...] = (TimeoutError, OSError),
+        contextual_header: bool = True,
     ) -> None:
         self._pool = pool
         self._embeddings = embeddings
         self._dimensions = dimensions
         self._outage_errors = outage_errors
+        self._contextual_header = contextual_header
 
     @classmethod
     @_translate_db_errors
-    async def open(
+    async def open(  # noqa: PLR0913 - the embeddings plus the keyword-only options
         cls,
         embeddings: Embeddings,
         *,
@@ -358,17 +361,30 @@ class PgVectorStoreManager(VectorStoreManager):
         dimensions: int,
         limits: DbLimits = DbLimits(),  # noqa: B008
         outage_errors: tuple[type[Exception], ...] = (TimeoutError, OSError),
+        schema: str | None = None,
+        contextual_header: bool = True,
     ) -> Self:
-        """Open the pool, make sure the schema exists, and return a ready manager."""
-        pool = await create_pool(dsn, limits=limits)
+        """Open the pool, make sure the tables exist, and return a ready manager.
+
+        ``schema`` selects an index variant's schema (it must exist); ``contextual_header=False``
+        embeds the bare chunk text, without its title and section (an index-time choice).
+        """
+        pool = await create_pool(dsn, schema=schema, limits=limits)
         ready = False
         try:
+            await require_schema(pool, schema)
             await init_schema(pool, dimensions)
             ready = True
         finally:
             if not ready:  # do not leak the pool when the schema step fails or is cancelled
                 await pool.close()
-        return cls(pool, embeddings, dimensions, outage_errors=outage_errors)
+        return cls(
+            pool,
+            embeddings,
+            dimensions,
+            outage_errors=outage_errors,
+            contextual_header=contextual_header,
+        )
 
     @override
     async def close(self) -> None:
@@ -757,9 +773,10 @@ class PgVectorStoreManager(VectorStoreManager):
             params[f"f_{key}"] = value
         return " AND ".join(clauses), params
 
-    @staticmethod
-    def _embedding_text(doc: DocumentRecord, chunk: ChunkInput) -> str:
+    def _embedding_text(self, doc: DocumentRecord, chunk: ChunkInput) -> str:
         """Text sent to the embedding model: the chunk plus its title and section for context."""
+        if not self._contextual_header:
+            return chunk.content
         if chunk.section:
             return f"{doc.title} — {chunk.section}\n{chunk.content}"
         return f"{doc.title}\n{chunk.content}"
@@ -822,8 +839,8 @@ class LazyVectorStore(VectorStoreManager):
             except Exception as exc:
                 self._failed_until = self._clock() + self._retry_after_s
                 self._last_error = exc
-                logger.exception(
-                    "Opening the vector store failed; retrying in %gs", self._retry_after_s
+                log_contained_failure(
+                    logger, f"Opening the vector store failed; retrying in {self._retry_after_s:g}s"
                 )
                 if isinstance(exc, RagError):
                     raise

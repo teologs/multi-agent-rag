@@ -695,7 +695,7 @@
           },
           "fallback_model_rate": {
             "default": 0.0,
-            "description": "Share of queries a fallback model served",
+            "description": "Share of queries where a fallback model answered at least one LLM call",
             "title": "Fallback Model Rate",
             "type": "number"
           },
@@ -757,6 +757,18 @@
             "default": false,
             "title": "Debug",
             "type": "boolean"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "RAG pipeline preset for this request (see pipeline.PRESETS); omitted: the configured default",
+            "title": "Preset"
           },
           "query": {
             "title": "Query",

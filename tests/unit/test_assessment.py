@@ -67,6 +67,16 @@ async def test_a_clean_run_has_nothing_degraded():
     assert result.escalations == []
 
 
+async def test_the_conflict_check_can_be_switched_off_by_the_pipeline():
+    detector = ScriptedModel([AssertionError("the detector must not run")], "detector")
+    result = await make_assessor(detector).assess(
+        "q1", [answer("technical"), answer("compliance")], detect_conflicts=False
+    )
+    assert result.report.status == "skipped"
+    assert result.report.detail == "disabled by the pipeline"
+    assert detector.calls == []
+
+
 async def test_provider_weights_scale_the_scores():
     result = await make_assessor(weights=Learned()).assess("q1", [answer()])
     assert result.confidence.per_domain["technical"].score == pytest.approx(0.5)

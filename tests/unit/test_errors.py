@@ -139,3 +139,40 @@ def test_provider_outage_errors_cover_the_openai_failure_modes():
     for error in (openai.APITimeoutError, openai.RateLimitError, openai.InternalServerError):
         assert issubclass(error, PROVIDER_OUTAGE_ERRORS)
     assert not issubclass(openai.BadRequestError, PROVIDER_OUTAGE_ERRORS)  # our bug, not theirs
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status", "code"),
+    [
+        ("GET", "/nowhere", 404, "not_found"),
+        ("POST", "/raise/QueryNotFound", 405, "method_not_allowed"),
+    ],
+)
+def test_errors_raised_by_the_framework_use_the_common_format(client, method, path, status, code):
+    response = client.request(method, path)
+    assert response.status_code == status
+    error = response.json()["error"]
+    assert error["code"] == code
+    assert error["message"]
+    assert "query_id" in error
+    assert "detail" not in response.json()
+    if status == 405:
+        assert "GET" in response.headers["allow"]  # the framework's own header is kept
+
+
+def test_a_body_that_is_not_json_is_reported_on_the_body_field():
+    app = FastAPI()
+    register_error_handlers(app)
+
+    @app.post("/echo")
+    async def echo(payload: dict[str, Any]) -> dict[str, Any]:
+        return payload
+
+    with TestClient(app) as test_client:
+        response = test_client.post(
+            "/echo", content="{", headers={"content-type": "application/json"}
+        )
+    assert response.status_code == 422
+    assert response.json()["error"]["details"] == [
+        {"field": "body", "message": "JSON decode error"}
+    ]

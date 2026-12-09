@@ -18,6 +18,7 @@ from rag_system.domains import DOMAINS
 from rag_system.escalation_store import EscalationRepository
 from rag_system.models import Domain, RetrievedChunk, SearchMode
 from rag_system.orchestrator import AgentPolicy, Orchestrator, OrchestratorDeps
+from rag_system.pipeline import RunContext, resolve
 from rag_system.query_classifier import QueryClassifier
 from rag_system.query_log import QueryLogger
 from rag_system.schemas import DomainRunner, QueryResponse
@@ -97,6 +98,11 @@ class FlowScript:
     generator: dict[Domain, list[Any]] = field(default_factory=dict)
     synthesizer: list[Any] = field(default_factory=list)
     detector: list[Any] | None = None  # None: a detector that finds no conflicts
+    # the optional strategies' models (the presets that use them)
+    rewrite: dict[Domain, list[Any]] = field(default_factory=dict)
+    hyde: dict[Domain, list[Any]] = field(default_factory=dict)
+    rerank: dict[Domain, list[Any]] = field(default_factory=dict)
+    merged: dict[Domain, list[Any]] = field(default_factory=dict)
 
 
 class FlowHarness:
@@ -130,6 +136,17 @@ class FlowHarness:
             d: ScriptedModel(script.generator.get(d, []), f"{d.value} generator")
             for d in built_domains
         }
+        scripted = {
+            "rewrite": script.rewrite,
+            "hyde": script.hyde,
+            "rerank": script.rerank,
+            "merged": script.merged,
+        }
+        self.strategy_models = {
+            (kind, d): ScriptedModel(responses.get(d, []), f"{d.value} {kind}")
+            for kind, responses in scripted.items()
+            for d in built_domains
+        }
         self.detector_model: Runnable[Any, Any] = (
             NoConflicts() if script.detector is None else ScriptedModel(script.detector, "detector")
         )
@@ -147,14 +164,22 @@ class FlowHarness:
         )
 
     def _runner(self, domain: Domain, retriever: Retriever) -> DomainRunner:
-        deps = DomainAgentDeps(retriever, self.grader_models[domain], self.generator_models[domain])
+        deps = DomainAgentDeps(
+            retriever,
+            self.grader_models[domain],
+            self.generator_models[domain],
+            rewrite_llm=self.strategy_models["rewrite", domain],
+            hyde_llm=self.strategy_models["hyde", domain],
+            rerank_llm=self.strategy_models["rerank", domain],
+            merged_llm=self.strategy_models["merged", domain],
+        )
         return make_runner(DOMAINS[domain], deps)
 
     async def ask(self, query: str, **kwargs: Any) -> QueryResponse:
         """Run the whole orchestrator, as the API does."""
         return await self.orchestrator.run(query, **kwargs)
 
-    async def record_path(self, query: str) -> list[str]:
+    async def record_path(self, query: str, preset: str | None = None) -> list[str]:
         """Run the orchestrator graph and return the nodes in execution order.
 
         Orchestrator nodes appear by name (``classify``); nodes of an agent called inside an
@@ -165,7 +190,10 @@ class FlowHarness:
         """
         path: list[str] = []
         stream: AsyncIterator[Any] = self.orchestrator.graph.astream(
-            {"query_id": "flow-test", "query": query}, stream_mode="updates", subgraphs=True
+            {"query_id": "flow-test", "query": query},
+            stream_mode="updates",
+            subgraphs=True,
+            context=RunContext(flags=(pipeline := resolve(preset)).flags, preset=pipeline.name),
         )
         async for namespace, update in stream:
             prefix = "/".join(part.split(":")[0] for part in namespace)

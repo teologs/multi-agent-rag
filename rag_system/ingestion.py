@@ -221,11 +221,3 @@ async def ingest_directory(
     records = [t.result() for t in tasks]
     logger.info("Ingested %d documents from %s", len(records), root)
     return records
-
-
-def domains_present(records: list[DocumentRecord]) -> dict[Domain, int]:
-    """Count the documents per domain."""
-    counts: dict[Domain, int] = {}
-    for r in records:
-        counts[r.domain] = counts.get(r.domain, 0) + 1
-    return counts

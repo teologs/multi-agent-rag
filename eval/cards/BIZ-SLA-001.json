@@ -1,0 +1,32 @@
+{
+  "doc_id": "BIZ-SLA-001",
+  "version": 2,
+  "content_hash": "97091d0aea993bd6404ca2cc9c2d4fe8339656ef1346ab8df65abc5f2e107997",
+  "domain": "business",
+  "title": "Service Level Agreement Tiers",
+  "abstract": "This document defines how services in the Service Catalog are grouped into availability tiers and how those tiers affect customer promises, incident handling, change approvals, and service credits. It also explains how uptime is measured, when maintenance or customer-caused outages are excluded, and what happens when a service consumes too much of its error budget.",
+  "topics": [
+    "service tiering",
+    "availability promises",
+    "incident response",
+    "service credits",
+    "availability measurement",
+    "error budget management",
+    "change approval"
+  ],
+  "entities": [
+    "Service Catalog",
+    "Engineering",
+    "Finance",
+    "TECH-OBS-001",
+    "TECH-INC-001",
+    "payment-gateway",
+    "orders-api",
+    "BIZ-COMM-001",
+    "CAB",
+    "BIZ-CAB-001"
+  ],
+  "audience": "business owners and service managers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

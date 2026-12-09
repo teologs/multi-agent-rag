@@ -6,13 +6,15 @@ of every role, and makes one tiny call per distinct model and effort: a value a 
 accept fails here, with the API's list of the values it does accept.
 """
 
+import argparse
 import asyncio
 import re
 import sys
 
 from openai import AsyncOpenAI
 
-from rag_system.config import get_settings
+from rag_system.config import Settings
+from rag_system.evaluation.profiles import settings_for_profile
 from rag_system.health import check_database
 from rag_system.llm import ChatModelSpec, build_openai_chat, chat_model_specs, get_embeddings
 from rag_system.models import ModelRole
@@ -31,10 +33,30 @@ def section(title: str) -> None:
     print(f"\n== {title}")
 
 
+def print_eval_specs(settings: Settings) -> list[ChatModelSpec]:
+    """List the card, question and judge models that are set, and return their specs."""
+    specs: list[ChatModelSpec] = []
+    for label, model, effort in (
+        ("cards", settings.eval_card_model, settings.eval_card_reasoning_effort),
+        ("questions", settings.eval_question_model, settings.eval_question_reasoning_effort),
+        ("judge", settings.eval_judge_model, settings.eval_judge_reasoning_effort),
+    ):
+        if model:
+            if not specs:
+                section("Evaluation data: card, question and judge models (reasoning effort)")
+            spec = ChatModelSpec(model, effort)
+            print(f"{label:<11} {describe(spec)}")
+            specs.append(spec)
+    return specs
+
+
 async def main() -> int:
     """Check every service and return the process exit code."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--profile", help="run with this profile of eval/profiles.yaml")
+    args = parser.parse_args()
     try:
-        settings = get_settings()
+        settings = settings_for_profile(args.profile)
     except Exception as exc:  # pydantic ValidationError: print it readably
         print(f"Settings error (is .env filled in?):\n{exc}")
         return 1
@@ -68,8 +90,11 @@ async def main() -> int:
     for role, chain in specs.items():
         print(f"{role:<11} " + "  ->  ".join(describe(spec) for spec in chain))
 
+    eval_specs = print_eval_specs(settings)
+
     section("Chat call per distinct model and reasoning effort")
-    for spec in dict.fromkeys(spec for chain in specs.values() for spec in chain):
+    runtime_specs = (spec for chain in specs.values() for spec in chain)
+    for spec in dict.fromkeys([*runtime_specs, *eval_specs]):
         try:
             reply = await build_openai_chat(settings, spec).ainvoke(
                 "Reply with the single word: pong"

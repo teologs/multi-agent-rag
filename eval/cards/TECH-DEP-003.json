@@ -1,0 +1,25 @@
+{
+  "doc_id": "TECH-DEP-003",
+  "version": 2,
+  "content_hash": "580c8b5aaebe144a271e664710e84808e859167f1c854cc0c7e135e539c72314",
+  "domain": "technical",
+  "title": "Legacy VM Deployment Guide (wiki)",
+  "abstract": "This page explains the old way of deploying services onto virtual machines and notes that it remains relevant only for a small set of legacy workloads. It also describes the manual rollback approach and makes clear that new services should not follow this path and should instead use the Kubernetes-based process.",
+  "topics": [
+    "virtual machine deployment",
+    "legacy service release",
+    "manual rollback",
+    "load balancer registration",
+    "operations support"
+  ],
+  "entities": [
+    "scp",
+    "/opt/services/<name>",
+    "systemctl restart <name>",
+    "journalctl -u <name>",
+    "Kubernetes"
+  ],
+  "audience": "operations engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

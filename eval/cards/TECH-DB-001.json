@@ -1,0 +1,28 @@
+{
+  "doc_id": "TECH-DB-001",
+  "version": 2,
+  "content_hash": "d014be4fbf9273517653e47771df412cf8777d9fc483a8307c5cb10521d66616",
+  "domain": "technical",
+  "title": "Database Connection Pooling and Slow Query Runbook",
+  "abstract": "This runbook explains how to recognize and troubleshoot database connection pool exhaustion and slow queries. It covers how to size pools, diagnose query bottlenecks, identify long-running transactions, choose remediation steps such as indexing, caching, or shifting work to a replica, and when to escalate to on-call support.",
+  "topics": [
+    "connection pool sizing",
+    "slow query analysis",
+    "database indexing",
+    "long-running transactions",
+    "read replica routing",
+    "production escalation"
+  ],
+  "entities": [
+    "RB-104",
+    "timeout waiting for connection",
+    "EXPLAIN (ANALYZE, BUFFERS)",
+    "pg_stat_activity",
+    "CREATE INDEX CONCURRENTLY",
+    "TECH-INC-001",
+    "database on-call engineer"
+  ],
+  "audience": "backend engineers and database operators",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

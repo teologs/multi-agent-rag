@@ -1,0 +1,26 @@
+{
+  "doc_id": "TECH-NET-001",
+  "version": 2,
+  "content_hash": "f87e4f903e5c8c30cda71c8732253383773e261cc61440b0f2f9119bb58c20d0",
+  "domain": "technical",
+  "title": "Service Mesh and mTLS Configuration",
+  "abstract": "This document describes how internal service traffic is protected with mutual TLS through the service mesh, and how workloads are brought into the mesh. It also explains how certificates are issued and rotated, how service-to-service access is controlled, and what to check when connectivity fails.",
+  "topics": [
+    "service mesh",
+    "mutual TLS",
+    "certificate rotation",
+    "authorization policy",
+    "troubleshooting connectivity"
+  ],
+  "entities": [
+    "mTLS",
+    "mesh: enabled",
+    "AuthorizationPolicy",
+    "HTTP 403",
+    "connection reset by peer",
+    "meshctl check <service>"
+  ],
+  "audience": "platform engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

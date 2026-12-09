@@ -27,7 +27,7 @@ from rag_system.calibration import (
     per_label_summary,
     threshold_grid,
 )
-from rag_system.config import get_settings
+from rag_system.evaluation.profiles import settings_for_profile
 from rag_system.schemas import QueryResponse
 from rag_system.utils import configure_logging, configure_tracing
 from rag_system.wiring import create_connections, create_orchestrator, create_vector_store
@@ -108,6 +108,7 @@ async def main() -> int:
     parser.add_argument("--limit", type=int, help="run at most this many new questions")
     parser.add_argument("--resume", action="store_true", help="skip questions already recorded")
     parser.add_argument("--date", default=date.today().isoformat(), help="file name of the run")
+    parser.add_argument("--profile", help="run with this profile of eval/profiles.yaml")
     args = parser.parse_args()
 
     questions = load_calibration()
@@ -116,7 +117,7 @@ async def main() -> int:
     done = {r.question_id for r in records}
     todo = [q for q in questions if q.id not in done][: args.limit]
 
-    settings = get_settings()
+    settings = settings_for_profile(args.profile)
     configure_logging("WARNING")
     configure_tracing(settings)
     store = create_vector_store(settings)

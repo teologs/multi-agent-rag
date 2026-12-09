@@ -17,3 +17,6 @@ htmlcov/
 .DS_Store
 .idea/
 .langgraph_api/
+
+# Evaluation data: the LLM response cache is rebuilt from the cards and prompts
+eval/cache/

@@ -1,0 +1,34 @@
+{
+  "doc_id": "BIZ-CAB-001",
+  "version": 2,
+  "content_hash": "a32bb3a2af3d0b39f8137f9c688a140c0a43a1b73ff31c727cdf513afaf47a3e",
+  "domain": "business",
+  "title": "Change Advisory Board Rules and Schedule",
+  "abstract": "This document defines how the Change Advisory Board handles production changes that carry business risk. It explains who participates, when meetings happen, what must be submitted, how different change types are treated, and how decisions and records are handled.",
+  "topics": [
+    "change approval",
+    "production release governance",
+    "CAB membership",
+    "meeting schedule",
+    "change freeze",
+    "rollback planning",
+    "audit records"
+  ],
+  "entities": [
+    "Change Advisory Board",
+    "TECH-DEP-001",
+    "SEC-POL-001",
+    "Head of Engineering",
+    "Head of Security",
+    "TECH-INC-001",
+    "BIZ-SLA-001",
+    "BIZ-DATA-001",
+    "rollctl",
+    "TECH-DEP-002",
+    "BIZ-COMM-001",
+    "CMP-AUD-001"
+  ],
+  "audience": "engineering and operations staff",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

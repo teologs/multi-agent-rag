@@ -1,0 +1,29 @@
+{
+  "doc_id": "BIZ-DATA-002",
+  "version": 2,
+  "content_hash": "9055cc32aa4f36014932ba4380a88e60db52c8ce13809e4c9bb215ab98bf8080",
+  "domain": "business",
+  "title": "Business Owner Sign-off for Changes to Existing Data Processing Workflows",
+  "abstract": "This document sets the approval path for changes to an already running data processing workflow. It explains how to tell minor from material changes, what review each one needs, and how recertification and retirement are handled. It also compares these change cases with the process for a brand new workflow.",
+  "topics": [
+    "data processing workflow changes",
+    "business owner sign-off",
+    "change classification",
+    "DPO screening",
+    "annual recertification",
+    "workflow retirement"
+  ],
+  "entities": [
+    "BIZ-DATA-001",
+    "BIZ-CAB-001",
+    "TECH-DEP-001",
+    "BIZ-VEND-001",
+    "CMP-RET-001",
+    "SEC-POL-007",
+    "CMP-DPIA-001",
+    "workflow.yaml"
+  ],
+  "audience": "business owners and workflow owners",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

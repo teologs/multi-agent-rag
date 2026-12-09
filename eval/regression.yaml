@@ -1,0 +1,25 @@
+# Tolerances of the regression gate: how far a metric may move in the bad direction before
+# `poe regress` fails. `-0.05` may drop by 0.05; `+0.0` may not rise; `+30%` may rise by 30% of
+# the baseline. Each score tolerance is at least 2 x the standard deviation measured over three
+# runs of the default profile on the provisional dev split (eval/noise/default.json), rounded up.
+# Measured sd: key facts 0.023, hit@5 0.027, MRR 0.023, routing exact 0.020, routing recall 0.034,
+# faithfulness 0.026, uncited sentences 0.29, behaviour 0.000. Behaviour is gated at -0.07 and
+# not at -0.05 because an earlier set of three runs measured 0.031 for it (50 items: one item
+# is 0.02, so a change of three items is within what chance gives).
+# The two conflict metrics are not gated: there are only 4 conflict items on dev, and one
+# run's detection rate swings by a quarter (sd 0.25).
+# Re-measure the noise and re-derive these numbers when the dataset changes (for example after
+# the questions are reviewed and frozen).
+behaviour_accuracy: -0.07
+routing_exact: -0.05
+routing_recall: -0.07
+hit@5: -0.06
+mrr: -0.05
+fact_recall: -0.05
+faithfulness: -0.06
+citation_validity: -0.02
+uncited_sentences: +0.6
+unanswerable_leak_rate: +0.0
+error_rate: +0.02
+p95_latency_ms: +30%
+tokens_per_query: +20%

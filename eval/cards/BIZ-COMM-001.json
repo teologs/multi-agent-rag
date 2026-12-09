@@ -1,0 +1,41 @@
+{
+  "doc_id": "BIZ-COMM-001",
+  "version": 2,
+  "content_hash": "9daef7ead2f2e6809bfc9a6f44ce996ccf31201048703af44ecaa8a6903fd630",
+  "domain": "business",
+  "title": "Customer Impact Communication",
+  "abstract": "This document defines how customers are informed when incidents, planned changes, or data breaches affect them. It assigns responsibility for customer messaging, sets expectations for timing and channels by severity, and separates business communication from the technical incident process.",
+  "topics": [
+    "customer communications",
+    "incident notifications",
+    "planned change announcements",
+    "data breach notification",
+    "status page updates",
+    "enterprise customer outreach",
+    "post incident summaries"
+  ],
+  "entities": [
+    "TECH-INC-001",
+    "communications lead",
+    "customer support lead",
+    "incident commander",
+    "account manager",
+    "SEV-1",
+    "SEV-2",
+    "SEV-3",
+    "payment-gateway",
+    "BIZ-SLA-001",
+    "TECH-CI-001",
+    "product owner",
+    "BIZ-CAB-001",
+    "SEC-POL-006",
+    "Legal",
+    "Data Protection Officer",
+    "post-incident review",
+    "communications department",
+    "Tier 1 breach"
+  ],
+  "audience": "customer support and incident response teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

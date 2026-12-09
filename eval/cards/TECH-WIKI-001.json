@@ -1,0 +1,25 @@
+{
+  "doc_id": "TECH-WIKI-001",
+  "version": 2,
+  "content_hash": "001942cb7ae2d614086e719ce1cce3237d82007bf4127784faa664aa45f6d661",
+  "domain": "technical",
+  "title": "Hotfix Tips from the Platform Team",
+  "abstract": "This wiki page gives platform engineers practical advice for pushing an urgent hotfix from a production tag with minimal scope and fast review. It also covers how to monitor the rollout, when to use rollback, and what follow-up updates to post after the fix lands.",
+  "topics": [
+    "hotfix process",
+    "production rollout",
+    "canary deployment",
+    "rollback response",
+    "incident communication",
+    "code review"
+  ],
+  "entities": [
+    "main",
+    "TECH-OBS-001",
+    "TECH-DEP-002",
+    "rollctl rollback <service> --to-previous"
+  ],
+  "audience": "platform engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

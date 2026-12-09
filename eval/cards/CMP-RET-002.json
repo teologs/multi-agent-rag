@@ -1,0 +1,33 @@
+{
+  "doc_id": "CMP-RET-002",
+  "version": 2,
+  "content_hash": "d9aad9fedb5dcdd34c4176594bc974d95a978b5d65cf1170e4323c8354a1fec4",
+  "domain": "compliance",
+  "title": "Support Records Retention Standard",
+  "abstract": "This standard defines how long support records are kept, which support channels it covers, and who may access those records. It also sets the deletion process, exceptions for open disputes and customer deletion requests, and the review responsibilities for the support lead and DPO.",
+  "topics": [
+    "support record retention",
+    "customer support access controls",
+    "ticket deletion process",
+    "personal data handling",
+    "audit logging",
+    "backup expiration",
+    "customer deletion requests"
+  ],
+  "entities": [
+    "customer support compliance team",
+    "DPO",
+    "support agents",
+    "team lead",
+    "audit log",
+    "CMP-AUD-001",
+    "SEC-POL-003",
+    "CMP-DATA-001",
+    "support lead",
+    "compliance office",
+    "CMP-RET-001"
+  ],
+  "audience": "customer support compliance staff",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

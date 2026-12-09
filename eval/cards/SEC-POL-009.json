@@ -1,0 +1,27 @@
+{
+  "doc_id": "SEC-POL-009",
+  "version": 2,
+  "content_hash": "4ceefacd278e34facf1b05d41e7cc21c274fd266f93d1e0dcea9c5b968efed69",
+  "domain": "compliance",
+  "title": "Production Change Approval Standard",
+  "abstract": "This standard defines the approval requirement for changes before they can reach production across all services and change types. It settles who must approve, what counts as a valid approval, how urgent changes and exceptions are handled, and what evidence must be retained for audit and compliance checks.",
+  "topics": [
+    "production change approval",
+    "code owner review",
+    "hotfix handling",
+    "approval exceptions",
+    "audit evidence",
+    "compliance gate"
+  ],
+  "entities": [
+    "SEC-POL-001",
+    "CMP-AUD-001",
+    "CMP-RET-001",
+    "TECH-DEP-002",
+    "BIZ-APPR-001",
+    "Service Catalog"
+  ],
+  "audience": "service owners and reviewers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

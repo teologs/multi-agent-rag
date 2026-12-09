@@ -1,0 +1,102 @@
+# Run profiles: named overrides of the settings, used with `--profile` and `poe eval --profiles`.
+# Only models, reasoning efforts, the RAG pipeline preset and the confidence knobs may be set here (rag_system/evaluation/
+# profiles.py lists the allowed keys). Every profile states all of its model settings, so a run
+# does not depend on what happens to be in the developer's .env.
+#
+# `default` is the configuration recommended in .env.example: the nano model for everything,
+# the mini model for routing and conflict detection. The other three are the configurations of
+# an earlier model comparison (the same models and efforts as there).
+# That comparison fixed the confidence bounds at 0.85 / 0.40; here every profile uses the same
+# bounds as `default` (0.75 / 0.40), so only the models differ between profiles.
+
+default: &default
+  llm_primary_model: gpt-5.4-nano
+  llm_classifier_model: gpt-5.4-mini
+  llm_conflict_model: gpt-5.4-mini
+  llm_reasoning_effort: none
+  llm_reasoning_effort_by_role: {classifier: low, grader: low, conflict: low}
+  llm_fallback_model: gpt-5-nano
+  llm_fallback_reasoning_effort: low
+  conf_high: 0.75
+  conf_low: 0.40
+
+# The settings before the comparison: the older nano model at its minimal effort.
+a-current-old:
+  llm_primary_model: gpt-5-nano
+  llm_classifier_model: null
+  llm_conflict_model: gpt-5.4-nano
+  llm_reasoning_effort: minimal
+  llm_reasoning_effort_by_role: {synthesis: low, conflict: low, generator: low}
+  llm_fallback_model: gpt-5.4-nano
+  llm_fallback_reasoning_effort: low
+  conf_high: 0.75
+  conf_low: 0.40
+
+# The newer nano model for every role.
+b-nano:
+  llm_primary_model: gpt-5.4-nano
+  llm_classifier_model: null
+  llm_conflict_model: null
+  llm_reasoning_effort: none
+  llm_reasoning_effort_by_role: {classifier: low, grader: low, conflict: low}
+  llm_fallback_model: gpt-5-nano
+  llm_fallback_reasoning_effort: low
+  conf_high: 0.75
+  conf_low: 0.40
+
+# The mini model for every role.
+d-mini:
+  llm_primary_model: gpt-5.4-mini
+  llm_classifier_model: null
+  llm_conflict_model: null
+  llm_reasoning_effort: none
+  llm_reasoning_effort_by_role: {classifier: low, grader: low, conflict: low}
+  llm_fallback_model: gpt-5.4-nano
+  llm_fallback_reasoning_effort: low
+  conf_high: 0.75
+  conf_low: 0.40
+
+# One profile per RAG pipeline preset (rag_system/pipeline.py). Each is `default` plus the
+# preset, so a comparison of these profiles differs in the pipeline only. The rewrite, HyDE and
+# rerank steps run on the primary model at the low effort of the other small roles.
+# `rag-graded` is the pipeline of `default` under another name.
+rag-naive:
+  <<: *default
+  pipeline_preset: naive_2step
+
+rag-hybrid:
+  <<: *default
+  pipeline_preset: hybrid_2step
+
+rag-graded:
+  <<: *default
+  pipeline_preset: graded
+
+rag-merged:
+  <<: *default
+  pipeline_preset: merged
+
+rag-merged-simple:
+  <<: *default
+  pipeline_preset: merged_simple
+
+rag-rewrite:
+  <<: *default
+  pipeline_preset: rewrite
+  llm_reasoning_effort_by_role: {classifier: low, grader: low, conflict: low, rewriter: low}
+
+rag-hyde:
+  <<: *default
+  pipeline_preset: hyde
+  llm_reasoning_effort_by_role: {classifier: low, grader: low, conflict: low, rewriter: low}
+
+rag-rerank:
+  <<: *default
+  pipeline_preset: rerank
+  llm_reasoning_effort_by_role: {classifier: low, grader: low, conflict: low, reranker: low}
+
+rag-full:
+  <<: *default
+  pipeline_preset: full
+  llm_reasoning_effort_by_role:
+    {classifier: low, grader: low, conflict: low, rewriter: low, reranker: low}

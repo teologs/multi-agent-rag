@@ -1,0 +1,36 @@
+{
+  "doc_id": "BIZ-DATA-001",
+  "version": 2,
+  "content_hash": "09420570b36699e40216d593b6b976da26f20ed7c45ca4067497ea021557751a",
+  "domain": "business",
+  "title": "Business Owner Sign-off for New Data Processing Workflows",
+  "abstract": "This document defines the approval path needed before a new data processing workflow can go live. It clarifies which business, privacy, security, spend, and change approvals are required based on the kind of data the workflow uses, and when a privacy impact assessment or extra security sign-off is needed.",
+  "topics": [
+    "data processing approvals",
+    "business owner sign-off",
+    "privacy review",
+    "security review",
+    "change approval",
+    "production release",
+    "data retention"
+  ],
+  "entities": [
+    "TECH-DATA-001",
+    "BIZ-DATA-002",
+    "BIZ-INTAKE-001",
+    "SEC-POL-007",
+    "CMP-RET-001",
+    "workflow.yaml",
+    "CMP-DPIA-001",
+    "SEC-POL-001",
+    "BIZ-APPR-001",
+    "BIZ-CAB-001",
+    "Data Protection Officer",
+    "Head of Security",
+    "Portfolio Board",
+    "DPR"
+  ],
+  "audience": "workflow owners and business owners",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

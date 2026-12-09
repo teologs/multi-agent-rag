@@ -1,0 +1,41 @@
+{
+  "doc_id": "BIZ-OWN-001",
+  "version": 2,
+  "content_hash": "322e6628b0d2469b8a31e0d673121a7229110b21bedfcd2230d7a34f089d6c86",
+  "domain": "business",
+  "title": "Service Ownership and Escalation Paths",
+  "abstract": "This document defines how service ownership is assigned and recorded, what roles are responsible for different aspects of a service, and when a service may not be deployed. It also sets the order for technical, security, business, and customer escalations, along with periodic review and re-assignment rules when ownership changes.",
+  "topics": [
+    "service ownership",
+    "on-call rotation",
+    "escalation paths",
+    "security reviews",
+    "business approvals",
+    "catalog governance",
+    "incident response",
+    "facilities support"
+  ],
+  "entities": [
+    "Service Catalog",
+    "SVC-REG",
+    "TECH-DEP-001",
+    "BIZ-DATA-001",
+    "TECH-API-003",
+    "PERF-ALERT-17",
+    "PERF-ALERT-22",
+    "TECH-OBS-001",
+    "SEC-POL-001",
+    "BIZ-SLA-001",
+    "TECH-DB-001",
+    "SEC-POL-006",
+    "BIZ-APPR-001",
+    "BIZ-CAB-001",
+    "BIZ-VEND-001",
+    "BIZ-COMM-001",
+    "BIZ-PLAN-001",
+    "BIZ-FAC-001"
+  ],
+  "audience": "engineering and operations teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

@@ -45,6 +45,13 @@ check = "python scripts/check_services.py"
 seed = "python scripts/seed.py"
 eval-routing = "python scripts/eval_routing.py"
 calibrate = "python scripts/calibrate.py"
+eval-data = "python scripts/eval_data.py"
+eval = "python scripts/evaluate.py run"
+eval-compare = "python scripts/evaluate.py compare"
+eval-noise = "python scripts/evaluate.py noise"
+baseline = "python scripts/evaluate.py baseline"
+regress = "python scripts/evaluate.py regress"
+judge-check = "python scripts/evaluate.py judge-check"
 studio = "langgraph dev --no-browser"
 dev = "uvicorn rag_system.api.main:app --reload"
 lint = "ruff check ."
@@ -134,21 +141,23 @@ root_package = "rag_system"
 name = "Layers: each layer may import only from the layers below it"
 type = "layers"
 layers = [
-    "rag_system.notebook_check",
+    "rag_system.evaluation | rag_system.notebook_check",
     "rag_system.demo_scenarios",
     "rag_system.scenario_checks",
     "rag_system.demo_state",
+    "rag_system.index_variant",
     "rag_system.api | rag_system.demo | rag_system.kb_cli | rag_system.seeding",
     "rag_system.wiring",
     "rag_system.orchestrator",
     "rag_system.assessment",
     "rag_system.query_classifier | rag_system.synthesis | rag_system.domain_agents | rag_system.conflict_resolution | rag_system.escalation | rag_system.knowledge_base | rag_system.query_log | rag_system.feedback",
     "rag_system.conflicts",
+    "rag_system.strategies",
     "rag_system.retrieval_strategy | rag_system.ingestion | rag_system.prompts",
     "rag_system.escalation_store | rag_system.log_store",
     "rag_system.vector_store : rag_system.llm : rag_system.db : rag_system.health",
     "rag_system.confidence | rag_system.calibration | rag_system.learning",
-    "rag_system.domains : rag_system.schemas : rag_system.models : rag_system.errors : rag_system.config : rag_system.utils : rag_system.report : rag_system.probes : rag_system.routing_eval : rag_system.records : rag_system.usage",
+    "rag_system.domains : rag_system.schemas : rag_system.models : rag_system.errors : rag_system.config : rag_system.utils : rag_system.report : rag_system.probes : rag_system.routing_eval : rag_system.records : rag_system.usage : rag_system.pipeline",
 ]
 
 [[tool.importlinter.contracts]]
@@ -174,6 +183,8 @@ source_modules = [
     "rag_system.confidence",
     "rag_system.calibration",
     "rag_system.retrieval_strategy",
+    "rag_system.strategies",
+    "rag_system.pipeline",
     "rag_system.ingestion",
     "rag_system.prompts",
     "rag_system.vector_store",
@@ -185,3 +196,9 @@ source_modules = [
     "rag_system.utils",
 ]
 forbidden_modules = ["rag_system.llm", "rag_system.config"]
+
+[[tool.importlinter.contracts]]
+name = "Nothing at runtime imports the evaluation package"
+type = "forbidden"
+source_modules = ["rag_system.api", "rag_system.wiring", "rag_system.orchestrator", "rag_system.demo", "rag_system.kb_cli", "rag_system.seeding", "rag_system.studio"]
+forbidden_modules = ["rag_system.evaluation"]

@@ -1,0 +1,35 @@
+{
+  "doc_id": "SEC-POL-005",
+  "version": 2,
+  "content_hash": "29c283df6dffe84ef1b72ff6c5ffd24eade30f05f4a6179807bf1ad7c6e099af",
+  "domain": "compliance",
+  "title": "Vulnerability Management Policy",
+  "abstract": "This policy sets the organization’s vulnerability management expectations for scanning, triage, and remediation across code, dependencies, containers, infrastructure, and external testing. It also defines how severity is assigned, when fixes are due, when exceptions are allowed, and how overdue findings are escalated and reported.",
+  "topics": [
+    "vulnerability scanning",
+    "remediation deadlines",
+    "severity classification",
+    "exception handling",
+    "security reporting",
+    "build and release blocking"
+  ],
+  "entities": [
+    "TECH-CI-001",
+    "imgscan",
+    "SEC-POL-001",
+    "SEC-POL-006",
+    "BIZ-SLA-001",
+    "BIZ-OWN-001",
+    "BIZ-PLAN-001",
+    "CI pipeline",
+    "Platform team scanner",
+    "Independent third party",
+    "Service Catalog",
+    "Head of Security",
+    "Security",
+    "change advisory board"
+  ],
+  "audience": "security and service owners",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

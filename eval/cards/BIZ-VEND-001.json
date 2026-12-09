@@ -1,0 +1,33 @@
+{
+  "doc_id": "BIZ-VEND-001",
+  "version": 2,
+  "content_hash": "4eb352a7020e81120a5348656bb9c081b89ca3791d0a4d059fbe375cd796b025",
+  "domain": "business",
+  "title": "Vendor Onboarding Process",
+  "abstract": "This document lays out the business onboarding flow for outside vendors, from sponsorship and approvals through risk review, legal checks, finance setup, and access. It also sets expectations for annual review, offboarding, and record retention, including when access can begin and what must happen when the contract ends.",
+  "topics": [
+    "vendor onboarding",
+    "approval workflow",
+    "risk tiering",
+    "due diligence",
+    "data protection",
+    "finance setup",
+    "vendor offboarding",
+    "record retention"
+  ],
+  "entities": [
+    "Acme Platform",
+    "SEC-POL-008",
+    "BIZ-APPR-001",
+    "SOC 2 Type II",
+    "ISO 27001",
+    "DPA",
+    "DPO",
+    "CMP-DPIA-001",
+    "SEC-POL-004",
+    "payment-gateway"
+  ],
+  "audience": "operations and procurement staff",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

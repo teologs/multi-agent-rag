@@ -1,0 +1,29 @@
+{
+  "doc_id": "TECH-API-001",
+  "version": 2,
+  "content_hash": "61f008f32fc8942dea219fc22ee6e1e75d81a8393f17a93d18f1d7ebf1a0c7a7",
+  "domain": "technical",
+  "title": "API Performance Troubleshooting Guide",
+  "abstract": "This guide helps diagnose why an API is slow or timing out by narrowing the problem from overall latency to the exact bottleneck. It explains how to tell whether the issue is in the service, database, infrastructure limits, downstream dependencies, cache behavior, or rate limiting, and recommends validating one change at a time before documenting the result.",
+  "topics": [
+    "API latency troubleshooting",
+    "distributed tracing",
+    "database bottlenecks",
+    "CPU throttling",
+    "downstream timeouts",
+    "cache hit rate",
+    "rate limiting",
+    "production safety"
+  ],
+  "entities": [
+    "TECH-DB-001",
+    "RB-104",
+    "TECH-K8S-001",
+    "ERR-5021",
+    "ERR-4291",
+    "TECH-API-003"
+  ],
+  "audience": "API and platform engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

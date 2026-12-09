@@ -1,0 +1,29 @@
+{
+  "doc_id": "TECH-LOG-001",
+  "version": 2,
+  "content_hash": "e32e183b8cee7c1e47235b5aedd1abb0f76ee714e9473d7a758b6f61c89e684f",
+  "domain": "technical",
+  "title": "API Access Log Handling",
+  "abstract": "This document explains what API access logs for the Acme Platform record, where those logs are collected, and how long they are retained. It also clarifies that access logs are separate from audit logs and are meant for troubleshooting investigations, with privacy-sensitive fields excluded from logging.",
+  "topics": [
+    "API access logs",
+    "log retention",
+    "central log store",
+    "incident investigation",
+    "audit logs",
+    "privacy protection"
+  ],
+  "entities": [
+    "Acme Platform",
+    "SEC-POL-003",
+    "TECH-OBS-001",
+    "TECH-INC-001",
+    "trace_id",
+    "CMP-RET-001",
+    "CMP-AUD-001",
+    "TECH-API-002"
+  ],
+  "audience": "engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

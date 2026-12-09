@@ -6,9 +6,10 @@ Makes one LLM call per case (about 25 short calls). Prints exact-match accuracy,
 recall and precision, and every mistake with the classifier's reasoning.
 """
 
+import argparse
 import asyncio
 
-from rag_system.config import get_settings
+from rag_system.evaluation.profiles import settings_for_profile
 from rag_system.routing_eval import RoutingCase, load_cases, score_routing
 from rag_system.schemas import ClassificationResult
 from rag_system.utils import configure_logging, configure_tracing
@@ -19,8 +20,11 @@ CONCURRENCY = 4
 
 async def main() -> None:
     """Classify every labelled question and print the scores."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--profile", help="run with this profile of eval/profiles.yaml")
+    args = parser.parse_args()
     configure_logging("WARNING")
-    settings = get_settings()
+    settings = settings_for_profile(args.profile)
     configure_tracing(settings)
     classifier = create_classifier(settings)
     cases = load_cases()

@@ -1,0 +1,25 @@
+{
+  "doc_id": "TECH-CI-001",
+  "version": 2,
+  "content_hash": "8fd161ae63b36d78a49a2740852eacfba716830afa111e4db6e6826907ec2508",
+  "domain": "technical",
+  "title": "Continuous Integration Standards",
+  "abstract": "This document defines the baseline rules every repository must follow in continuous integration and merge workflow. It covers the required quality checks, branch and review expectations, build performance guidance, and how public API versions and breaking changes should be handled.",
+  "topics": [
+    "continuous integration",
+    "pull request checks",
+    "code review",
+    "branching strategy",
+    "build performance",
+    "dependency scanning",
+    "container image scanning",
+    "api versioning"
+  ],
+  "entities": [
+    "main",
+    "imgscan"
+  ],
+  "audience": "developers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

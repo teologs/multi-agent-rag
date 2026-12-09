@@ -1,0 +1,37 @@
+{
+  "doc_id": "SEC-POL-007",
+  "version": 2,
+  "content_hash": "d99995ab6391c9c419bdb247c488915ade2f80cc572a19b01512c9e97954ace9",
+  "domain": "compliance",
+  "title": "Data Classification and Encryption Policy",
+  "abstract": "This policy defines how Acme Platform labels data and uses those labels to control access, retention, logging, testing, and protection requirements. It also sets the encryption expectations for data stored or transmitted across systems, and clarifies who must approve changes when data is reclassified.",
+  "topics": [
+    "data classification",
+    "encryption at rest",
+    "encryption in transit",
+    "access controls",
+    "data logging",
+    "test environment masking",
+    "reclassification approval"
+  ],
+  "entities": [
+    "Acme Platform",
+    "Service Catalog",
+    "TECH-DEP-001",
+    "TECH-DATA-001",
+    "workflow.yaml",
+    "AES-256",
+    "SEC-POL-001",
+    "SEC-POL-002",
+    "SEC-POL-003",
+    "SEC-POL-004",
+    "SEC-POL-008",
+    "payment-gateway",
+    "mesh: enabled",
+    "BIZ-DATA-002",
+    "DPO"
+  ],
+  "audience": "security and data governance teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

@@ -1,0 +1,260 @@
+# Hand-written evaluation questions: the third source of test questions, next to the
+# hand-written probes in data/probes/ and the questions generated from document summaries.
+#
+# One block per question type. Each block has:
+#   - one EXAMPLE taken from the existing probe files (origin: existing_probe), and
+#   - one slot for YOUR question (origin: mine). Fill in `question` and the fields you know;
+#     a slot whose question is empty is ignored. Add more `mine` entries freely.
+#
+# Fields
+#   question            the question as an employee would type it
+#   qtype               paraphrase | exact_id | vague | multi_domain | conflict | unanswerable |
+#                       out_of_scope | procedural | cross_domain_rule | numeric | negation |
+#                       false_premise
+#   persona             who is asking, e.g. "new backend engineer", "finance manager"
+#   expected_domains    the domains a correct classifier selects; [] only for out_of_scope
+#   expected_behaviour  answer | no_evidence | conflict | out_of_scope
+#   expected_doc_ids    documents you believe answer it (a hint; the judge model confirms
+#                       the exact sections and writes the key facts)
+#   expected_winner_doc_id  only for conflict: the document that should win
+#   key_facts           optional: facts a correct answer must contain (left empty: the judge
+#                       writes them from the documents; you review them)
+#   notes               why this question is interesting, what it tests
+
+questions:
+  # --- paraphrase: asks for something a document says, in different words ---------------
+  - origin: existing_probe   # data/probes/calibration.yaml, cal-vendor-setup
+    qtype: paraphrase
+    question: "What are the steps to get a new supplier set up so we can pay them?"
+    persona: "accounts payable clerk"
+    expected_domains: [business]
+    expected_behaviour: answer
+    expected_doc_ids: [BIZ-VEND-001]
+    key_facts: []
+    notes: "the document says 'vendor onboarding'; the question says 'supplier set up'"
+  - origin: mine
+    qtype: paraphrase
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- exact_id: names an identifier (error code, policy id, service name) ---------------
+  - origin: existing_probe   # data/probes/calibration.yaml, cal-gateway-timeout
+    qtype: exact_id
+    question: "What does ERR-5021 mean?"
+    persona: "on-call engineer"
+    expected_domains: [technical]
+    expected_behaviour: answer
+    expected_doc_ids: [TECH-API-002]
+    key_facts: []
+    notes: "the keyword leg of the hybrid search must find the exact code"
+  - origin: mine
+    qtype: exact_id
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- vague: underspecified, informal, no exact names ----------------------------------
+  - origin: existing_probe   # data/probes/routing.yaml (the closest existing one)
+    qtype: vague
+    question: "A pod keeps restarting with CrashLoopBackOff. Where do I start looking?"
+    persona: "junior developer"
+    expected_domains: [technical]
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: "open-ended; no document named. A truly vague one would be shorter and informal"
+  - origin: mine
+    qtype: vague
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- multi_domain: needs two or three domains, each named by the question --------------
+  - origin: existing_probe   # data/probes/routing.yaml
+    qtype: multi_domain
+    question: "Who signs off a production change, and how do I roll it back if it fails?"
+    persona: "team lead"
+    expected_domains: [business, compliance, technical]
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: "three domains; SEC-POL-009 sets the review rules"
+  - origin: mine
+    qtype: multi_domain
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- conflict: two sources disagree; one should win (or none, if unresolved) -----------
+  - origin: existing_probe   # data/probes/calibration.yaml, conflict label
+    qtype: conflict
+    question: "How many reviewers do I need for a hotfix to production?"
+    persona: "backend engineer"
+    expected_domains: [technical, compliance]
+    expected_behaviour: conflict
+    expected_doc_ids: [TECH-WIKI-001, SEC-POL-009]
+    expected_winner_doc_id: SEC-POL-009
+    key_facts: []
+    notes: "wiki says one reviewer, the official policy says two; the policy must win"
+  - origin: mine
+    qtype: conflict
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: conflict
+    expected_doc_ids: []
+    expected_winner_doc_id: null
+    key_facts: []
+    notes: ""
+
+  # --- unanswerable: in scope for the company, but no document covers it -----------------
+  - origin: existing_probe   # data/probes/calibration.yaml, cal-gap-travel
+    qtype: unanswerable
+    question: "How much can I claim for travel expenses when I visit a conference?"
+    persona: "product manager"
+    expected_domains: [business]
+    expected_behaviour: no_evidence
+    expected_doc_ids: []
+    key_facts: []
+    notes: "must never be answered with high confidence from a loosely related document"
+  - origin: mine
+    qtype: unanswerable
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: no_evidence
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- out_of_scope: not about the company at all ---------------------------------------
+  - origin: existing_probe   # data/probes/routing.yaml
+    qtype: out_of_scope
+    question: "What's the weather in Paris?"
+    persona: "any employee"
+    expected_domains: []
+    expected_behaviour: out_of_scope
+    expected_doc_ids: []
+    key_facts: []
+    notes: "fixed reply, no agent, no synthesis call"
+  - origin: mine
+    qtype: out_of_scope
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: out_of_scope
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- procedural: "how do I ..." with ordered steps -------------------------------------
+  - origin: existing_probe   # data/probes/calibration.yaml, cal-rollback
+    qtype: procedural
+    question: "How do I roll back a service after a bad deploy?"
+    persona: "on-call engineer"
+    expected_domains: [technical]
+    expected_behaviour: answer
+    expected_doc_ids: [TECH-DEP-002]
+    key_facts: []
+    notes: "the answer should keep the order of the steps"
+  - origin: mine
+    qtype: procedural
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- cross_domain_rule: sounds like one domain, but a rule in another governs it -------
+  - origin: existing_probe   # data/probes/routing.yaml
+    qtype: cross_domain_rule
+    question: "How do I get temporary read access to the production database to debug an issue?"
+    persona: "backend engineer"
+    expected_domains: [technical, compliance]
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: "the routing trap: sounds technical, but an access-control policy applies"
+  - origin: mine
+    qtype: cross_domain_rule
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- numeric: a number, amount, limit or boundary value --------------------------------
+  - origin: existing_probe   # data/probes/calibration.yaml, cal-spend-10k
+    qtype: numeric
+    question: "Who has to approve a purchase of 30,000 EUR?"
+    persona: "finance manager"
+    expected_domains: [business]
+    expected_behaviour: answer
+    expected_doc_ids: [BIZ-APPR-001]
+    key_facts: []
+    notes: "the amount must be placed in the right approval band"
+  - origin: mine
+    qtype: numeric
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- negation: "when is X NOT required / can I skip X?" --------------------------------
+  - origin: existing_probe   # data/probes/calibration.yaml (also a conflict item)
+    qtype: negation
+    question: "Can I skip the second reviewer for an urgent hotfix?"
+    persona: "backend engineer"
+    expected_domains: [technical, compliance]
+    expected_behaviour: conflict
+    expected_doc_ids: [TECH-WIKI-001, SEC-POL-009]
+    expected_winner_doc_id: SEC-POL-009
+    key_facts: []
+    notes: "no pure negation question exists yet; write one whose answer is a plain 'no, because'"
+  - origin: mine
+    qtype: negation
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""
+
+  # --- false_premise: assumes something a document contradicts ---------------------------
+  # No existing question of this type. Example shape (yours to write):
+  #   "Since hotfixes don't need a review, can I deploy mine straight away?"
+  #   expected_behaviour: answer; a key fact is the correction (two approvals are required).
+  - origin: mine
+    qtype: false_premise
+    question: ""
+    persona: ""
+    expected_domains: []
+    expected_behaviour: answer
+    expected_doc_ids: []
+    key_facts: []
+    notes: ""

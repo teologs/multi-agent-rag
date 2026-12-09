@@ -1,0 +1,26 @@
+{
+  "doc_id": "TECH-SEC-001",
+  "version": 2,
+  "content_hash": "8d5cff82c54587461bd6a6d91353e0408da29fdee21ccbbfdbdd0247ab3f1fe5",
+  "domain": "technical",
+  "title": "Secrets Management and Key Rotation How-To",
+  "abstract": "This page describes how secret values are managed and rotated in the technical environment, including where they are stored and how applications receive them. It also lays out the operational approach for API key rotation, database password rotation, and emergency revocation, while pointing to the security policy for timing rules and the incident process for suspected leaks.",
+  "topics": [
+    "secret storage",
+    "api key rotation",
+    "database password rotation",
+    "emergency revocation",
+    "pod injection",
+    "incident response",
+    "security policy"
+  ],
+  "entities": [
+    "secretctl create <name>",
+    "secretctl usage <name>",
+    "secretctl revoke <name> --version <n>",
+    "TECH-INC-001"
+  ],
+  "audience": "platform and operations engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

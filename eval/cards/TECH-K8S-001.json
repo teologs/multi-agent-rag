@@ -1,0 +1,25 @@
+{
+  "doc_id": "TECH-K8S-001",
+  "version": 2,
+  "content_hash": "30c0274373d6717ebd49a200094cd7168dbeea5bdbe70bc9b16ab4a78631e670",
+  "domain": "technical",
+  "title": "Kubernetes Resource Limits and Autoscaling",
+  "abstract": "The document summarizes the standard Kubernetes settings used for service resource management and scaling. It explains the expected container requests and memory caps, how autoscaling is configured, and how health probes should behave so teams avoid throttling, outages, and misconfigured restarts.",
+  "topics": [
+    "container resource requests",
+    "memory limits",
+    "horizontal pod autoscaling",
+    "readiness probes",
+    "liveness probes",
+    "pod failure handling",
+    "cluster capacity"
+  ],
+  "entities": [
+    "Horizontal Pod Autoscaler",
+    "HPA",
+    "kubectl logs --previous"
+  ],
+  "audience": "platform and service owners",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

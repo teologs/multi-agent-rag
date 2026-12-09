@@ -1,0 +1,37 @@
+{
+  "doc_id": "CMP-DPIA-001",
+  "version": 2,
+  "content_hash": "f6c68d2f1f0968b363fadbe6bd6fe07c90a3a92b97c49fa365b6cf89dc1893ec",
+  "domain": "compliance",
+  "title": "Data Protection Impact Assessment Procedure",
+  "abstract": "This procedure explains how Acme Platform decides when a privacy impact assessment is needed for new or changed data processing, how that assessment is written and reviewed, and what must be recorded before launch. It establishes the screening triggers, the review and approval outcomes, and the ongoing recordkeeping and recheck requirements for processing activities that create significant privacy risk.",
+  "topics": [
+    "privacy risk assessment",
+    "personal data processing",
+    "screening and approval",
+    "residual risk review",
+    "recordkeeping and recertification",
+    "technical safeguards"
+  ],
+  "entities": [
+    "DPIA",
+    "GDPR",
+    "Acme Platform",
+    "BIZ-DATA-001",
+    "BIZ-DATA-002",
+    "Data Processing Request",
+    "DPO",
+    "SEC-POL-007",
+    "CMP-RET-001",
+    "SEC-POL-004",
+    "SEC-POL-003",
+    "SEC-POL-008",
+    "SEC-POL-001",
+    "BIZ-CAB-001",
+    "CAB",
+    "Head of Security"
+  ],
+  "audience": "workflow owners and compliance reviewers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

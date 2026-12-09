@@ -1,0 +1,26 @@
+{
+  "doc_id": "TECH-INC-001",
+  "version": 2,
+  "content_hash": "1a38bbb9cb7f130a838f8567268c44e23813b64205be4327833ab218cf581d84",
+  "domain": "technical",
+  "title": "Incident Response Runbook",
+  "abstract": "This runbook explains how the company classifies incidents, who takes key response roles, and what actions to take when an outage or security issue occurs. It also covers immediate stabilization, communication, evidence handling, and the follow-up review after the incident is resolved.",
+  "topics": [
+    "incident severity",
+    "response roles",
+    "outage handling",
+    "security incidents",
+    "post-incident review",
+    "incident communication"
+  ],
+  "entities": [
+    "SEV-1",
+    "SEV-2",
+    "SEV-3",
+    "TECH-DEP-002",
+    "trace_id"
+  ],
+  "audience": "incident responders",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

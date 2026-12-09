@@ -1,0 +1,43 @@
+{
+  "doc_id": "CMP-AUD-001",
+  "version": 2,
+  "content_hash": "971f1e07ffbca76842539cfe5378c37469964e6ae7cabf7954f156fda287b68a",
+  "domain": "compliance",
+  "title": "Audit Logging Standard",
+  "abstract": "This standard defines what counts as an audit event, what details each audit record must carry, and how audit logs are stored, protected, reviewed, and retained. It also settles which operational and security actions must leave an auditable trail, and how missing or failed audit logging is handled.",
+  "topics": [
+    "audit events",
+    "audit record content",
+    "log retention",
+    "log protection",
+    "access review",
+    "deployment tracking",
+    "secret operations",
+    "incident logging"
+  ],
+  "entities": [
+    "TECH-OBS-001",
+    "SEC-POL-001",
+    "TECH-CI-001",
+    "rollctl rollback",
+    "TECH-DEP-002",
+    "SEC-POL-004",
+    "secretctl",
+    "SEC-POL-002",
+    "SEC-POL-007",
+    "BIZ-APPR-001",
+    "BIZ-CAB-001",
+    "CMP-RET-001",
+    "CMP-DATA-001",
+    "trace_id",
+    "Security",
+    "Internal Audit",
+    "DPO",
+    "SEC-POL-006",
+    "SEC-POL-005",
+    "svc-template"
+  ],
+  "audience": "security, audit, and engineering teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

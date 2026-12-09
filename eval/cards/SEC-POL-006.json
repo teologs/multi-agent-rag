@@ -1,0 +1,36 @@
+{
+  "doc_id": "SEC-POL-006",
+  "version": 2,
+  "content_hash": "39b6faf32f6f97bcf601ce9ca4ba9b00726252a9eee726af756d85b541e944be",
+  "domain": "compliance",
+  "title": "Security Incident Response and Breach Notification Policy",
+  "abstract": "This policy explains how the company handles security incidents and personal data breaches, building on the standard incident runbook. It defines how events are classified, who must be notified, what containment and evidence-preservation steps are required, and when breach reporting and post-incident reviews must happen. It also covers recordkeeping, audit checks, funding for corrective work, and required exercise cadence.",
+  "topics": [
+    "security incident response",
+    "breach notification",
+    "personal data exposure",
+    "incident classification",
+    "evidence preservation",
+    "post-incident review",
+    "audit logs",
+    "tabletop exercises"
+  ],
+  "entities": [
+    "TECH-INC-001",
+    "SEV-2",
+    "SEV-1",
+    "secretctl revoke",
+    "SEC-POL-002",
+    "SEC-POL-004",
+    "trace_id",
+    "DPO",
+    "Legal",
+    "BIZ-COMM-001",
+    "CMP-AUD-001",
+    "BIZ-BUD-001",
+    "Head of Engineering"
+  ],
+  "audience": "security, legal, and compliance teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

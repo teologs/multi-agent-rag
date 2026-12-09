@@ -1,0 +1,26 @@
+{
+  "doc_id": "TECH-API-003",
+  "version": 2,
+  "content_hash": "69f94fb57a0c86ac7851673bf0ea2bfec9156eba41d6b82e2b745ff83c46e0e7",
+  "domain": "technical",
+  "title": "Rate Limiting and Throttling",
+  "abstract": "This document explains how the API gateway constrains incoming traffic to protect downstream services and describes the different quota levels for external and internal callers. It also covers what happens when a client exceeds its allowance, how to ask for a higher quota, and the failure behavior when the shared cache is unavailable.",
+  "topics": [
+    "rate limiting",
+    "throttling",
+    "API gateway quotas",
+    "HTTP 429 handling",
+    "quota increase requests",
+    "token bucket",
+    "shared cache failure"
+  ],
+  "entities": [
+    "HTTP 429",
+    "ERR-4291",
+    "Retry-After",
+    "PERF-ALERT-17"
+  ],
+  "audience": "platform and service owners",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

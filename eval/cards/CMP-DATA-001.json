@@ -1,0 +1,38 @@
+{
+  "doc_id": "CMP-DATA-001",
+  "version": 2,
+  "content_hash": "5a8d335cc9cb8e31ee4f5097339da9ea17d5207955214cae1b11d2387e1228e2",
+  "domain": "compliance",
+  "title": "Data Protection and Privacy Policy",
+  "abstract": "This policy explains how Acme Platform handles personal data under GDPR, from collection and storage to retention, access requests, vendor sharing and breach response. It sets the main privacy rules for employees and systems, including how personal data must be documented, protected and deleted, and who handles requests and approvals.",
+  "topics": [
+    "personal data handling",
+    "GDPR compliance",
+    "data retention",
+    "individual rights requests",
+    "privacy by design",
+    "vendor agreements",
+    "cross-border transfers",
+    "data breach response"
+  ],
+  "entities": [
+    "Acme Platform",
+    "General Data Protection Regulation (GDPR)",
+    "Data Protection Officer (DPO)",
+    "privacy queue",
+    "SEC-POL-007",
+    "TECH-DATA-001",
+    "CMP-RET-001",
+    "SEC-POL-004",
+    "SEC-POL-003",
+    "CMP-AUD-001",
+    "CMP-DPIA-001",
+    "BIZ-DATA-001",
+    "SEC-POL-001",
+    "SEC-POL-008",
+    "SEC-POL-006"
+  ],
+  "audience": "product and engineering teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

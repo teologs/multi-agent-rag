@@ -1,0 +1,33 @@
+{
+  "doc_id": "BIZ-MEMO-001",
+  "version": 2,
+  "content_hash": "67135291036d6b87976c40667e5f198a7fcc90cdbead02b9672e570b6b8e32cb",
+  "domain": "business",
+  "title": "Purchasing Approval Memo",
+  "abstract": "This memo defines how purchase requests at Acme Platform are approved based on the value of the purchase and who must sign off at each level. It also sets the handling flow for requests, urgent decisions, recordkeeping, and the rule that purchases cannot be split to avoid higher approval.",
+  "topics": [
+    "purchase approval levels",
+    "budget owner approval",
+    "purchase request process",
+    "urgent purchase handling",
+    "invoice matching",
+    "record retention",
+    "supplier checks"
+  ],
+  "entities": [
+    "Finance",
+    "Acme Platform",
+    "Team lead",
+    "Department head",
+    "Finance Director",
+    "CFO",
+    "purchase request form",
+    "approval portal",
+    "Internal Audit",
+    "BIZ-BUD-001",
+    "BIZ-VEND-001"
+  ],
+  "audience": "Finance staff and approvers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

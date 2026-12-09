@@ -1,0 +1,33 @@
+{
+  "doc_id": "BIZ-BUD-001",
+  "version": 2,
+  "content_hash": "47c637b792b07f2b5269d329f5dff60943410e541b5b557eb8f7c0c3b452e8db",
+  "domain": "business",
+  "title": "Budget Request Procedure",
+  "abstract": "This procedure explains when a team must ask for extra funding beyond its approved plan, and it distinguishes planned requests from urgent, unplanned ones. It also sets out what each request must contain, who reviews and approves it, how spending is tracked after approval, and how shared platform costs are charged back to teams.",
+  "topics": [
+    "budget requests",
+    "planned funding",
+    "unplanned funding",
+    "approval workflow",
+    "finance review",
+    "cost allocation",
+    "purchase orders",
+    "shared platform costs"
+  ],
+  "entities": [
+    "BIZ-APPR-001",
+    "BIZ-PLAN-001",
+    "BIZ-INTAKE-001",
+    "TECH-K8S-001",
+    "Finance Director",
+    "Finance Review",
+    "CFO",
+    "Finance",
+    "Kubernetes clusters",
+    "BIZ-TRAVEL-001"
+  ],
+  "audience": "team leads and finance staff",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

@@ -1,0 +1,110 @@
+# The quota table for `scripts/eval_data.py questions`: how many questions of each type to ask
+# the question model for, and which documents the special types are built from.
+#
+# The numbers are candidates before filtering and review. Some will be dropped (copied wording,
+# near-duplicates, a judge that disagrees), so the frozen set ends up smaller than the total.
+seed: 13   # fixes which documents the single-document questions get
+
+# Who is asking. Rotated per domain; `general` is for questions that belong to no domain.
+personas:
+  technical:
+    - "new backend engineer"
+    - "on-call engineer"
+    - "platform engineer"
+    - "junior developer"
+    - "engineering manager"
+  business:
+    - "finance manager"
+    - "project manager"
+    - "accounts payable clerk"
+    - "product manager"
+    - "operations lead"
+  compliance:
+    - "security officer"
+    - "support team lead"
+    - "data protection officer"
+    - "internal auditor"
+    - "new employee"
+  general:
+    - "any employee"
+    - "new employee"
+
+# Per domain: each number is asked once for every domain (technical, business, compliance).
+per_domain:
+  paraphrase: 4
+  exact_id: 3
+  vague: 2
+  procedural: 2
+  numeric: 2        # one more than the plain table: a number question often turns out unanswerable
+  negation: 1
+
+# Over the whole corpus.
+overall:
+  multi_domain: 10
+  conflict: 6
+  cross_domain_rule: 6
+  unanswerable: 6   # two per domain
+  false_premise: 3
+  out_of_scope: 4
+
+# Documents of a multi-domain question: every document belongs to another domain.
+# At least three sets combine business and compliance.
+multi_domain_sets:
+  - {id: md-vendor-spend, docs: [BIZ-APPR-001, SEC-POL-008], note: "paying for and vetting a supplier"}
+  - {id: md-new-workflow, docs: [BIZ-DATA-001, CMP-DPIA-001], note: "starting to process personal data"}
+  - {id: md-incident-owner, docs: [BIZ-OWN-001, SEC-POL-006], note: "who is called when security is breached"}
+  - {id: md-sla-incident, docs: [BIZ-SLA-001, TECH-INC-001], note: "customer promises and incident handling"}
+  - {id: md-cab-deploy, docs: [BIZ-CAB-001, TECH-DEP-001], note: "when a deployment may go ahead"}
+  - {id: md-audit-observability, docs: [TECH-OBS-001, CMP-AUD-001], note: "what is recorded and for how long"}
+  - {id: md-mesh-access, docs: [TECH-NET-001, SEC-POL-004], note: "who and what may call a service"}
+  - {id: md-customer-comms, docs: [BIZ-COMM-001, TECH-INC-001, SEC-POL-006], note: "telling customers about an outage or a breach"}
+  - {id: md-workflow-change, docs: [BIZ-DATA-002, TECH-DATA-001, CMP-DATA-001], note: "changing a data workflow"}
+  - {id: md-new-service, docs: [TECH-DEP-001, SEC-POL-001, BIZ-APPR-001], note: "launching a new service"}
+
+# Documents that disagree (found in data/probes/calibration.yaml and by reading the documents).
+# `winner` is the document an answer should rely on; no winner means it cannot be decided.
+conflict_pairs:
+  - id: cf-hotfix-reviewers
+    docs: [SEC-POL-009, TECH-WIKI-001]
+    winner: SEC-POL-009
+    note: "an official policy against a wiki page about how many people must approve a hotfix"
+  - id: cf-purchase-approval
+    docs: [BIZ-APPR-001, BIZ-MEMO-001]
+    winner: BIZ-APPR-001
+    note: "an older memo and a newer matrix give different approval levels for a purchase"
+  - id: cf-support-retention
+    docs: [CMP-RET-001, CMP-RET-002]
+    winner: null
+    note: "two official documents give different retention for a support record"
+
+# A question that sounds like the sibling document (technical or business) but a rule in the
+# governing document (compliance) decides it.
+cross_domain_pairs:
+  - id: xd-vendor
+    docs: [SEC-POL-008, BIZ-VEND-001]
+    note: "onboarding a supplier that will see company data"
+  - id: xd-legacy-rollback
+    docs: [SEC-POL-009, TECH-DEP-003]
+    note: "undoing a change on an old virtual machine (the wiki guide is silent about approval)"
+  - id: xd-rollback-approval
+    docs: [SEC-POL-009, TECH-DEP-002]
+    note: "undoing a production release and who must agree"
+  - id: xd-prod-database
+    docs: [SEC-POL-004, TECH-DB-001]
+    note: "looking at the live database to find a slow query"
+  - id: xd-copy-data
+    docs: [SEC-POL-003, TECH-API-001]
+    note: "keeping production request data while troubleshooting"
+  - id: xd-log-retention
+    docs: [CMP-AUD-001, TECH-LOG-001]
+    note: "how long a log can be used for an investigation"
+
+# One document each; the question must take for granted something the document contradicts.
+false_premise_docs: [SEC-POL-002, BIZ-VEND-001, CMP-RET-001]
+
+# What an out-of-scope question is about (one question per theme).
+out_of_scope_themes:
+  - "weather or sports"
+  - "personal, medical or relationship advice"
+  - "general knowledge or trivia"
+  - "writing a poem, a joke or code unrelated to the company"

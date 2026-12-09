@@ -1,0 +1,34 @@
+{
+  "doc_id": "BIZ-PLAN-001",
+  "version": 2,
+  "content_hash": "57370d05d4de6c9c143f7c20867f06c73f5e29e0f75303a26816ca862b921761",
+  "domain": "business",
+  "title": "Quarterly Planning Cycle",
+  "abstract": "This document describes how Acme Platform coordinates quarterly planning for projects, budget, capacity, and risk. It lays out the planning timeline, the inputs each team must provide, the approval rules, how delivery is tracked during the quarter, and how quarter-end results feed the next cycle.",
+  "topics": [
+    "quarterly planning",
+    "budget allocation",
+    "capacity planning",
+    "risk management",
+    "portfolio governance",
+    "project reporting",
+    "quarter close"
+  ],
+  "entities": [
+    "BIZ-INTAKE-001",
+    "BIZ-BUD-001",
+    "BIZ-OWN-001",
+    "BIZ-SLA-001",
+    "SEC-POL-005",
+    "BIZ-DATA-002",
+    "BIZ-VEND-001",
+    "BIZ-APPR-001",
+    "BIZ-CAB-001",
+    "Portfolio Board",
+    "Finance",
+    "CFO"
+  ],
+  "audience": "portfolio and planning stakeholders",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

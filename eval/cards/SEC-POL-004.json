@@ -1,0 +1,31 @@
+{
+  "doc_id": "SEC-POL-004",
+  "version": 2,
+  "content_hash": "6a6a4f1d44dc686c28a5f87c63ed0568dc52a260581a62f5c04d6a7987b73eb3",
+  "domain": "compliance",
+  "title": "Access Control Policy",
+  "abstract": "This policy defines how access to systems and data is granted, reviewed, and removed across the company. It establishes least-privilege access, strong authentication, role-based approvals, and special controls for production, restricted data, and service identities. It also sets the handling of access reviews, exceptions, and violations.",
+  "topics": [
+    "least privilege",
+    "role-based access",
+    "multi-factor authentication",
+    "production access",
+    "restricted data",
+    "joiner mover leaver",
+    "access reviews",
+    "service identities"
+  ],
+  "entities": [
+    "CMP-AUD-001",
+    "SEC-POL-001",
+    "SEC-POL-007",
+    "SEC-POL-008",
+    "TECH-NET-001",
+    "AuthorizationPolicy",
+    "SEC-POL-002",
+    "SEC-POL-006"
+  ],
+  "audience": "security and access management teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

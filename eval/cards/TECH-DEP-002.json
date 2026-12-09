@@ -1,0 +1,25 @@
+{
+  "doc_id": "TECH-DEP-002",
+  "version": 2,
+  "content_hash": "cbcbcb19dd33e6b50315ee237c6dd77b1028ea40c6e3f2f1495f160441974152",
+  "domain": "technical",
+  "title": "Canary Releases and Rollback Procedure",
+  "abstract": "The document explains how canary deployments are promoted in production and when they are automatically or manually rolled back. It also clarifies the conditions that trigger rollback, the steps for confirming recovery, and the expectation that database changes remain compatible so restores are not needed.",
+  "topics": [
+    "canary deployment",
+    "production traffic",
+    "automatic promotion",
+    "rollback conditions",
+    "readiness probes",
+    "incident records",
+    "database compatibility"
+  ],
+  "entities": [
+    "rollctl",
+    "SEV-2",
+    "TECH-INC-001"
+  ],
+  "audience": "release engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

@@ -1,0 +1,513 @@
+{
+  "domains": {
+    "technical": [
+      {
+        "title": "API Access Log Handling",
+        "topics": [
+          "API access logs",
+          "audit logs",
+          "central log store",
+          "incident investigation",
+          "log retention",
+          "privacy protection"
+        ]
+      },
+      {
+        "title": "API Error Codes Reference",
+        "topics": [
+          "API error handling",
+          "authentication failures",
+          "authorization failures",
+          "rate limiting",
+          "request retries",
+          "server errors",
+          "trace IDs"
+        ]
+      },
+      {
+        "title": "API Performance Troubleshooting Guide",
+        "topics": [
+          "API latency troubleshooting",
+          "cache hit rate",
+          "CPU throttling",
+          "database bottlenecks",
+          "distributed tracing",
+          "downstream timeouts",
+          "production safety",
+          "rate limiting"
+        ]
+      },
+      {
+        "title": "Canary Releases and Rollback Procedure",
+        "topics": [
+          "automatic promotion",
+          "canary deployment",
+          "database compatibility",
+          "incident records",
+          "production traffic",
+          "readiness probes",
+          "rollback conditions"
+        ]
+      },
+      {
+        "title": "Continuous Integration Standards",
+        "topics": [
+          "api versioning",
+          "branching strategy",
+          "build performance",
+          "code review",
+          "container image scanning",
+          "continuous integration",
+          "dependency scanning",
+          "pull request checks"
+        ]
+      },
+      {
+        "title": "Database Connection Pooling and Slow Query Runbook",
+        "topics": [
+          "connection pool sizing",
+          "database indexing",
+          "long-running transactions",
+          "production escalation",
+          "read replica routing",
+          "slow query analysis"
+        ]
+      },
+      {
+        "title": "Hotfix Tips from the Platform Team",
+        "topics": [
+          "canary deployment",
+          "code review",
+          "hotfix process",
+          "incident communication",
+          "production rollout",
+          "rollback response"
+        ]
+      },
+      {
+        "title": "Implementing a Data Processing Workflow",
+        "topics": [
+          "batch processing",
+          "data processing workflow",
+          "dead letter handling",
+          "delivery semantics",
+          "privacy tagging",
+          "streaming processing",
+          "workflow deployment"
+        ]
+      },
+      {
+        "title": "Incident Response Runbook",
+        "topics": [
+          "incident communication",
+          "incident severity",
+          "outage handling",
+          "post-incident review",
+          "response roles",
+          "security incidents"
+        ]
+      },
+      {
+        "title": "Kubernetes Resource Limits and Autoscaling",
+        "topics": [
+          "cluster capacity",
+          "container resource requests",
+          "horizontal pod autoscaling",
+          "liveness probes",
+          "memory limits",
+          "pod failure handling",
+          "readiness probes"
+        ]
+      },
+      {
+        "title": "Legacy VM Deployment Guide (wiki)",
+        "topics": [
+          "legacy service release",
+          "load balancer registration",
+          "manual rollback",
+          "operations support",
+          "virtual machine deployment"
+        ]
+      },
+      {
+        "title": "Microservice Deployment Process",
+        "topics": [
+          "CI pipeline",
+          "microservice deployment",
+          "production monitoring",
+          "rollback procedure",
+          "security compliance",
+          "service registration",
+          "staged rollout"
+        ]
+      },
+      {
+        "title": "Observability: Logging, Metrics and Alerts",
+        "topics": [
+          "alerting policy",
+          "error budget",
+          "on-call paging",
+          "Prometheus metrics",
+          "service level objectives",
+          "service metrics",
+          "structured logging"
+        ]
+      },
+      {
+        "title": "Rate Limiting and Throttling",
+        "topics": [
+          "API gateway quotas",
+          "HTTP 429 handling",
+          "quota increase requests",
+          "rate limiting",
+          "shared cache failure",
+          "throttling",
+          "token bucket"
+        ]
+      },
+      {
+        "title": "Secrets Management and Key Rotation How-To",
+        "topics": [
+          "api key rotation",
+          "database password rotation",
+          "emergency revocation",
+          "incident response",
+          "pod injection",
+          "secret storage",
+          "security policy"
+        ]
+      },
+      {
+        "title": "Service Mesh and mTLS Configuration",
+        "topics": [
+          "authorization policy",
+          "certificate rotation",
+          "mutual TLS",
+          "service mesh",
+          "troubleshooting connectivity"
+        ]
+      }
+    ],
+    "business": [
+      {
+        "title": "Approval Matrix for Spend and Risk",
+        "topics": [
+          "approval workflow",
+          "audit recordkeeping",
+          "data protection review",
+          "delegation and escalation",
+          "risk-based approvals",
+          "spend thresholds",
+          "vendor approval"
+        ]
+      },
+      {
+        "title": "Budget Request Procedure",
+        "topics": [
+          "approval workflow",
+          "budget requests",
+          "cost allocation",
+          "finance review",
+          "planned funding",
+          "purchase orders",
+          "shared platform costs",
+          "unplanned funding"
+        ]
+      },
+      {
+        "title": "Business Owner Sign-off for Changes to Existing Data Processing Workflows",
+        "topics": [
+          "annual recertification",
+          "business owner sign-off",
+          "change classification",
+          "data processing workflow changes",
+          "DPO screening",
+          "workflow retirement"
+        ]
+      },
+      {
+        "title": "Business Owner Sign-off for New Data Processing Workflows",
+        "topics": [
+          "business owner sign-off",
+          "change approval",
+          "data processing approvals",
+          "data retention",
+          "privacy review",
+          "production release",
+          "security review"
+        ]
+      },
+      {
+        "title": "Change Advisory Board Rules and Schedule",
+        "topics": [
+          "audit records",
+          "CAB membership",
+          "change approval",
+          "change freeze",
+          "meeting schedule",
+          "production release governance",
+          "rollback planning"
+        ]
+      },
+      {
+        "title": "Customer Impact Communication",
+        "topics": [
+          "customer communications",
+          "data breach notification",
+          "enterprise customer outreach",
+          "incident notifications",
+          "planned change announcements",
+          "post incident summaries",
+          "status page updates"
+        ]
+      },
+      {
+        "title": "Project Intake Process",
+        "topics": [
+          "budget planning",
+          "business ownership",
+          "change advisory board",
+          "data processing review",
+          "portfolio board triage",
+          "project intake",
+          "service catalog"
+        ]
+      },
+      {
+        "title": "Purchasing Approval Memo",
+        "topics": [
+          "budget owner approval",
+          "invoice matching",
+          "purchase approval levels",
+          "purchase request process",
+          "record retention",
+          "supplier checks",
+          "urgent purchase handling"
+        ]
+      },
+      {
+        "title": "Quarterly Planning Cycle",
+        "topics": [
+          "budget allocation",
+          "capacity planning",
+          "portfolio governance",
+          "project reporting",
+          "quarter close",
+          "quarterly planning",
+          "risk management"
+        ]
+      },
+      {
+        "title": "Service Level Agreement Tiers",
+        "topics": [
+          "availability measurement",
+          "availability promises",
+          "change approval",
+          "error budget management",
+          "incident response",
+          "service credits",
+          "service tiering"
+        ]
+      },
+      {
+        "title": "Service Ownership and Escalation Paths",
+        "topics": [
+          "business approvals",
+          "catalog governance",
+          "escalation paths",
+          "facilities support",
+          "incident response",
+          "on-call rotation",
+          "security reviews",
+          "service ownership"
+        ]
+      },
+      {
+        "title": "Vendor Onboarding Process",
+        "topics": [
+          "approval workflow",
+          "data protection",
+          "due diligence",
+          "finance setup",
+          "record retention",
+          "risk tiering",
+          "vendor offboarding",
+          "vendor onboarding"
+        ]
+      }
+    ],
+    "compliance": [
+      {
+        "title": "Access Control Policy",
+        "topics": [
+          "access reviews",
+          "joiner mover leaver",
+          "least privilege",
+          "multi-factor authentication",
+          "production access",
+          "restricted data",
+          "role-based access",
+          "service identities"
+        ]
+      },
+      {
+        "title": "API Security Standard",
+        "topics": [
+          "API authentication",
+          "authorisation scopes",
+          "log redaction",
+          "personal data handling",
+          "production troubleshooting",
+          "rate limiting",
+          "service-to-service security",
+          "TLS and mTLS"
+        ]
+      },
+      {
+        "title": "Audit Logging Standard",
+        "topics": [
+          "access review",
+          "audit events",
+          "audit record content",
+          "deployment tracking",
+          "incident logging",
+          "log protection",
+          "log retention",
+          "secret operations"
+        ]
+      },
+      {
+        "title": "Data Classification and Encryption Policy",
+        "topics": [
+          "access controls",
+          "data classification",
+          "data logging",
+          "encryption at rest",
+          "encryption in transit",
+          "reclassification approval",
+          "test environment masking"
+        ]
+      },
+      {
+        "title": "Data Protection and Privacy Policy",
+        "topics": [
+          "cross-border transfers",
+          "data breach response",
+          "data retention",
+          "GDPR compliance",
+          "individual rights requests",
+          "personal data handling",
+          "privacy by design",
+          "vendor agreements"
+        ]
+      },
+      {
+        "title": "Data Protection Impact Assessment Procedure",
+        "topics": [
+          "personal data processing",
+          "privacy risk assessment",
+          "recordkeeping and recertification",
+          "residual risk review",
+          "screening and approval",
+          "technical safeguards"
+        ]
+      },
+      {
+        "title": "Data Retention Schedule",
+        "topics": [
+          "audit evidence",
+          "backup expiry",
+          "compliance review",
+          "data retention",
+          "deletion rules",
+          "DPO approval",
+          "legal hold"
+        ]
+      },
+      {
+        "title": "Production Change and Deployment Compliance Policy",
+        "topics": [
+          "audit evidence",
+          "deployment approval",
+          "exception handling",
+          "privacy screening",
+          "production change compliance",
+          "rollback readiness",
+          "security review",
+          "separation of duties"
+        ]
+      },
+      {
+        "title": "Production Change Approval Standard",
+        "topics": [
+          "approval exceptions",
+          "audit evidence",
+          "code owner review",
+          "compliance gate",
+          "hotfix handling",
+          "production change approval"
+        ]
+      },
+      {
+        "title": "Secrets Management Policy",
+        "topics": [
+          "access control",
+          "audit logging",
+          "compliance gate",
+          "incident response",
+          "secret rotation",
+          "secret scanning",
+          "secret storage"
+        ]
+      },
+      {
+        "title": "Security Incident Response and Breach Notification Policy",
+        "topics": [
+          "audit logs",
+          "breach notification",
+          "evidence preservation",
+          "incident classification",
+          "personal data exposure",
+          "post-incident review",
+          "security incident response",
+          "tabletop exercises"
+        ]
+      },
+      {
+        "title": "Support Records Retention Standard",
+        "topics": [
+          "audit logging",
+          "backup expiration",
+          "customer deletion requests",
+          "customer support access controls",
+          "personal data handling",
+          "support record retention",
+          "ticket deletion process"
+        ]
+      },
+      {
+        "title": "Third-Party Risk Management Policy",
+        "topics": [
+          "contract safeguards",
+          "record retention",
+          "risk tiers",
+          "software dependencies",
+          "third-party risk",
+          "vendor access control",
+          "vendor due diligence"
+        ]
+      },
+      {
+        "title": "Vulnerability Management Policy",
+        "topics": [
+          "build and release blocking",
+          "exception handling",
+          "remediation deadlines",
+          "security reporting",
+          "severity classification",
+          "vulnerability scanning"
+        ]
+      }
+    ]
+  }
+}

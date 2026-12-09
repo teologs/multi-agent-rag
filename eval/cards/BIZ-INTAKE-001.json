@@ -1,0 +1,37 @@
+{
+  "doc_id": "BIZ-INTAKE-001",
+  "version": 2,
+  "content_hash": "9adf840aa6c3c15d18a7ebb22f1d5ffbf50930371acf87ec5cc2fadf476ccf63",
+  "domain": "business",
+  "title": "Project Intake Process",
+  "abstract": "This document defines how new projects are submitted, screened, and prioritized before work can begin. It explains what information the intake request must include, who decides the outcome, and how accepted projects move into planning, budgeting, and change control.",
+  "topics": [
+    "project intake",
+    "portfolio board triage",
+    "business ownership",
+    "service catalog",
+    "data processing review",
+    "budget planning",
+    "change advisory board"
+  ],
+  "entities": [
+    "BIZ-PLAN-001",
+    "Service Catalog",
+    "BIZ-DATA-001",
+    "BIZ-VEND-001",
+    "BIZ-APPR-001",
+    "BIZ-BUD-001",
+    "BIZ-CAB-001",
+    "TECH-CI-001",
+    "TECH-DEP-001",
+    "CMP-DPIA-001",
+    "Portfolio Board",
+    "business owner",
+    "delivery team",
+    "project portal",
+    "DPO"
+  ],
+  "audience": "project requesters and portfolio managers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

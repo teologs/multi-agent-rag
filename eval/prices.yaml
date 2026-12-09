@@ -1,0 +1,12 @@
+# Prices in US dollars per 1M tokens, standard processing, edited by hand.
+# Source: the OpenAI API pricing page, read on 2026-12-09. Reasoning tokens are part of the output
+# tokens. Cached-input discounts are ignored, so the estimates are an upper bound.
+# A model id the provider reports with a date suffix (gpt-5.4-nano-2026-03-17) uses the entry
+# of its longest matching prefix.
+as_of: 2026-12-09
+models:
+  gpt-5-nano: {input: 0.05, output: 0.40}
+  gpt-5.4-nano: {input: 0.20, output: 1.25}
+  gpt-5.4-mini: {input: 0.75, output: 4.50}
+  gpt-5.4: {input: 2.50, output: 15.00}  # up to 272K input tokens
+  gpt-4.1-mini: {input: 0.40, output: 1.60}

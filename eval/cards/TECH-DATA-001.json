@@ -1,0 +1,26 @@
+{
+  "doc_id": "TECH-DATA-001",
+  "version": 2,
+  "content_hash": "844d337734e29a1a490cb97e8d0f80765bfc00f7bb9c711d738ad3bff613c5f3",
+  "domain": "technical",
+  "title": "Implementing a Data Processing Workflow",
+  "abstract": "This document explains how to build and operate a data processing workflow that moves data through ingest, transform, and publish stages. It settles the main design and runtime rules for batch and streaming workflows, including dataset declaration, privacy tagging, failure handling, delivery behavior, and deployment approval requirements.",
+  "topics": [
+    "data processing workflow",
+    "batch processing",
+    "streaming processing",
+    "privacy tagging",
+    "dead letter handling",
+    "workflow deployment",
+    "delivery semantics"
+  ],
+  "entities": [
+    "workflow.yaml",
+    "pii: true",
+    "Kafka",
+    "TECH-DEP-001"
+  ],
+  "audience": "data engineering team",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

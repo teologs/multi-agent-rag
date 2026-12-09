@@ -1,0 +1,32 @@
+{
+  "doc_id": "SEC-POL-008",
+  "version": 2,
+  "content_hash": "76ddecfb69c1019aebc9c3fed165e54d201cccf2c40429aeb013dcb719f5d3b8",
+  "domain": "compliance",
+  "title": "Third-Party Risk Management Policy",
+  "abstract": "This policy explains how Acme Platform evaluates and manages security, privacy, and operational risk from outside suppliers, including service providers and software dependencies. It defines the risk tiers, required evidence, contract protections, access controls, monitoring, and record retention that the vendor review process must follow.",
+  "topics": [
+    "third-party risk",
+    "vendor due diligence",
+    "risk tiers",
+    "contract safeguards",
+    "vendor access control",
+    "software dependencies",
+    "record retention"
+  ],
+  "entities": [
+    "Acme Platform",
+    "BIZ-VEND-001",
+    "SOC 2 Type II",
+    "ISO 27001",
+    "SEC-POL-007",
+    "DPA",
+    "CMP-DATA-001",
+    "SEC-POL-006",
+    "SEC-POL-004",
+    "SEC-POL-001"
+  ],
+  "audience": "compliance and vendor management teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

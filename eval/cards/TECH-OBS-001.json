@@ -1,0 +1,30 @@
+{
+  "doc_id": "TECH-OBS-001",
+  "version": 2,
+  "content_hash": "77d74125d1a537327f3fdb615a57e6ca4e4e60af148bd6926d91b57dfb021348",
+  "domain": "technical",
+  "title": "Observability: Logging, Metrics and Alerts",
+  "abstract": "This document defines the company’s observability baseline for services, covering how logs and metrics must be emitted and which service targets are used for availability and latency. It also establishes the alert conditions that trigger paging or team notifications, and how error budget usage affects feature releases.",
+  "topics": [
+    "structured logging",
+    "service metrics",
+    "Prometheus metrics",
+    "service level objectives",
+    "error budget",
+    "alerting policy",
+    "on-call paging"
+  ],
+  "entities": [
+    "trace_id",
+    "service",
+    "level",
+    "/metrics",
+    "Prometheus",
+    "PERF-ALERT-17",
+    "PERF-ALERT-22",
+    "INFRA-ALERT-03"
+  ],
+  "audience": "engineering teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

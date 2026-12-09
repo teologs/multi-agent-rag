@@ -1,0 +1,30 @@
+{
+  "doc_id": "TECH-API-002",
+  "version": 2,
+  "content_hash": "17a3c40a7a927375e765a28de4e3ff59daf1c4d4f9482fe0b52fb58f71f9de9c",
+  "domain": "technical",
+  "title": "API Error Codes Reference",
+  "abstract": "This reference explains the standard error response format used by the platform APIs and summarizes the main classes of failures developers may see, including authentication, authorization, throttling, server, timeout, and overload cases. It also clarifies when clients may retry requests and how trace IDs are used to investigate failures with support or on-call teams.",
+  "topics": [
+    "API error handling",
+    "authentication failures",
+    "authorization failures",
+    "rate limiting",
+    "server errors",
+    "request retries",
+    "trace IDs"
+  ],
+  "entities": [
+    "ERR-xxxx",
+    "trace_id",
+    "ERR-4010",
+    "ERR-4031",
+    "ERR-4291",
+    "ERR-5001",
+    "ERR-5021",
+    "ERR-5030"
+  ],
+  "audience": "API developers and support engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

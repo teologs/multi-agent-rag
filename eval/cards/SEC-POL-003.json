@@ -1,0 +1,43 @@
+{
+  "doc_id": "SEC-POL-003",
+  "version": 2,
+  "content_hash": "6731bdb78c9c04241922311c1c906995161182163f6d2de1ba2e95b4ed3ced0d",
+  "domain": "compliance",
+  "title": "API Security Standard",
+  "abstract": "This standard defines the security requirements for APIs on the Acme Platform, covering how they must authenticate callers, protect traffic, limit abuse, and handle sensitive data in logs. It also explains the approved way to investigate production problems without weakening protections, and notes the security review and finding-tracking policies used to verify compliance.",
+  "topics": [
+    "API authentication",
+    "authorisation scopes",
+    "service-to-service security",
+    "TLS and mTLS",
+    "rate limiting",
+    "production troubleshooting",
+    "log redaction",
+    "personal data handling"
+  ],
+  "entities": [
+    "Acme Platform",
+    "TECH-API-001",
+    "OAuth 2.0",
+    "ERR-4010",
+    "ERR-4031",
+    "TECH-API-002",
+    "mTLS",
+    "AuthorizationPolicy",
+    "TECH-NET-001",
+    "TLS 1.2",
+    "SEC-POL-007",
+    "TECH-API-003",
+    "PERF-ALERT-17",
+    "trace_id",
+    "DPO",
+    "CMP-RET-001",
+    "SEC-POL-004",
+    "ERR-4291",
+    "SEC-POL-001",
+    "SEC-POL-005"
+  ],
+  "audience": "API owners and operators",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

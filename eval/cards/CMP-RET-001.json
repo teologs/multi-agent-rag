@@ -1,0 +1,31 @@
+{
+  "doc_id": "CMP-RET-001",
+  "version": 2,
+  "content_hash": "f199d4ece7c94f416cda58c2f0f9faaf249cac41e0962f28b822ee0c30d2cc36",
+  "domain": "compliance",
+  "title": "Data Retention Schedule",
+  "abstract": "This schedule defines how long different kinds of company data may be retained, when deletion starts, and which exceptions can pause or override deletion. It also sets out where retention must be recorded, how automatic deletion and backup expiry work, and what evidence and approvals are needed for holds, reviews, and any longer retention.",
+  "topics": [
+    "data retention",
+    "deletion rules",
+    "legal hold",
+    "backup expiry",
+    "audit evidence",
+    "DPO approval",
+    "compliance review"
+  ],
+  "entities": [
+    "CMP-DATA-001",
+    "BIZ-DATA-001",
+    "orders-api",
+    "payment-gateway",
+    "CMP-AUD-001",
+    "SEC-POL-008",
+    "SEC-POL-006",
+    "BIZ-DATA-002",
+    "CMP-DPIA-001"
+  ],
+  "audience": "compliance and data governance teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

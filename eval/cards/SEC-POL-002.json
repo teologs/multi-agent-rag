@@ -1,0 +1,31 @@
+{
+  "doc_id": "SEC-POL-002",
+  "version": 2,
+  "content_hash": "f4ef31a10dd339461d91f8bf37f9335227446cfd631822ef25f02d33cc4500b1",
+  "domain": "compliance",
+  "title": "Secrets Management Policy",
+  "abstract": "This policy defines how the company classifies, stores, rotates, detects, and responds to secrets such as keys, tokens, passwords, and certificates. It also sets ownership, access, scanning, audit, and escalation rules so leaked or overdue secrets are handled consistently and can block releases when needed.",
+  "topics": [
+    "secret storage",
+    "secret rotation",
+    "secret scanning",
+    "incident response",
+    "access control",
+    "audit logging",
+    "compliance gate"
+  ],
+  "entities": [
+    "secretctl",
+    "TECH-SEC-001",
+    "SEC-POL-003",
+    "TECH-NET-001",
+    "SEC-POL-004",
+    "TECH-INC-001",
+    "SEC-POL-006",
+    "CMP-AUD-001",
+    "SEC-POL-001"
+  ],
+  "audience": "security and engineering teams",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

@@ -1,0 +1,32 @@
+{
+  "doc_id": "TECH-DEP-001",
+  "version": 2,
+  "content_hash": "f030f8d04df96ece5259dc9040bee1785f56290b5018cb067784c2ddb14c6505",
+  "domain": "technical",
+  "title": "Microservice Deployment Process",
+  "abstract": "This document describes the standard release flow for adding a new microservice to the Acme Platform, from service registration and repository setup through build, testing, security checks, staged rollout, and post-deployment monitoring. It settles the required pipeline gates, deployment behavior, and rollback approach for production Kubernetes services.",
+  "topics": [
+    "microservice deployment",
+    "service registration",
+    "CI pipeline",
+    "security compliance",
+    "staged rollout",
+    "production monitoring",
+    "rollback procedure"
+  ],
+  "entities": [
+    "Acme Platform",
+    "Service Catalog",
+    "SVC-REG",
+    "svc-template",
+    "Dockerfile",
+    "Helm",
+    "CI",
+    "staging",
+    "imgscan",
+    "TECH-DEP-002"
+  ],
+  "audience": "service owners and platform engineers",
+  "card_model": "gpt-5.4-mini",
+  "flags": []
+}

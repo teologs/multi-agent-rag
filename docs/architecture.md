@@ -55,6 +55,9 @@ sequenceDiagram
     A-->>C: 200 / 503 / 504
 ```
 
+- The pipeline of a run (which RAG techniques its steps use) is a named preset, resolved once by
+  `Orchestrator.run` and passed to every node as LangGraph runtime context; see the section on RAG
+  pipeline presets in the README.
 - Everything after the classifier runs under the request time limit (`REQUEST_TIMEOUT_S`, 504); each
   agent also has its own (`AGENT_TIMEOUT_S`, status `timeout`).
 - A question outside every domain gets a fixed reply with no further model call.
@@ -120,6 +123,14 @@ parameter of the contract fixture, and set `VECTOR_BACKEND`. Nothing above the i
 - **Escalation** is a pure decision table: no evidence, low confidence, or a policy conflict opens
   one ticket per query, domain and reason, with the domain's contact. A failed domain is a system
   fault, not a knowledge gap, so it opens no ticket; the answer names it instead.
+- **Learning from feedback.** A per-domain verdict moves that domain's reliability weight only; an
+  overall rating without verdicts is spread over the domains that were cited. A "down" rating that
+  names a missing domain changes no weight (the missing domain is the stated reason, the agents
+  that answered were not at fault) and only raises that domain's routing bias.
+- **Fallback rate** (`fallback_model_rate` of `GET /metrics`) is the share of queries in which a
+  fallback model answered at least one model call after the primary failed. The chain tags every
+  fallback model, and the usage recorder counts the calls that carry the tag; model names are not
+  compared, because one model id may be both a role's primary and the fallback.
 
 ## 7. Error policy and status codes
 
@@ -156,6 +167,7 @@ concurrent writers to one document get distinct versions and exactly one stays a
 | `tests/contract` | one suite every store implementation passes; the OpenAPI snapshot |
 | `tests/integration` | the real Postgres: transactions, locks, metrics SQL |
 | `tests/live` | the real models: a cited answer, a hidden instruction in a document is not followed |
+| `tests/flow/test_pipeline_flows.py` | every preset's path, calls, queries and degradation on scripted models |
 | evaluation | `poe eval-routing`, `eval_probes.py` (hit@5 per domain), `poe calibrate` (confidence thresholds and conflict detection), and the notebook's scenario run |
 
 ## 10. SOLID and the patterns used
@@ -167,7 +179,7 @@ concurrent writers to one document get distinct versions and exactly one stays a
 | Liskov | every store passes the same contract suite |
 | Interface segregation | `Retriever`, `DocumentStore`, `QueryLogWriter` vs `QueryLogRepository`, `WeightReader` vs `WeightRepository` |
 | Dependency inversion | the orchestrator receives an `OrchestratorDeps`; concrete objects are built only in `wiring.py` |
-| Strategy | `VectorStoreManager`; `RoutingHints` and `WeightProvider` are small strategies too |
+| Strategy | `VectorStoreManager`; `RoutingHints` and `WeightProvider`; the RAG steps (`QueryTransformer`, `RelevanceFilter`, `Reranker` in `strategies/`) behind the flags of a preset, found through a registry; an optional step falls back to its no-op (`strategies/degrade.py`) |
 | Factory | `build_domain_agent`, `get_structured_model`, the `create_*` functions of `wiring.py` |
 | Proxy (lazy) | `LazyVectorStore`, `LazyPool`: nothing connects until first use, so the API starts while Postgres is down |
 | Chain of responsibility | the model fallback chain: primary, same-provider fallback, optional second provider |

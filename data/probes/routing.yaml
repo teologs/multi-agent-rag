@@ -60,7 +60,7 @@
   expected: [technical, compliance]
 - id: multi-signoff-rollback
   question: "Who signs off a production change, and how do I roll it back if it fails?"
-  expected: [business, compliance, technical]  # relabelled in It10: SEC-POL-009 sets the review rules
+  expected: [business, compliance, technical]  # relabelled: SEC-POL-009 sets the review rules
 - id: multi-sla-incident
   question: "What does our SLA say about incident response times, and how do I declare an incident?"
   expected: [business, technical]

@@ -66,15 +66,22 @@ uv run poe dev               # API with auto-reload on http://localhost:8000
 | `uv run poe calibrate` | run the labelled questions and print the confidence thresholds and the conflict-detection report |
 | `uv run poe eval-routing` | score the classifier on `data/probes/routing.yaml` |
 | `uv run python scripts/eval_probes.py` | hit@5 of the retrieval probes per domain |
-| `uv run python scripts/ask.py "..." [--debug] [--json]` | ask the whole system from the command line |
+| `uv run python scripts/ask.py "..." [--debug] [--json] [--preset NAME]` | ask the whole system from the command line (optionally under a RAG pipeline preset) |
 | `uv run python scripts/kb.py ...` | add, list, show, retire, delete documents; prune old query logs |
+| `uv run poe eval -- --profiles default,b-nano --split dev` | run the system on a question set under each profile of `eval/profiles.yaml`, write reports and one comparison table (`--dry-run` shows the cost estimate; over $5 needs `--yes`) |
+| `uv run poe eval -- --profiles rag-graded,rag-naive,rag-rerank --split dev --name rag-presets` | compare RAG pipeline presets (see [RAG pipeline presets](#rag-pipeline-presets)); `--name` keeps an earlier comparison file |
+| `uv run poe eval-noise` / `baseline` / `regress` | the noise floor (3 runs), the committed baseline, the regression gate (exit 1 on a regression, 2 when the baseline is not comparable) |
+| `uv run poe judge-check` | how well the answer judge agrees with your hand labels in `eval/judge_check.yaml` |
 | `uv run poe notebook` / `notebook-html` | execute the demo notebook in place / export `docs/demo.html` |
 | `uv run poe reset-db` | **deletes** the database volume |
 
 Test layers: `tests/unit` (pure logic with fakes), `tests/flow` (the real graphs on scripted
 models), `tests/contract` (one suite every store implementation must pass), `tests/integration`
 (Postgres), `tests/live` (real models). Prompt and OpenAPI snapshots live in `tests/snapshots/`;
-after an intended change run `UPDATE_SNAPSHOTS=1 uv run pytest tests/unit/test_prompt_snapshots.py
+when a prompt snapshot test fails, review the diff, update the snapshot, run `poe regress`, and
+update the baseline (`poe baseline`) in the same commit if it passes or improves. Evaluation runs
+use no query log, no tickets and neutral weights, so they leave nothing in the database. After an
+intended change run `UPDATE_SNAPSHOTS=1 uv run pytest tests/unit/test_prompt_snapshots.py
 tests/contract/test_openapi_snapshot.py` and review the diff.
 
 ## The demo
@@ -109,25 +116,82 @@ patterns used, upgrade paths and security notes.
 | Versioned documents with an atomic switch | old citations keep resolving; one active version is a database rule | overwriting in place |
 | Reasoning effort per model role, chosen from measurements | speed and answer-checking quality trade off; see the numbers below | each model's default |
 
+## RAG pipeline presets
+
+Each RAG technique sits behind a flag (`rag_system/pipeline.py`), and a **preset** is a named
+set of flags. The graph has one shape for every preset; the strategy behind each flag decides what
+a step does (`rag_system/strategies/`). The default preset is `graded`: hybrid search, an LLM
+relevance check, a widened retry, then the answer. Everything else is opt-in and off by default.
+
+| Preset | What it does | Extra model calls per sub-question |
+|---|---|---|
+| `graded` (default) | hybrid search (dense + keyword), LLM grader, one widened retry, conflict check | the baseline: grade + generate |
+| `naive_2step` | dense search only, fixed k=4, no grading, no retry, no conflict check | -1 (no grader) |
+| `hybrid_2step` | the same with hybrid search | -1 |
+| `merged` | grading and answering in one call; an `insufficient` verdict triggers the same widened retry, then `no_evidence` | -1 |
+| `merged_simple` | `merged` only for sub-questions the classifier labelled `simple`; separate grading otherwise | -1 for simple ones |
+| `rewrite` | an LLM rewrites a sub-question the classifier marked **vague** into 1-3 precise search queries; all are searched, lists fused by reciprocal rank fusion; the original is always one of them and a rewrite that loses an identifier is dropped | +1 for vague questions only |
+| `hyde` | the LLM writes a short hypothetical answer; its embedding drives a dense-only search next to the normal search on the question, so the keyword leg still uses the user's words | +1 |
+| `rerank` | fetches 3x the chunks and lets an LLM order them, keeping the best k | +1 |
+| `full` | `rewrite` + `rerank` | +1 or +2 |
+
+- **Never fails a request.** A rewrite, HyDE or rerank step that raises or exceeds
+  `STRATEGY_TIMEOUT_S` falls back to its no-op; the trace (`debug.traces.<domain>.degraded`,
+  `debug.degraded`) and the query log (`domains.<domain>.degraded`) say so.
+- **Recorded.** `debug.pipeline` has the preset and its flags, `debug.traces.<domain>.queries` every
+  query searched (and `transform` a phrase on what the rewrite did), and the query log stores the
+  preset name.
+- **Choosing one.** `PIPELINE_PRESET` sets the default; `POST /query` accepts `"preset": "<name>"`
+  (an unknown name is a 422 that lists the valid ones; flags themselves are not accepted over
+  HTTP); `scripts/ask.py --preset NAME` and the `pipeline_preset` key of an evaluation profile do
+  the same.
+- **Comparing.** `eval/profiles.yaml` has one profile per preset (`rag-naive`, `rag-hybrid`,
+  `rag-graded`, `rag-merged`, `rag-merged-simple`, `rag-rewrite`, `rag-hyde`, `rag-rerank`,
+  `rag-full`), each the `default` profile plus the preset. Put `rag-graded` first, because the
+  comparison table shows deltas against the first profile and marks one only when it exceeds twice
+  the measured noise:
+
+  ```bash
+  uv run poe eval -- --profiles rag-graded,rag-naive,rag-hybrid --split dev --name rag-presets-1 --dry-run
+  uv run poe eval -- --profiles rag-graded,rag-naive,rag-hybrid --split dev --name rag-presets-1
+  ```
+
+  Every command stops when its upper-bound cost estimate is over $5, so run about three profiles
+  per command (`--name` gives each its own comparison file; `poe eval-compare -- RUN_DIR ...
+  --name all` joins finished runs). Use `DB_POOL_MAX_SIZE=24` in the environment at the default
+  concurrency of 4. The dataset is still the unreviewed `provisional:r2`, and the answer judge has
+  not been validated against hand labels, so read the table as a direction, not a verdict.
+
+Chunk size and the embedded text are decided when documents are indexed, so a flag cannot switch
+them. `uv run python scripts/build_index_variant.py --schema idx_small --chunk-size 500
+[--no-contextual-header] [--recreate]` loads a copy of the corpus into its own Postgres schema
+(it refuses `public`, and an existing schema unless `--recreate`), and `POSTGRES_SCHEMA=idx_small
+uv run poe eval -- --profile rag-graded --split dev --name idx-small` measures it. The run records
+the schema, and the regression gate refuses to compare runs of different indexes.
+
 ## Quality numbers
 
-Measured on 2026-12-08 with the recommended settings of `.env.example` (reasoning effort `minimal`,
-`low` for synthesis, generator and conflict detection; `gpt-5.4-nano` for conflict detection;
-`CONF_HIGH=0.85`). Each model's default effort is in brackets.
+Measured on 2026-12-09 with the recommended settings of `.env.example`: `gpt-5.4-nano` for
+generation and checking with reasoning effort `none`, `gpt-5.4-mini` (effort `low`) for routing and
+conflict detection, `CONF_HIGH=0.75`. The earlier setup (`gpt-5-nano`, effort `minimal`) is in
+brackets.
 
 | Measure | Result |
 |---|---|
 | Retrieval, hit@5 of the hand-written probes | technical 2/2, business 12/12, compliance 13/13 |
-| Routing, 34 labelled questions (two runs) | exact match 74% and 91%, recall 85% and 94%, precision 91% and 98% (default effort: 76% and 82% exact) |
-| Conflict detection, 5 conflicts and 5 look-alikes | 4 of 5 found, 0 false positives, 4 of 4 winners correct (default effort: 3 of 5, 1 false positive) |
-| Confidence calibration, 29 questions | no answerable question below `CONF_LOW`; the highest score of an unanswerable question is 0.84 (default effort: 0.61) |
-| The three example questions, total time | 34 s and 6,100 output tokens (default effort: 116 s and 37,600) |
+| Routing, 34 labelled questions (two runs) | exact match 88% and 94%, recall 91% and 96%, precision 98% and 100% (earlier setup: 74% and 91% exact) |
+| Conflict detection, 5 conflicts and 5 look-alikes | 2 of 5 found, 0 false positives, 1 of 2 winners correct (earlier setup: 4 of 5, 4 of 4 winners) |
+| Confidence calibration, 29 questions | the highest score of an unanswerable question is 0.73; one answerable question scores 0.00 at any `CONF_LOW` (earlier setup: 0.84, and no answerable question below it) |
+| The three example questions, total time | 38.6 s and 5,250 output tokens (earlier setup: 34 s and 6,100) |
 | Notebook run | see its last cell |
 
-Lower reasoning effort makes the system about three times faster, but the answer-checking steps
-become more generous: unanswerable questions score up to 0.84 instead of 0.61, which is why
-`CONF_HIGH` is 0.85 in the recommended settings. The routing numbers vary from run to run (the
-classifier is a small model); they are a measurement, not a guarantee.
+The setup was chosen by comparing four model combinations on the 32 hardest evaluation questions
+(two runs each; `gpt-5.4-nano` with `gpt-5.4-mini` on routing and conflicts won). It refuses every
+out-of-scope question in that comparison, at about 40% of the cost of using
+`gpt-5.4-mini` everywhere. The price shows in conflict detection: with better routing, three of the
+five conflict questions are answered from one document, so the detector has nothing to compare and
+finds 2 of 5. The routing numbers vary from run to run (the classifier is a small model); they are a
+measurement, not a guarantee.
 
 ## Requirement coverage
 
@@ -235,3 +299,9 @@ demo mode of each row is in [`docs/scenarios.md`](docs/scenarios.md).
 - **Routing quality is measured on a small labelled set** and varies between runs.
 - **The documents are synthetic**, and the corpus is small enough that no vector index is needed.
 - **The admin key is one shared secret** for the document write endpoints.
+
+## Scope
+
+The assignment's second task, the Systems Design task (`systems_design/self_service_paradox.md`),
+is out of scope for this submission by agreement. It is not part of this repository on purpose;
+it is not a missing file.

@@ -1,0 +1,29 @@
+{
+  "run_id": "r2",
+  "created": "2026-12-09",
+  "question_model": "gpt-4.1-mini",
+  "question_effort": null,
+  "judge_model": "gpt-5.4-mini",
+  "judge_effort": "low",
+  "card_models": [
+    "gpt-5.4-mini"
+  ],
+  "overrides": [
+    "allow_same_judge"
+  ],
+  "prompt_fingerprints": {
+    "classifier": "98f196b42371",
+    "classifier_hinted": "eb73ea196522",
+    "grader": "59071a8c51b7",
+    "generator": "875ab3dd89dd",
+    "conflicts": "59a782ac3a86",
+    "card": "b9da9427c7be",
+    "card_merge": "803f877a5767",
+    "question": "ba7c85ebe08b",
+    "question_unanswerable": "8536031b9dcb",
+    "question_exact_id": "4235db3884ea",
+    "question_false_premise": "ae56d160c177",
+    "judge": "c01c9c979abc",
+    "synthesis": "35a136659387"
+  }
+}

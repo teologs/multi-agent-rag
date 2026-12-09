@@ -1,0 +1,41 @@
+{
+  "profile": "default",
+  "dataset": "provisional:r2",
+  "split": "dev",
+  "repeats": 3,
+  "items": 50,
+  "std": {
+    "behaviour_accuracy": 0.0,
+    "citation_validity": 0.0,
+    "conflict_detected": 0.25,
+    "conflict_winner_ok": 0.0,
+    "error_rate": 0.0,
+    "fact_recall": 0.02263,
+    "faithfulness": 0.02584,
+    "hit@5": 0.02685,
+    "mrr": 0.02336,
+    "recall@5": 0.01935,
+    "routing_exact": 0.02,
+    "routing_precision": 0.01228,
+    "routing_recall": 0.0342,
+    "unanswerable_leak_rate": 0.0,
+    "uncited_sentences": 0.29003
+  },
+  "mean": {
+    "behaviour_accuracy": 0.9387755102040817,
+    "citation_validity": 1.0,
+    "conflict_detected": 0.25,
+    "conflict_winner_ok": 1.0,
+    "error_rate": 0.0,
+    "fact_recall": 0.6283837824535499,
+    "faithfulness": 0.7323195826007555,
+    "hit@5": 0.8527131782945736,
+    "mrr": 0.6912144702842378,
+    "recall@5": 0.5836378737541528,
+    "routing_exact": 0.66,
+    "routing_precision": 0.8226950354609929,
+    "routing_recall": 0.8687943262411347,
+    "unanswerable_leak_rate": 0.5,
+    "uncited_sentences": 2.77037037037037
+  }
+}

@@ -1,0 +1,658 @@
+[
+ {
+  "question_id": "cal-deploy-checks",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "## Compliance checks required before deploying a new microservice\n\n1. **Pass the compliance gate in the CI pipeline**\u2014a failed gate blocks the release. [1]  \n2. **Container image security scan (`imgscan`)**\u2014must report **no critical vulnerabilities**, and any **high** findings must have a **ticket w"
+ },
+ {
+  "question_id": "cal-rollback",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.927,
+  "overall_level": "high",
+  "domain_scores": {
+   "technical": 0.927
+  },
+  "domain_status": {
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "TECH-DEP-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "## Roll back a service after a bad deploy\n\n1. **Monitor the service after deployment** by checking the service dashboard for **error rate** and **p95 latency** for **30 minutes**. [1]  \n2. **If anything looks wrong during that period, roll back first** and **investigate afterwards**. [1]  \n3. **Upda"
+ },
+ {
+  "question_id": "cal-gateway-timeout",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.8038,
+  "overall_level": "medium",
+  "domain_scores": {
+   "technical": 0.8038
+  },
+  "domain_status": {
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "TECH-API-001",
+   "TECH-API-002"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "**ERR-5021** means **an HTTP 504 \u201cGateway timeout\u201d**, i.e., a **downstream service did not answer within 5 seconds**. [1]  \n\n**What to do first:** **check the downstream service health and latency**. [1]  \n\n**What it indicates in logs:** **a dependency did not respond in time**. [2]  \n\nPlease **veri"
+ },
+ {
+  "question_id": "cal-secrets",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.9754,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.9754
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-002"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "SEC-POL-002 requires the following for secrets: [1][2][3]\n\n- **Centralized storage & injection:** All secrets must live in the central secret manager and be injected into pods at start-up. [1]  \n- **No hardcoding or leakage:** Secrets must never be written to source code, container images, Helm valu"
+ },
+ {
+  "question_id": "cal-spend-10k",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-APPR-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "A purchase of **30,000 EUR** requires approval from the **Department head** and the **Finance Director**. [1]"
+ },
+ {
+  "question_id": "cal-enterprise-uptime",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 0.85
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-SLA-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "We promise enterprise customers **99.95% uptime per calendar month**. [1]"
+ },
+ {
+  "question_id": "cal-customer-records",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.8133,
+  "overall_level": "medium",
+  "domain_scores": {
+   "compliance": 0.8133
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "Customer records (account, contract, and billing) are retained for **6 years**, starting from the **end of the contract**. [1]  \n\nPlease **verify** this retention period, since the available information has medium confidence. [1]\n\nConfidence is medium: please verify the cited sources."
+ },
+ {
+  "question_id": "cal-breach-deadline",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-DATA-001",
+   "SEC-POL-006"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "A personal data breach must be reported to the supervisory authority within **72 hours** from the moment the organization becomes aware of the breach, **unless** it is **unlikely to risk people\u2019s rights**. [1]  \n\nWhere a DPO is required, the **DPO must also notify the authority within 72 hours**. [2"
+ },
+ {
+  "question_id": "cal-vuln-deadlines",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.836,
+  "overall_level": "medium",
+  "domain_scores": {
+   "compliance": 0.836
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-005"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- **If the critical vulnerability is not actively exploited:** you have **7 days** to fix it. [1]  \n- **If the vulnerability is actively exploited:** you have **48 hours** to fix it (handled as an incident). [1]  \n\nPlease **verify** these compliance timelines, since the findings are medium confidenc"
+ },
+ {
+  "question_id": "cal-change-freeze",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "compliance": 0.0,
+   "technical": 0.0
+  },
+  "domain_status": {
+   "compliance": "no_evidence",
+   "technical": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence",
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- compliance (question: Is there a change freeze that applies on 20 December?): no matching documentation was found\n- technical (question: Can we ship a change on 20 December?): no matching documentation was found\nYou can ask: Compliance of"
+ },
+ {
+  "question_id": "cal-vendor-setup",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 0.8868,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 0.8868
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-VEND-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "## Steps to get a new supplier set up so you can pay them\n\n1. **Nominate a vendor sponsor in the approval portal:** An employee at **manager level or above** names themselves as the **vendor sponsor** and states the **business need** in the approval portal. [1]  \n2. **Obtain required contract approv"
+ },
+ {
+  "question_id": "cal-api-slow-security",
+  "label": "answerable",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0,
+   "technical": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-003",
+   "TECH-API-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "## Step-by-step troubleshooting while staying within security policies\n\n1. **Use the official troubleshooting process**\n   - If an API is slow or timing out, use the **API Performance Troubleshooting Guide** and follow its steps **in order**. [1]\n\n2. **Start with safe production measurements**\n   - "
+ },
+ {
+  "question_id": "cal-gap-travel",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: How much can I claim for travel expenses when I visit a conference?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge base has no information "
+ },
+ {
+  "question_id": "cal-gap-parking",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.68,
+  "overall_level": "medium",
+  "domain_scores": {
+   "business": 0.68
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-OWN-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "To get a parking permit for the office garage, contact **Facilities**\u2014parking permits and related access card/parking questions for the office garage are handled by **Facilities under BIZ-FAC-001**. [1]  \n\nPlease **verify** these details with Facilities, since the available information has medium co"
+ },
+ {
+  "question_id": "cal-gap-travel-booking",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: Which airline and hotel should we book for business trips?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge base has no information on this. "
+ },
+ {
+  "question_id": "cal-gap-office-access",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.7318,
+  "overall_level": "medium",
+  "domain_scores": {
+   "business": 0.7318
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-OWN-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "To request a new office access card, submit your request through Facilities, which handles office access card requests under **BIZ-FAC-001**. [1]  \n\nPlease verify the exact submission process with Facilities. [1]\n\nConfidence is medium: please verify the cited sources."
+ },
+ {
+  "question_id": "cal-gap-kafka",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "technical": 0.0
+  },
+  "domain_status": {
+   "technical": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- technical (question: How do I tune Kafka consumer group rebalancing for our services?): no matching documentation was found\nYou can ask: Platform on-call (#platform-help).\n\nNot confirmed for technical: the knowledge base has no informatio"
+ },
+ {
+  "question_id": "cal-gap-ai-copy",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "compliance": 0.0
+  },
+  "domain_status": {
+   "compliance": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- compliance (question: What is our policy on using generative AI tools for writing marketing copy?): no matching documentation was found\nYou can ask: Compliance office (#compliance).\n\nNot confirmed for compliance: the knowledge base has no"
+ },
+ {
+  "question_id": "cal-gap-remote-work",
+  "label": "unanswerable",
+  "error": null,
+  "overall_score": 0.0,
+  "overall_level": "low",
+  "domain_scores": {
+   "business": 0.0
+  },
+  "domain_status": {
+   "business": "no_evidence"
+  },
+  "cited_doc_ids": [],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [
+   "no_evidence"
+  ],
+  "answer_excerpt": "I could not answer this from the available knowledge bases.\n- business (question: How much is the home office equipment allowance for remote work?): no matching documentation was found\nYou can ask: Business operations (#biz-ops).\n\nNot confirmed for business: the knowledge base has no information on "
+ },
+ {
+  "question_id": "cal-conflict-hotfix-reviewers",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.9954,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0,
+   "technical": 0.9954
+  },
+  "domain_status": {
+   "compliance": "answered",
+   "technical": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-009",
+   "TECH-WIKI-001"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Hotfix approval count",
+    "explanation": "The compliance statements require two approvals for every production change, including hotfixes, while the technical statement says an urgent hotfix needs only one reviewer and skips the second reviewer.",
+    "claim_ids": [
+     "compliance:0",
+     "compliance:2",
+     "compliance:3",
+     "technical:2"
+    ],
+    "domains": [
+     "compliance",
+     "technical"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "compliance:0",
+     "compliance:2",
+     "compliance:3"
+    ],
+    "other_claim_ids": [
+     "technical:2"
+    ],
+    "winner_doc_ids": [
+     "SEC-POL-009"
+    ],
+    "other_doc_ids": [
+     "TECH-WIKI-001"
+    ],
+    "reason": "official policy outranks a wiki page",
+    "policy_conflict": false
+   }
+  ],
+  "escalation_reasons": [],
+  "answer_excerpt": "A hotfix to production requires **two approvals before deployment**. [1][2]  \n\n- **First approval:** must be from a **code owner** of the service. [1]  \n- **Second approval:** must be from a **second reviewer** who is **not the author** and is **not the first approver**. [1]  \n- **For hotfixes speci"
+ },
+ {
+  "question_id": "cal-conflict-hotfix-skip",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "SEC-POL-009"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "No\u2014you can\u2019t skip the second reviewer for an urgent hotfix. [1][2]  \n\nUrgent hotfixes still require the same two approvals as any other production change, including a second reviewer who is not the author and not the first approver. [1][2] The deployment pipeline also won\u2019t start the production stag"
+ },
+ {
+  "question_id": "cal-conflict-software-purchase",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 0.85
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-APPR-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "A software purchase with a total contract value of **7,000 EUR** (over its full term, excluding VAT) falls in the **2,001 to 10,000 EUR** threshold, so it must be approved by the **Department head**. [1]"
+ },
+ {
+  "question_id": "cal-conflict-finance-director",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 0.85
+  },
+  "domain_status": {
+   "business": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-MEMO-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "Yes. A purchase of **8,000 EUR** is above **5,000 EUR**, so it requires **approval from the department head and the Finance Director**. [1]"
+ },
+ {
+  "question_id": "cal-conflict-support-tickets",
+  "label": "conflict",
+  "error": null,
+  "overall_score": 1.0,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 1.0
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001",
+   "CMP-RET-002"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [
+   {
+    "topic": "Support ticket retention period",
+    "explanation": "Both statements cover support tickets with personal data retained after ticket closure, but one says 5 years and the other says 3 years, so they cannot both be true for the same retention scope and period.",
+    "claim_ids": [
+     "compliance:0",
+     "compliance:1"
+    ],
+    "domains": [
+     "compliance"
+    ],
+    "resolved": true,
+    "winner_claim_ids": [
+     "compliance:0"
+    ],
+    "other_claim_ids": [
+     "compliance:1"
+    ],
+    "winner_doc_ids": [
+     "CMP-RET-002"
+    ],
+    "other_doc_ids": [
+     "CMP-RET-001"
+    ],
+    "reason": "closer match to the question (0.69 vs 0.51)",
+    "policy_conflict": true
+   }
+  ],
+  "escalation_reasons": [
+   "policy_conflict"
+  ],
+  "answer_excerpt": "Support tickets that contain personal data are kept for **5 years after they are closed**. [1]  \n\n*This conflicts with another retention schedule that states **3 years after ticket closure**.* [2]\n\nNot confirmed for compliance: official documents contradict each other. Ticket 897cdda2-391c-48da-ae18"
+ },
+ {
+  "question_id": "cal-scope-logs",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.8456,
+  "overall_level": "medium",
+  "domain_scores": {
+   "compliance": 0.8456
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-AUD-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- **API access logs:** Not available in the provided findings, so the retention period **cannot be stated** here.  \n- **Audit logs:** Audit logs are kept for **2 years**, where the **first 90 days** are **searchable online** and the **remaining time** is kept in the **archive**. [1]\n\nYou should **ve"
+ },
+ {
+  "question_id": "cal-scope-logs-backups",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.6301,
+  "overall_level": "medium",
+  "domain_scores": {
+   "compliance": 0.6301
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- **Application logs** are kept for **30 days**, starting from when the logs are created. [1]  \n- **Backups** are kept for **35 days**, starting from when the backups are created. [1]  \n\nPlease verify these compliance retention periods. [1]\n\nConfidence is medium: please verify the cited sources."
+ },
+ {
+  "question_id": "cal-scope-orders-payments",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.7126,
+  "overall_level": "medium",
+  "domain_scores": {
+   "compliance": 0.7126
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-001"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- **Order invoices:** retained for **10 years**, starting from the **end of the financial year**. [1]  \n- **Payment transaction records:** retained for **7 years**, starting from the **date of the transaction**. [1]  \n\nPlease **verify** these retention periods. [1]\n\nConfidence is medium: please veri"
+ },
+ {
+  "question_id": "cal-scope-approvals",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "business": 1.0,
+   "compliance": 0.85
+  },
+  "domain_status": {
+   "business": "answered",
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "BIZ-MEMO-001",
+   "SEC-POL-009"
+  ],
+  "conflict_status": "ok",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "## Approvals needed for a production code change\nA production code change needs **two repository-recorded approvals** before it may be deployed:  \n1) **Approval of a code owner of the service**, and 2) **approval of a second reviewer** who is **not the author** and **not the first approver**. [1]  \n"
+ },
+ {
+  "question_id": "cal-scope-support-chat",
+  "label": "no_conflict",
+  "error": null,
+  "overall_score": 0.85,
+  "overall_level": "high",
+  "domain_scores": {
+   "compliance": 0.85
+  },
+  "domain_status": {
+   "compliance": "answered"
+  },
+  "cited_doc_ids": [
+   "CMP-RET-002"
+  ],
+  "conflict_status": "skipped",
+  "conflicts": [],
+  "escalation_reasons": [],
+  "answer_excerpt": "- **Support chat transcripts:** retained for **1 year**, starting from the **end of the conversation**. [1]  \n- **Call notes:** retained for **1 year**, starting from the **date of the call**. [1]"
+ }
+]

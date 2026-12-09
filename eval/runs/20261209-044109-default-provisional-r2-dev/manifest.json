@@ -1,0 +1,79 @@
+{
+  "dataset": "provisional:r2",
+  "dataset_fingerprint": "6060acf984b1",
+  "provisional": true,
+  "split": "dev",
+  "items": 50,
+  "repeat": 3,
+  "profile": "default",
+  "overrides": {
+    "llm_primary_model": "gpt-5.4-nano",
+    "llm_classifier_model": "gpt-5.4-mini",
+    "llm_conflict_model": "gpt-5.4-mini",
+    "llm_reasoning_effort": "none",
+    "llm_reasoning_effort_by_role": {
+      "classifier": "low",
+      "grader": "low",
+      "conflict": "low"
+    },
+    "llm_fallback_model": "gpt-5-nano",
+    "llm_fallback_reasoning_effort": "low",
+    "conf_high": 0.75,
+    "conf_low": 0.4
+  },
+  "profile_fingerprint": "a3913287a6dc",
+  "code_version": "40914ae+dirty",
+  "prompt_fingerprints": {
+    "classifier": "98f196b42371",
+    "classifier_hinted": "eb73ea196522",
+    "grader": "59071a8c51b7",
+    "generator": "875ab3dd89dd",
+    "conflicts": "59a782ac3a86",
+    "card": "b9da9427c7be",
+    "card_merge": "803f877a5767",
+    "question": "ba7c85ebe08b",
+    "question_unanswerable": "8536031b9dcb",
+    "question_exact_id": "4235db3884ea",
+    "question_false_premise": "ae56d160c177",
+    "judge": "c01c9c979abc",
+    "answer_judge": "ecf9a6039b09",
+    "synthesis": "35a136659387"
+  },
+  "models": {
+    "classifier": "gpt-5.4-mini (low) -> gpt-5-nano (low)",
+    "grader": "gpt-5.4-nano (low) -> gpt-5-nano (low)",
+    "generator": "gpt-5.4-nano (none) -> gpt-5-nano (low)",
+    "conflict": "gpt-5.4-mini (low) -> gpt-5-nano (low)",
+    "synthesis": "gpt-5.4-nano (none) -> gpt-5-nano (low)"
+  },
+  "settings": {
+    "conf_high": 0.75,
+    "conf_low": 0.4,
+    "conf_sim_low": 0.25,
+    "conf_sim_high": 0.6,
+    "conflict_margin": 0.15,
+    "authority_weight_official": 1.0,
+    "authority_weight_wiki": 0.5,
+    "embedding_model": "text-embedding-3-large",
+    "embedding_dimensions": 1536,
+    "enabled_domains": [
+      "technical",
+      "business",
+      "compliance"
+    ],
+    "request_timeout_s": 60.0,
+    "agent_timeout_s": 30.0
+  },
+  "judge": {
+    "model": "gpt-5.4",
+    "effort": "low",
+    "prompt_fingerprint": "ecf9a6039b09",
+    "validated": false,
+    "validation": "judge not validated: eval/judge_check.yaml does not exist"
+  },
+  "prices_as_of": "2026-12-09",
+  "concurrency": 4,
+  "started": "2026-12-09T04:41:09+00:00",
+  "finished": "2026-12-09",
+  "notes": []
+}

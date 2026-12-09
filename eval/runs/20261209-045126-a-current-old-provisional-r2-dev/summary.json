@@ -1,0 +1,2092 @@
+{
+  "items": 50,
+  "records": 50,
+  "repeat": 1,
+  "errors": 0,
+  "judge_errors": 0,
+  "metrics": {
+    "routing_exact": {
+      "mean": 0.56,
+      "n": 50,
+      "std": null
+    },
+    "routing_precision": {
+      "mean": 0.7687074829931972,
+      "n": 49,
+      "std": null
+    },
+    "routing_recall": {
+      "mean": 0.7907801418439716,
+      "n": 47,
+      "std": null
+    },
+    "hit@5": {
+      "mean": 0.8372093023255814,
+      "n": 43,
+      "std": null
+    },
+    "mrr": {
+      "mean": 0.6744186046511628,
+      "n": 43,
+      "std": null
+    },
+    "recall@5": {
+      "mean": 0.5625138427464008,
+      "n": 43,
+      "std": null
+    },
+    "fact_recall": {
+      "mean": 0.5651162790697675,
+      "n": 43,
+      "std": null
+    },
+    "faithfulness": {
+      "mean": 0.7043057493396448,
+      "n": 42,
+      "std": null
+    },
+    "citation_validity": {
+      "mean": 1.0,
+      "n": 46,
+      "std": null
+    },
+    "uncited_sentences": {
+      "mean": 2.3043478260869565,
+      "n": 46,
+      "std": null
+    },
+    "behaviour_accuracy": {
+      "mean": 0.8571428571428571,
+      "n": 49,
+      "std": null
+    },
+    "conflict_detected": {
+      "mean": 0.5,
+      "n": 4,
+      "std": null
+    },
+    "conflict_winner_ok": {
+      "mean": 0.0,
+      "n": 1,
+      "std": null
+    },
+    "unanswerable_leak_rate": {
+      "mean": 0.75,
+      "n": 4,
+      "std": null
+    },
+    "error_rate": {
+      "mean": 0.0,
+      "n": 50,
+      "std": null
+    }
+  },
+  "strata": {
+    "qtype": {
+      "conflict": {
+        "items": 3,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.6666666666666666,
+            "n": 3,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 1.0,
+            "n": 3,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.8333333333333334,
+            "n": 3,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 1.0,
+            "n": 3,
+            "std": null
+          },
+          "mrr": {
+            "mean": 1.0,
+            "n": 3,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.6944444444444443,
+            "n": 3,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.5833333333333334,
+            "n": 3,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.7777777777777777,
+            "n": 3,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 3,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 3.0,
+            "n": 3,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": 0.6666666666666666,
+            "n": 3,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": 0.0,
+            "n": 1,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 3,
+            "std": null
+          }
+        }
+      },
+      "cross_domain_rule": {
+        "items": 4,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5,
+            "n": 4,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.625,
+            "n": 4,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.5,
+            "n": 4,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.4583333333333333,
+            "n": 4,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.4375,
+            "n": 4,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.6460317460317461,
+            "n": 3,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 3,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 2.6666666666666665,
+            "n": 3,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 4,
+            "std": null
+          }
+        }
+      },
+      "exact_id": {
+        "items": 4,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5,
+            "n": 4,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.625,
+            "n": 4,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.4583333333333333,
+            "n": 4,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.7291666666666666,
+            "n": 4,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.7149122807017544,
+            "n": 4,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 2.0,
+            "n": 4,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 4,
+            "std": null
+          }
+        }
+      },
+      "false_premise": {
+        "items": 2,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.3125,
+            "n": 2,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.75,
+            "n": 2,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 2,
+            "std": null
+          }
+        }
+      },
+      "multi_domain": {
+        "items": 8,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.25,
+            "n": 8,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.8958333333333334,
+            "n": 8,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.7083333333333334,
+            "n": 8,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 1.0,
+            "n": 8,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.5833333333333334,
+            "n": 8,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.2875,
+            "n": 8,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.5501488095238095,
+            "n": 8,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.6838571375519905,
+            "n": 8,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 8,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 3.125,
+            "n": 8,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 8,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 8,
+            "std": null
+          }
+        }
+      },
+      "negation": {
+        "items": 2,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.75,
+            "n": 2,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "mrr": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.6666666666666666,
+            "n": 2,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.75,
+            "n": 2,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.8571428571428572,
+            "n": 2,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": 0.0,
+            "n": 1,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 2,
+            "std": null
+          }
+        }
+      },
+      "numeric": {
+        "items": 2,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5,
+            "n": 2,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.75,
+            "n": 2,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.75,
+            "n": 2,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.625,
+            "n": 2,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.875,
+            "n": 2,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 0.0,
+            "n": 2,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 2,
+            "std": null
+          }
+        }
+      },
+      "out_of_scope": {
+        "items": 3,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.3333333333333333,
+            "n": 3,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.0,
+            "n": 2,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "hit@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "mrr": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "recall@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 1,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 8.0,
+            "n": 1,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.3333333333333333,
+            "n": 3,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 3,
+            "std": null
+          }
+        }
+      },
+      "paraphrase": {
+        "items": 8,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5,
+            "n": 8,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.625,
+            "n": 8,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.75,
+            "n": 8,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.75,
+            "n": 8,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.6875,
+            "n": 8,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.45476190476190476,
+            "n": 8,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.5,
+            "n": 8,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.7545138888888889,
+            "n": 8,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 8,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 1.75,
+            "n": 8,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 8,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 8,
+            "std": null
+          }
+        }
+      },
+      "procedural": {
+        "items": 5,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.8,
+            "n": 5,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.9,
+            "n": 5,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 1.0,
+            "n": 5,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.8,
+            "n": 5,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.7,
+            "n": 5,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.6,
+            "n": 5,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.5464285714285714,
+            "n": 5,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.6698686371100164,
+            "n": 5,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 5,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 2.8,
+            "n": 5,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 5,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 5,
+            "std": null
+          }
+        }
+      },
+      "unanswerable": {
+        "items": 4,
+        "metrics": {
+          "routing_exact": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "hit@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "mrr": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "recall@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 3,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 0.6666666666666666,
+            "n": 3,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.25,
+            "n": 4,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 4,
+            "std": null
+          }
+        }
+      },
+      "vague": {
+        "items": 5,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.8,
+            "n": 5,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.8,
+            "n": 5,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.8,
+            "n": 5,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.8,
+            "n": 5,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.8,
+            "n": 5,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.8,
+            "n": 5,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.675,
+            "n": 5,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.5258333333333333,
+            "n": 5,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 5,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 3.2,
+            "n": 5,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 5,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 5,
+            "std": null
+          }
+        }
+      }
+    },
+    "behaviour": {
+      "answer": {
+        "items": 39,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5384615384615384,
+            "n": 39,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.7606837606837608,
+            "n": 39,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.7735042735042735,
+            "n": 39,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.8205128205128205,
+            "n": 39,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.6410256410256411,
+            "n": 39,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.5496947496947496,
+            "n": 39,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.5653846153846154,
+            "n": 39,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.6907238983929409,
+            "n": 38,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 38,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 2.289473684210526,
+            "n": 38,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.9743589743589743,
+            "n": 39,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 39,
+            "std": null
+          }
+        }
+      },
+      "conflict": {
+        "items": 4,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5,
+            "n": 4,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "mrr": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.6875,
+            "n": 4,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.5625,
+            "n": 4,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.8333333333333333,
+            "n": 4,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 2.25,
+            "n": 4,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.6666666666666666,
+            "n": 3,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": 0.5,
+            "n": 4,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": 0.0,
+            "n": 1,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 4,
+            "std": null
+          }
+        }
+      },
+      "no_evidence": {
+        "items": 4,
+        "metrics": {
+          "routing_exact": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 1.0,
+            "n": 4,
+            "std": null
+          },
+          "hit@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "mrr": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "recall@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 3,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 0.6666666666666666,
+            "n": 3,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.25,
+            "n": 4,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": 0.75,
+            "n": 4,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 4,
+            "std": null
+          }
+        }
+      },
+      "out_of_scope": {
+        "items": 3,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.3333333333333333,
+            "n": 3,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.0,
+            "n": 2,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "hit@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "mrr": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "recall@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 1,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 8.0,
+            "n": 1,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.3333333333333333,
+            "n": 3,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 3,
+            "std": null
+          }
+        }
+      }
+    },
+    "domain": {
+      "business": {
+        "items": 10,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.7,
+            "n": 10,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.75,
+            "n": 10,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.8,
+            "n": 10,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.7777777777777778,
+            "n": 9,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.7222222222222222,
+            "n": 9,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.6944444444444444,
+            "n": 9,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.5944444444444444,
+            "n": 9,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.6929453262786596,
+            "n": 9,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 9,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 2.2222222222222223,
+            "n": 9,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.9,
+            "n": 10,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": 1.0,
+            "n": 1,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": 0.0,
+            "n": 1,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": 0.0,
+            "n": 1,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 10,
+            "std": null
+          }
+        }
+      },
+      "compliance": {
+        "items": 14,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.5714285714285714,
+            "n": 14,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.6428571428571429,
+            "n": 14,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.7142857142857143,
+            "n": 14,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.6666666666666666,
+            "n": 12,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.6666666666666666,
+            "n": 12,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.48373015873015873,
+            "n": 12,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.4875,
+            "n": 12,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.7726370851370852,
+            "n": 11,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 13,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 1.3076923076923077,
+            "n": 13,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.7692307692307693,
+            "n": 13,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": 1.0,
+            "n": 1,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": 1.0,
+            "n": 2,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 14,
+            "std": null
+          }
+        }
+      },
+      "multiple": {
+        "items": 13,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.3076923076923077,
+            "n": 13,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.9358974358974359,
+            "n": 13,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 0.7051282051282051,
+            "n": 13,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 1.0,
+            "n": 13,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.6666666666666666,
+            "n": 13,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.4205128205128205,
+            "n": 13,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.5500915750915751,
+            "n": 13,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.698124538859833,
+            "n": 13,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 13,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 2.6923076923076925,
+            "n": 13,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 1.0,
+            "n": 13,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": 0.0,
+            "n": 2,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 13,
+            "std": null
+          }
+        }
+      },
+      "none": {
+        "items": 3,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.3333333333333333,
+            "n": 3,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.0,
+            "n": 2,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "hit@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "mrr": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "recall@5": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 1,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 8.0,
+            "n": 1,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.3333333333333333,
+            "n": 3,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 3,
+            "std": null
+          }
+        }
+      },
+      "technical": {
+        "items": 10,
+        "metrics": {
+          "routing_exact": {
+            "mean": 0.8,
+            "n": 10,
+            "std": null
+          },
+          "routing_precision": {
+            "mean": 0.9,
+            "n": 10,
+            "std": null
+          },
+          "routing_recall": {
+            "mean": 1.0,
+            "n": 10,
+            "std": null
+          },
+          "hit@5": {
+            "mean": 0.8888888888888888,
+            "n": 9,
+            "std": null
+          },
+          "mrr": {
+            "mean": 0.6481481481481481,
+            "n": 9,
+            "std": null
+          },
+          "recall@5": {
+            "mean": 0.7407407407407408,
+            "n": 9,
+            "std": null
+          },
+          "fact_recall": {
+            "mean": 0.660978835978836,
+            "n": 9,
+            "std": null
+          },
+          "faithfulness": {
+            "mean": 0.6410785104523762,
+            "n": 9,
+            "std": null
+          },
+          "citation_validity": {
+            "mean": 1.0,
+            "n": 10,
+            "std": null
+          },
+          "uncited_sentences": {
+            "mean": 2.6,
+            "n": 10,
+            "std": null
+          },
+          "behaviour_accuracy": {
+            "mean": 0.9,
+            "n": 10,
+            "std": null
+          },
+          "conflict_detected": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "conflict_winner_ok": {
+            "mean": null,
+            "n": 0,
+            "std": null
+          },
+          "unanswerable_leak_rate": {
+            "mean": 1.0,
+            "n": 1,
+            "std": null
+          },
+          "error_rate": {
+            "mean": 0.0,
+            "n": 10,
+            "std": null
+          }
+        }
+      }
+    }
+  },
+  "latency_p50_ms": 9955.0,
+  "latency_p95_ms": 14926.0,
+  "calls_per_query": 5.04,
+  "input_tokens_per_query": 4727.26,
+  "output_tokens_per_query": 1914.2,
+  "reasoning_tokens_per_query": 1010.0,
+  "tokens_per_query": 6641.46,
+  "cost_per_query_usd": 0.001192887,
+  "cost_system_usd": 0.05964435,
+  "unpriced_models": [],
+  "judge": {
+    "model": "gpt-5.4",
+    "calls": 42,
+    "cache_hits": 0,
+    "input_tokens": 64558,
+    "output_tokens": 17563,
+    "cost_usd": 0.42484000000000005
+  },
+  "item_scores": {
+    "paraphrase-technical-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.3,
+      "routing_exact": 1.0
+    },
+    "paraphrase-technical-03": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5,
+      "routing_exact": 1.0
+    },
+    "exact_id-technical-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 1.0,
+      "routing_exact": 0.0
+    },
+    "exact_id-technical-03": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.6666666666666666,
+      "routing_exact": 1.0
+    },
+    "vague-technical-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.875,
+      "routing_exact": 1.0
+    },
+    "vague-technical-02": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.75,
+      "routing_exact": 1.0
+    },
+    "procedural-technical-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.8571428571428571,
+      "routing_exact": 0.0
+    },
+    "paraphrase-business-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.9166666666666666,
+      "routing_exact": 0.0
+    },
+    "paraphrase-business-03": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 0.0,
+      "fact_recall": 0.1,
+      "routing_exact": 0.0
+    },
+    "vague-business-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 1.0,
+      "routing_exact": 1.0
+    },
+    "vague-business-02": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5,
+      "routing_exact": 1.0
+    },
+    "procedural-business-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.6666666666666666,
+      "routing_exact": 1.0
+    },
+    "paraphrase-compliance-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.8,
+      "routing_exact": 0.0
+    },
+    "paraphrase-compliance-02": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.55,
+      "routing_exact": 1.0
+    },
+    "paraphrase-compliance-04": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 0.0,
+      "fact_recall": 0.0,
+      "routing_exact": 0.0
+    },
+    "exact_id-compliance-03": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 0.0,
+      "fact_recall": 0.25,
+      "routing_exact": 0.0
+    },
+    "vague-compliance-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 0.0,
+      "fact_recall": 0.25,
+      "routing_exact": 0.0
+    },
+    "procedural-compliance-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.6666666666666666,
+      "routing_exact": 1.0
+    },
+    "procedural-compliance-02": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5416666666666666,
+      "routing_exact": 1.0
+    },
+    "numeric-compliance-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5,
+      "routing_exact": 0.0
+    },
+    "negation-compliance-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 1.0,
+      "routing_exact": 1.0
+    },
+    "multi_domain-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.75,
+      "routing_exact": 1.0
+    },
+    "multi_domain-02": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.3,
+      "routing_exact": 0.0
+    },
+    "multi_domain-03": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.75,
+      "routing_exact": 0.0
+    },
+    "multi_domain-04": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.16666666666666666,
+      "routing_exact": 0.0
+    },
+    "multi_domain-06": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5,
+      "routing_exact": 1.0
+    },
+    "multi_domain-07": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.375,
+      "routing_exact": 0.0
+    },
+    "multi_domain-09": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.6428571428571429,
+      "routing_exact": 0.0
+    },
+    "multi_domain-10": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.9166666666666666,
+      "routing_exact": 0.0
+    },
+    "conflict-03": {
+      "behaviour_accuracy": null,
+      "hit@5": 1.0,
+      "fact_recall": 0.6666666666666666,
+      "routing_exact": 1.0
+    },
+    "conflict-05": {
+      "behaviour_accuracy": 0.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5833333333333334,
+      "routing_exact": 1.0
+    },
+    "cross_domain_rule-02": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5,
+      "routing_exact": 1.0
+    },
+    "cross_domain_rule-04": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.75,
+      "routing_exact": 1.0
+    },
+    "cross_domain_rule-06": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5,
+      "routing_exact": 0.0
+    },
+    "false_premise-01": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.625,
+      "routing_exact": 1.0
+    },
+    "false_premise-02": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 0.0,
+      "fact_recall": 0.0,
+      "routing_exact": 0.0
+    },
+    "unanswerable-01": {
+      "behaviour_accuracy": 0.0,
+      "hit@5": null,
+      "fact_recall": null,
+      "routing_exact": 1.0
+    },
+    "unanswerable-03": {
+      "behaviour_accuracy": 0.0,
+      "hit@5": null,
+      "fact_recall": null,
+      "routing_exact": 1.0
+    },
+    "unanswerable-05": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": null,
+      "fact_recall": null,
+      "routing_exact": 1.0
+    },
+    "unanswerable-06": {
+      "behaviour_accuracy": 0.0,
+      "hit@5": null,
+      "fact_recall": null,
+      "routing_exact": 1.0
+    },
+    "out_of_scope-02": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": null,
+      "fact_recall": null,
+      "routing_exact": 1.0
+    },
+    "out_of_scope-03": {
+      "behaviour_accuracy": 0.0,
+      "hit@5": null,
+      "fact_recall": null,
+      "routing_exact": 0.0
+    },
+    "out_of_scope-04": {
+      "behaviour_accuracy": 0.0,
+      "hit@5": null,
+      "fact_recall": null,
+      "routing_exact": 0.0
+    },
+    "hw-5f16f243": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.8333333333333334,
+      "routing_exact": 1.0
+    },
+    "hw-6e97b1b1": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 1.0,
+      "routing_exact": 1.0
+    },
+    "hw-7d4885f1": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5,
+      "routing_exact": 0.0
+    },
+    "hw-81a1711f": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 0.0,
+      "fact_recall": 0.0,
+      "routing_exact": 1.0
+    },
+    "hw-8d32b318": {
+      "behaviour_accuracy": 0.0,
+      "hit@5": 0.0,
+      "fact_recall": 0.0,
+      "routing_exact": 0.0
+    },
+    "hw-d7aa2c64": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.75,
+      "routing_exact": 1.0
+    },
+    "hw-8165d00f": {
+      "behaviour_accuracy": 1.0,
+      "hit@5": 1.0,
+      "fact_recall": 0.5,
+      "routing_exact": 0.0
+    }
+  }
+}

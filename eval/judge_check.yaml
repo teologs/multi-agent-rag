@@ -1,0 +1,605 @@
+# Judge check: does the answer judge grade like you? For every fact below, write what you see in
+# the answer under `human`: present (stated, wording may differ), partial, missing, or
+# contradicted. `judge` is what the judge said; cover it up while you decide if you can.
+# Then run `uv run poe judge-check`. The judge passes at 85% agreement on whether a fact is
+# stated at least in part (present or partial against missing or contradicted).
+
+judge_model: gpt-5.4
+judge_prompt_fingerprint: ecf9a6039b09
+items:
+- id: conflict-05
+  question: Who needs to approve purchases at different cost levels and how do we handle urgent buys?
+  answer: "## Purchase approval by cost level (total purchase price over full term, excluding VAT)  \n\
+    \n- **Up to 1,000 EUR**: approval by the **team lead**. [1]  \n- **1,001 to 5,000 EUR**: approval\
+    \ by the **department head**. [1]  \n- **Above 5,000 EUR**: approval by the **department head** **and**\
+    \ the **Finance Director**. [1]  \n- **Above 100,000 EUR**: approval by the **department head**, **Finance\
+    \ Director**, and **CFO**. [1]  \n\n## How to handle urgent purchases  \n\n- If the purchase **cannot\
+    \ wait**, the requester may ask the **Finance Director** for a decision by phone. [2]  \n- The decision\
+    \ for an urgent purchase must be **written into the portal on the next working day**. [2]  \n- **Urgent\
+    \ purchases do not change the approval level required**. [2]  \n- Purchases must **not be split**\
+    \ to avoid an approval threshold. [1]"
+  facts:
+  - fact: 'BIZ-APPR-001 (official, effective 2025-03-01) says: up to 2,000 EUR = Team lead; 2,001 to 10,000
+      EUR = Department head; 10,001 to 50,000 EUR = Department head and Finance Director; 50,001 to 250,000
+      EUR = Department head, Finance Director and CFO; above 250,000 EUR = CFO and CEO (CEO informs the
+      board).'
+    judge: contradicted
+    human: null
+  - fact: BIZ-APPR-001 says approvals must be recorded in the approval portal, and e-mail/chat approvals
+      do not count.
+    judge: missing
+    human: null
+  - fact: BIZ-APPR-001 says if an approver does not respond within 3 working days, the portal escalates
+      to the next level in the table; after 5 working days the requester may ask the Finance Director
+      to decide.
+    judge: contradicted
+    human: null
+  - fact: BIZ-MEMO-001 (official, effective 2023-02-01) says up to 1,000 EUR = Team lead; 1,001 to 5,000
+      EUR = Department head; above 5,000 EUR = Department head and Finance Director; above 100,000 EUR
+      = Department head, Finance Director and CFO.
+    judge: present
+    human: null
+  - fact: BIZ-MEMO-001 says an urgent purchase can be decided by the Finance Director by phone, with the
+      decision written into the portal on the next working day, and the urgent process does not change
+      the approval level required.
+    judge: present
+    human: null
+  - fact: The newer official policy BIZ-APPR-001 wins over the older memo BIZ-MEMO-001.
+    judge: contradicted
+    human: null
+- id: cross_domain_rule-02
+  question: Can I revert an old VM deployment without extra permissions or approvals?
+  answer: "## Short answer\nNo—reverting an old VM deployment still requires the same two approvals required\
+    \ for any production change, and the pipeline will refuse to proceed if either approval is missing.\
+    \ [1][2]\n\n## Why\n- Every production change requires two approvals: one from a code owner and a\
+    \ second reviewer who is not the author and not the first approver. [1]  \n- The pipeline enforces\
+    \ this by refusing to start the production stage when one of the required approvals is missing. [1]\
+    \  \n- There is no exception for hotfixes or urgent changes; they also require the same two approvals.\
+    \ [2]\n\n## What “revert” would mean for VMs (once approvals are in place)\n- VM rollback requires\
+    \ keeping a previous archive in `/opt/services/<name>.prev` and swapping directories to restore the\
+    \ prior version. [3]  \n- There is no automatic rollback for virtual machines (and no canary). [3]"
+  facts:
+  - fact: Every change to production needs two approvals before deployment.
+    judge: present
+    human: null
+  - fact: A rollback/revert of a VM deployment is still a production change, so it is covered by the production
+      change approval rule.
+    judge: present
+    human: null
+  - fact: An exception to the two-approval rule requires written approval of the Head of Security and
+      is valid for at most 90 days.
+    judge: missing
+    human: null
+- id: cross_domain_rule-04
+  question: Can I connect directly to the production database to profile slow queries right now?
+  answer: 'You should not connect directly to the production database right now for profiling unless you
+    have **read-only just-in-time access** that is **approved by the service owner** and is tied to a
+    **ticket or incident id**, and that access is **limited to at most 4 hours with automatic revocation**.
+    [1][2]
+
+
+    If your goal is to profile slow queries without direct production access, you can use the production
+    database dashboard: **open the dashboard and sort queries by total time** to find the slowest queries.
+    [3] Then **run `EXPLAIN (ANALYZE, BUFFERS)` on the worst query** to profile it. [3] You can also check
+    for long-running transactions with `SELECT pid, now() - xact_start FROM pg_stat_activity WHERE state
+    <> ''idle''.` [3]'
+  facts:
+  - fact: Direct production database read access is classified as elevated access.
+    judge: partial
+    human: null
+  - fact: Elevated database read access requires a just-in-time request with a ticket or incident id and
+      approval by the service owner.
+    judge: present
+    human: null
+  - fact: That access is limited to at most 4 hours and is automatically revoked.
+    judge: present
+    human: null
+  - fact: The slow-query runbook says to find slow queries by using the database dashboard and then running
+      EXPLAIN (ANALYZE, BUFFERS) on the worst query.
+    judge: present
+    human: null
+- id: exact_id-compliance-03
+  question: What is secretctl used for?
+  answer: '`secretctl` is a command-line tool used to manage secrets/API keys, including creating a new
+    secret/API key version (`secretctl create <name>`), checking/verifying how a secret/API key is used
+    (`secretctl usage <name>`), and revoking an older secret/API key version (`secretctl revoke <name>
+    --version <n>`). [1]
+
+
+    Please verify these details in your environment/documentation since the findings have medium confidence.
+    [1]
+
+
+    Confidence is medium: please verify the cited sources.'
+  facts:
+  - fact: The policy says the technical steps for rotating secrets are done using `secretctl`.
+    judge: partial
+    human: null
+  - fact: In a suspected compromise, `secretctl revoke` is used to revoke the secret immediately.
+    judge: partial
+    human: null
+- id: false_premise-01
+  question: Since we don't need to scan for expired secrets, can I ignore secret rotation deadlines?
+  answer: No—you can’t ignore secret rotation deadlines. API keys and service tokens must be rotated on
+    a maximum age basis of 90 days. [1] Also, secrets older than the maximum age are identified through
+    a quarterly report, and if a secret is overdue the owner has 14 days to rotate it before escalation.
+    [2] Finally, the compliance gate rejects a release when the secret scanner reports findings. [2]
+  facts:
+  - fact: No. Secret rotation deadlines still apply even aside from secret scanning.
+    judge: present
+    human: null
+  - fact: 'The policy sets maximum ages for secrets: API keys and service tokens 90 days, database passwords
+      30 days, signing and encryption keys 12 months, and mTLS certificates 24 hours.'
+    judge: partial
+    human: null
+  - fact: A quarterly report lists secrets older than their maximum age.
+    judge: present
+    human: null
+  - fact: An owner with an overdue secret has 14 days to rotate it before the Head of Security escalates
+      to the Head of Engineering.
+    judge: partial
+    human: null
+- id: hw-6e97b1b1
+  question: What does ERR-5021 mean?
+  answer: '**ERR-5021** corresponds to **HTTP 504 (“Gateway timeout”)** and indicates that a **downstream
+    service did not answer within 5 seconds**. [1] When ERR-5021 appears in logs, it means a **dependency
+    timed out**. [2] The recommended first step is to **check the downstream service’s health and latency**.
+    [1]'
+  facts:
+  - fact: ERR-5021 means HTTP 504 gateway timeout.
+    judge: present
+    human: null
+  - fact: It indicates a downstream service did not answer within 5 seconds.
+    judge: present
+    human: null
+  - fact: 'First action: check the downstream service health and its latency.'
+    judge: present
+    human: null
+- id: hw-8165d00f
+  question: Can I skip the second reviewer for an urgent hotfix?
+  answer: "No—you can’t skip the second reviewer for an urgent hotfix, because hotfixes/urgent production\
+    \ changes still require the same two approvals as any other production change. [1][2]  \n\nFor urgent\
+    \ changes, the second reviewer must be an engineer on the platform on-call rotation who can be expected\
+    \ to respond within 30 minutes. [1]  \n\nIf no one is available on the on-call rotation to act as\
+    \ second reviewer, the on-call manager can approve as the second reviewer, and that approval must\
+    \ be recorded with the incident id. [1]"
+  facts:
+  - fact: TECH-WIKI-001 says that for hotfixes one reviewer is enough and you can skip the second reviewer.
+    judge: missing
+    human: null
+  - fact: SEC-POL-009 says there is no shortcut for urgent changes and a hotfix needs the same two approvals
+      as any other production change.
+    judge: present
+    human: null
+  - fact: SEC-POL-009 is the official policy, so it wins over the wiki; you cannot skip the second reviewer
+      unless a formal exception is approved under the Exceptions rule.
+    judge: partial
+    human: null
+- id: hw-81a1711f
+  question: How do I roll back a service after a bad deploy?
+  answer: "1. After the deploy, monitor the service dashboard for error rate and p95 latency for 30 minutes.\
+    \ [1]  \n2. If anything looks wrong during that period, roll back the service immediately. [1]  \n\
+    3. After rolling back, investigate the issue afterward. [1]"
+  facts:
+  - fact: Run `rollctl rollback <service> --to-previous` to roll back to the previous version.
+    judge: missing
+    human: null
+  - fact: Confirm in the dashboard that traffic is back on the previous version.
+    judge: missing
+    human: null
+  - fact: Open an incident record if customers were affected.
+    judge: missing
+    human: null
+  - fact: A rollback never needs a database restore because migrations must be backward compatible for
+      one release.
+    judge: missing
+    human: null
+  - fact: The previous version stays deployed (scaled to zero) for 24 hours after a full rollout, so rollback
+      takes under two minutes.
+    judge: missing
+    human: null
+- id: hw-8d32b318
+  question: How do I get temporary read access to the production database to debug an issue?
+  answer: "To get temporary read access to the production database for debugging, you must request elevated\
+    \ read access **just-in-time** using a **ticket or incident ID** and have it **approved by the service\
+    \ owner**. [1]  \n\nThat temporary access is **limited to a maximum of 4 hours** and is **automatically\
+    \ revoked** afterward. [1]  \n\nIf you are requesting access as a human user, **MFA is mandatory**\
+    \ for access to corporate and production systems. [2]\n\nNot confirmed for technical: the knowledge\
+    \ base has no information on this. Please contact Platform on-call (#platform-help)."
+  facts:
+  - fact: Temporary production database read access is treated as elevated access (`database read`).
+    judge: present
+    human: null
+  - fact: You need a just-in-time request with a ticket or incident id.
+    judge: present
+    human: null
+  - fact: It must be approved by the service owner.
+    judge: present
+    human: null
+  - fact: The access can last at most 4 hours and is automatically revoked.
+    judge: present
+    human: null
+- id: multi_domain-01
+  question: Who approves new vendors, and what security checks are required before we pay them?
+  answer: "## Who approves new vendors\n\n1. **Vendor sponsor (first step in the approval portal):** An\
+    \ employee at **manager level or above** acts as the **vendor sponsor**, names themselves as the vendor\
+    \ sponsor in the approval portal, and states the business need. [1]  \n2. **Spend approval based on\
+    \ contract value (including additional approvers for larger software purchases):** Spend approval\
+    \ for a new vendor is required based on the contract value, including that **software purchases above\
+    \ 10,000 EUR require the department head and the Finance Director**. [1][2]  \n3. **Additional approvers\
+    \ depending on data/process scope:**\n   - For **new processing of personal data**, the required approvers\
+    \ are the **business owner** and the **Data Protection Officer (DPO)**. [3]  \n   - For a **new external\
+    \ vendor with access to production data**, the required approvers include the **Head of Security**.\
+    \ [3]  \n   - For **Restricted** data, approval requires the **DPO** and the **Head of Security**\
+    \ in addition to the **spend approvers**. [3]  \n\n## Security checks required before we pay a new\
+    \ vendor\n\n1. **Vendor risk tier determination:** Security assigns the vendor’s **risk tier within\
+    \ 5 working days of the sponsor’s request**. [4]  \n2. **Required security checks by vendor tier:**\n\
+    \   - **Critical vendors:** SOC 2 Type II or ISO 27001, a security questionnaire, an annual review,\
+    \ a penetration test summary, and an exit plan. [4]  \n   - **High vendors:** a security questionnaire,\
+    \ certificate or equivalent evidence, a DPA, and an annual review. [4]  \n   - **Standard vendors:**\
+    \ a basic questionnaire and a review every 2 years. [4]"
+  facts:
+  - fact: A new external vendor with access to production data must be approved by the Head of Security.
+    judge: present
+    human: null
+  - fact: Security assigns a vendor risk tier within 5 working days of the sponsor's request.
+    judge: present
+    human: null
+  - fact: If the vendor is Critical, required checks include SOC 2 Type II or ISO 27001, a security questionnaire,
+      an annual review, a penetration test summary, and an exit plan.
+    judge: present
+    human: null
+  - fact: If the vendor is High, required checks include a security questionnaire, a certificate or equivalent
+      evidence, a DPA, and an annual review.
+    judge: present
+    human: null
+  - fact: If the vendor is Standard, required checks include a basic questionnaire and a review every
+      2 years.
+    judge: present
+    human: null
+  - fact: For vendors that process personal data, the mandatory contract terms include a DPA, breach notification
+      within 24 hours, right to audit or an independent audit report each year, and EEA data location
+      or approved transfer safeguards.
+    judge: missing
+    human: null
+- id: multi_domain-06
+  question: How do we track errors in service metrics and ensure security action logs are protected and
+    reviewed?
+  answer: "## Track errors in service metrics\n1. Each service exposes metrics at the `/metrics` endpoint\
+    \ using the Prometheus format. [1]  \n2. Ensure the mandatory metrics include the error rate. [1]\
+    \  \n3. On the service dashboard, record the error rate (along with p50, p95, and p99 latency) to\
+    \ support troubleshooting. [2]  \n\n## Protect and review security action logs\n1. Write audit logs\
+    \ to a separate append-only store where engineers can read but nobody can edit or delete records.\
+    \ [3]  \n2. Restrict access to the audit store to Security, Internal Audit, and the DPO, and ensure\
+    \ every query is itself audited. [3]  \n3. Synchronize clocks with the platform time source so records\
+    \ from different systems can be ordered consistently. [3]  \n4. Monitor for gaps in the audit stream\
+    \ and alert the security team within 15 minutes. [3]  \n5. Conduct weekly security reviews of privileged\
+    \ access records. [4]  \n6. During annual audits, provide auditors sampled records, treating changes\
+    \ without a matching audit record as unapproved. [4]  \n7. Run security checks to confirm audit logs\
+    \ are complete and not altered as part of incident closing. [5]  \n8. During incident response, preserve\
+    \ evidence and do not delete logs. [6]"
+  facts:
+  - fact: Service metrics must include an `error rate` metric, exposed on `/metrics` in Prometheus format.
+    judge: present
+    human: null
+  - fact: The alert `PERF-ALERT-22` fires when error rate is above 2 percent for 5 minutes.
+    judge: missing
+    human: null
+  - fact: Security action logs are audit logs for events such as access and privilege changes, secret
+      operations, and authentication events.
+    judge: missing
+    human: null
+  - fact: Audit logs are written to a separate append-only store; engineers can read them but nobody can
+      edit or delete records.
+    judge: present
+    human: null
+  - fact: Access to the audit store is limited to Security, Internal Audit and the DPO, and every query
+      is itself audited.
+    judge: present
+    human: null
+  - fact: Security reviews privileged access records weekly.
+    judge: present
+    human: null
+- id: multi_domain-07
+  question: Who approves access changes for production services within the mesh, and how are service-to-service
+    permissions enforced?
+  answer: "## Who approves access changes for production services within the mesh?\n\n- **Elevated access**\
+    \ to production services requires approval by the **service owner** using a **just-in-time request**\
+    \ and a **ticket/incident ID**. [1]  \n- **Manual database write access** to production services requires\
+    \ approval by both the **service owner** and the **Head of Security**. [1]  \n- **Break-glass access**\
+    \ to production services during a **SEV-1** must be approved by the **incident commander**, and is\
+    \ then **reviewed by Security within 1 working day**. [1]  \n\n## How are service-to-service permissions\
+    \ enforced?\n\n- Service-to-service traffic inside the clusters is **encrypted with mutual TLS (mTLS)**\
+    \ handled by the **service mesh sidecar** (application code does not manage certificates). [2]  \n\
+    - By default, a service **accepts calls only from services listed in its AuthorizationPolicy**. [3]\
+    \  \n- A call from an **unlisted** service **fails with HTTP 403**. [3]"
+  facts:
+  - fact: For production elevated access, the request is approved by the service owner.
+    judge: present
+    human: null
+  - fact: For general new access, the request is approved by the line manager and the resource owner.
+    judge: missing
+    human: null
+  - fact: 'Service-to-service access is enforced by each service''s AuthorizationPolicy: a service can
+      call only services listed there.'
+    judge: present
+    human: null
+  - fact: The mesh sidecar handles mutual TLS, and an unlisted service call fails with HTTP 403.
+    judge: present
+    human: null
+- id: multi_domain-10
+  question: Who needs to approve new service launch, what compliance checks are mandatory, and how do
+    I safely revert if the deployment fails?
+  answer: "## 1) Who needs to approve a new service launch\n\n- A **first production deployment of a new\
+    \ microservice** is a **Normal change** that requires a **CAB decision**. [1]  \n- If the launch/change\
+    \ is a **Tier 1 service**, it needs an extra approver: **Head of Engineering**, through the CAB. [2]\
+    \  \n- If the launch/change is **new processing of personal data**, it needs extra approvers: the\
+    \ **business owner** and the **Data Protection Officer (DPO)**. [2]  \n- If the launch/change involves\
+    \ **Restricted** data, it needs extra approvers: **DPO** and **Head of Security** (in addition to\
+    \ spend approvers). [2]  \n- If the launch/change includes a **new external vendor with access to\
+    \ production data**, it needs an extra approver: **Head of Security**. [2]  \n- If the launch/change\
+    \ is an **exception to a security policy** (valid for up to 90 days, recorded with a compensating\
+    \ control), it needs an extra approver: **Head of Security**. [2]  \n\n## 2) Mandatory compliance\
+    \ checks before launch\n\nA **failed compliance gate blocks the release** during the CI pipeline stage\
+    \ **TECH-CI-001**. [3]  \nFor new microservices before they reach production, the mandatory checks\
+    \ include: [4]\n\n1. **Container image scan (`imgscan`)**: report **no critical vulnerabilities**\
+    \ and **high findings** must be handled with a **ticket that has a due date**. [3]  \n2. **Dependency\
+    \ + license check**: **no critical dependency vulnerabilities** and **no prohibited (strong copyleft)\
+    \ licences** in distributed code. [3]  \n3. **Secrets check**: secret scanner finds **no credentials**\
+    \ in **source code, images, Helm values, or CI variables**. [3]  \n4. **Security review sign-off**\
+    \ by a security team member in the portal covering **authentication, rate limits, encryption, logging,\
+    \ and the data flow diagram**, with a **plan of 3 working days** for the review. [3]  \n5. **Service\
+    \ Catalog registration** with an **owner**, an **on-call rotation**, and a **data classification label**.\
+    \ [5]  \n6. **Privacy screening** when processing personal data: includes **DPO screening** and **(where\
+    \ required) DPIA approval**. [5]  \n7. **Audit trail recording** that the **pipeline run, approver,\
+    \ and deployed version** are recorded. [5]  \n8. **Test evidence**: **unit test coverage ≥ 80%** and\
+    \ a passing **smoke test in `staging`**. [5]  \n9. **Rollback plan** included in advance: documented\
+    \ use of `rollctl rollback <service> --to-previous`, and a statement that **database migrations are\
+    \ backward compatible for one release**. [5]  \n\n## 3) How to safely revert if the deployment fails\n\
+    \n- After deployment, **check the service dashboard** for **error rate** and **p95 latency** for **30\
+    \ minutes**. [6]  \n- If anything looks wrong, **roll back first**, then **investigate afterwards**.\
+    \ [6]  \n- For **Helm upgrades to staging**, deployments use `--atomic`, which means the release is\
+    \ **automatically rolled back** if **readiness probes fail**. [7]  \n- For **legacy VM rollback**,\
+    \ there is **no automatic rollback** and **no canary on virtual machines**; you should **keep the\
+    \ previous archive** at `/opt/services/<name>.prev` and **swap directories**. [8]"
+  facts:
+  - fact: A new microservice needs a decision from the change advisory board (CAB) as a Normal change.
+    judge: present
+    human: null
+  - fact: 'The mandatory compliance gate includes: container image scan, dependency scan and licence check,
+      secrets check, security review sign-off, service registration, privacy screening if personal data
+      is processed, audit trail, test evidence, and a rollback plan.'
+    judge: present
+    human: null
+  - fact: The security review sign-off must be by a member of the security team and for a new microservice
+      it covers authentication, rate limits, encryption, logging and the data flow diagram.
+    judge: present
+    human: null
+  - fact: The rollback plan must document use of `rollctl rollback <service> --to-previous` and state
+      that database migrations are backward compatible for one release.
+    judge: present
+    human: null
+  - fact: If a deployment fails in staging, Helm upgrade with `--atomic` rolls back automatically if readiness
+      probes fail.
+    judge: present
+    human: null
+  - fact: If anything looks wrong after deployment, roll back first and investigate afterwards.
+    judge: present
+    human: null
+- id: paraphrase-compliance-04
+  question: How do we handle deleting records and can we pause it if needed?
+  answer: "## How record deletion is handled\n\n- A deletion job runs every night and removes records\
+    \ whose period has ended. [1]  \n- Deletion is automatic where possible, because workflows include\
+    \ a deletion step and datasets have a time-to-live. [2]  \n- Records needed for an open dispute are\
+    \ kept until the dispute is closed. [1]  \n- Deleted data disappears from backups when the backup\
+    \ expires, including that it disappears at the latest when the backup expires (35 days). [1][2]  \n\
+    - When deletion is requested by a customer, the DPO responds within 30 days (and when required, the\
+    \ reason is recorded). [1][2]  \n- The DPO’s response deadline is 30 days unless a legal retention\
+    \ duty overrides it. [1][2]  \n\n## Can we pause deletion if needed?\n\n- The available findings describe\
+    \ *when* deletions run (e.g., nightly job) and retention exceptions (e.g., open disputes and backup\
+    \ expiry), but they do not state whether deletion can be paused on demand. [1][2]  \n- You should\
+    \ verify from your internal runbook/change-management documentation whether deletion can be paused,\
+    \ since the only operational details provided here are scheduling and retention behavior. [1][2] \
+    \ \n- Additionally, the technical details provided (e.g., idempotency, workflow tagging/manifest practices)\
+    \ do not mention pausing deletion, so confirm pause capability separately. [3]\n\nConfidence is medium:\
+    \ please verify the cited sources."
+  facts:
+  - fact: 'Deletion is automatic where possible: workflows include a deletion step and datasets have a
+      time-to-live.'
+    judge: present
+    human: null
+  - fact: Deleted data disappears from backups at the latest when the backup expires after 35 days.
+    judge: present
+    human: null
+  - fact: Legal can place a hold on data needed for a dispute or investigation.
+    judge: partial
+    human: null
+  - fact: A legal hold suspends deletion for the named data only and is reviewed every 6 months.
+    judge: missing
+    human: null
+- id: procedural-business-01
+  question: How do I submit my team's inputs for the quarterly planning cycle?
+  answer: "To submit your team’s inputs for the quarterly planning cycle, follow this process:\n\n1. **Wait\
+    \ for the budget window to open** (it opens in **Week -6**). [1]  \n2. **Submit planned requests during\
+    \ that window** and include a **business case** with your requests. [1]  \n3. **Include the required\
+    \ Service Catalog entries for your services**, specifically the **current owner** and **tier**. [2]\
+    \  \n4. **Provide error budget status** for your **Tier 1 and Tier 2 services**, and **reserve capacity\
+    \ for reliability work if more than 50% of the budget is used**. [2]  \n5. **Provide open security\
+    \ findings and their due dates** under **SEC-POL-005**. [2]  \n6. **Provide workflows needing annual\
+    \ recertification** under **BIZ-DATA-002**. [2]  \n7. **Provide contract renewals and vendor reviews**\
+    \ due under **BIZ-VEND-001**. [2]  \n8. **Ensure your items are accepted as intake and have an approved\
+    \ budget**, since **no project starts without an accepted intake and an approved budget**. [3]  \n\
+    9. **If spend will be above 50,000 EUR, obtain the required approvals in BIZ-APPR-001 before the plan\
+    \ is published**. [3]"
+  facts:
+  - fact: The budget window opens in week -6.
+    judge: present
+    human: null
+  - fact: Teams submit planned requests with a business case.
+    judge: present
+    human: null
+  - fact: Each team must bring service catalog entries, error budget status for Tier 1 and Tier 2 services,
+      open security findings and due dates, workflows needing annual recertification, and contract renewals/vendor
+      reviews due.
+    judge: present
+    human: null
+- id: procedural-compliance-02
+  question: how do i properly handle and report a data breach step by step?
+  answer: "## Step-by-step: how to handle and report a data breach\n\n### 1) Report immediately and activate\
+    \ the right responders\n- If you suspect a security event, report it at once to the security team\
+    \ and the on-call engineer. [1]  \n- If you suspect a breach of personal data, report it immediately\
+    \ and have it handled under the applicable internal process (SEC-POL-006). [2]  \n- When the organization\
+    \ becomes aware of a personal data breach, inform the Data Protection Officer (DPO) within 4 hours.\
+    \ [3]\n\n### 2) Start incident handling right away\n- Acknowledge the page and open the incident channel.\
+    \ [4]  \n- Stabilize first by rolling back the last change or failing over. [4]\n\n### 3) Collect\
+    \ what you need to investigate and document\n- Collect trace_id values and the timeline during incident\
+    \ handling. [4]  \n- When investigating incident logs, search by trace_id first because it follows\
+    \ a request through all services. [5]  \n- When you open an incident, export the access log lines\
+    \ you need into the incident record in the first days, before the retention period ends. [5]\n\n###\
+    \ 4) Preserve evidence for sensitive suspicions\n- For suspected key or personal data leaks: contact\
+    \ the security team and do not delete evidence. [6]\n\n### 5) Perform resolution review after the\
+    \ incident\n- After incident resolution, write a post-incident review within 5 working days. [4]\n\
+    \n### 6) Fulfill breach reporting and notification obligations (personal data breaches)\n- For personal\
+    \ data breaches, the DPO must notify the supervisory authority within 72 hours unless the breach is\
+    \ unlikely to risk people’s rights. [3]  \n- For personal data breaches, affected individuals and\
+    \ enterprise customers must be informed without undue delay when the risk to them is high, and notification\
+    \ is required only when the DPO and Legal decide it is required. [3]  \n- For personal data breaches,\
+    \ only the DPO and Legal decide whether notification is required. [3]\n\n### 7) Maintain the required\
+    \ breach record\n- Ensure the incident record (breach register) includes: data categories, approximate\
+    \ number of people, likely consequences, and measures taken, and keep it for 5 years. [3]"
+  facts:
+  - fact: A suspected or confirmed security event, including loss or exposure of personal data, must be
+      reported at once to the security team and the on-call engineer.
+    judge: present
+    human: null
+  - fact: A security event is at least SEV-2; confirmed exposure of personal data or customer data is
+      SEV-1.
+    judge: missing
+    human: null
+  - fact: 'Within the first hour: open an incident and name an incident commander and a security lead.'
+    judge: partial
+    human: null
+  - fact: Contain the breach by revoking credentials with secretctl revoke, removing access, and isolating
+      the affected pods.
+    judge: missing
+    human: null
+  - fact: 'Preserve evidence: do not delete logs, do not restart affected hosts without a snapshot, and
+      do not reset systems before Security allows it.'
+    judge: partial
+    human: null
+  - fact: Start the incident timeline with trace_id values and the times of actions.
+    judge: present
+    human: null
+  - fact: For personal data breaches, the DPO must be informed within 4 hours of awareness.
+    judge: present
+    human: null
+  - fact: Within 72 hours, the DPO notifies the supervisory authority unless the breach is unlikely to
+      risk people's rights.
+    judge: present
+    human: null
+  - fact: Affected individuals and enterprise customers are informed without undue delay when the risk
+      to them is high.
+    judge: present
+    human: null
+  - fact: Only the DPO and Legal decide whether notification is required.
+    judge: present
+    human: null
+  - fact: The incident record must state the data categories, approximate number of people, likely consequences,
+      and measures taken; these notes form the breach register and are kept for 5 years.
+    judge: present
+    human: null
+  - fact: The post-incident review is written within 5 working days and must include the failed control
+      and a corrective action with an owner and date.
+    judge: partial
+    human: null
+- id: vague-business-01
+  question: who needs to ok a buy over a big amount?
+  answer: "For purchases above **5,000 EUR (excluding VAT)**, the purchase must be approved by the **Department\
+    \ head** and the **Finance Director**. [1]  \n\nFor purchases above **100,000 EUR (excluding VAT)**,\
+    \ the purchase must be approved by the **Department head**, **Finance Director**, and **CFO**. [1]\
+    \  \n\nThe approval threshold is determined using the **total price over the full term in EUR, excluding\
+    \ VAT**. [1]"
+  facts:
+  - fact: For purchases above 5,000 EUR, the required approvers are the department head and the Finance
+      Director.
+    judge: present
+    human: null
+  - fact: For purchases above 100,000 EUR, the required approvers are the department head, the Finance
+      Director, and the CFO.
+    judge: present
+    human: null
+- id: vague-compliance-01
+  question: how do we keep api calls safe from being hacked?
+  answer: "To keep API calls safe from being hacked, follow these controls:\n\n1. **Keep authentication\
+    \ enabled in production**—don’t disable it even temporarily for performance testing. [1]  \n2. **Keep\
+    \ the rate limiter enabled in production**—don’t disable it even temporarily for performance testing.\
+    \ [1]  \n3. **Do not enable debug logging that prints request bodies in production**, since it can\
+    \ expose personal data. [1]  \n\nPlease verify these recommendations because the underlying findings\
+    \ have medium confidence. [1]\n\nConfidence is medium: please verify the cited sources."
+  facts:
+  - fact: External API clients must use OAuth 2.0 access tokens with a maximum lifetime of 15 minutes,
+      with least-privilege scopes.
+    judge: missing
+    human: null
+  - fact: Service-to-service calls must use mTLS and an AuthorizationPolicy, and all external traffic
+      must use TLS 1.2 or higher.
+    judge: missing
+    human: null
+  - fact: Every API must be behind the API gateway with rate limits of 100 requests per second per client,
+      burst 200, and 5,000 per minute; the limiter must not be disabled in production.
+    judge: partial
+    human: null
+  - fact: Logs must not contain access tokens, secrets, passwords, or personal data, and request/response
+      bodies must not be logged in production.
+    judge: partial
+    human: null
+- id: vague-technical-01
+  question: how do i know if a new update is safe to keep running?
+  answer: "To know if a new update is safe to keep running, verify these signals during/just after rollout:\
+    \ [1][2]\n\n1. **Watch key metrics for 15 minutes after the rollout**—specifically the **HTTP 5xx\
+    \ error rate** and **p95 latency**. [2]  \n2. **Confirm the canary-promotion safety conditions** (if\
+    \ these criteria hold for **15 minutes**): [1]  \n   - **HTTP 5xx error rate < 1%**. [1]  \n   - **p95\
+    \ latency is ≤ 20% above the stable version**. [1]  \n   - **No new alerts of severity SEV-2 or higher**\
+    \ appear. [1]  \n3. **If those conditions are met during that window**, the system considers the canary\
+    \ safe to promote automatically. [1]  \n\nBecause the underlying guidance has **medium confidence**,\
+    \ you should **verify these checks and thresholds in your environment/runbook**. [1][2]\n\nConfidence\
+    \ is medium: please verify the cited sources."
+  facts:
+  - fact: A new version is considered safe to keep running when the canary has met all promotion criteria
+      for 15 minutes.
+    judge: present
+    human: null
+  - fact: 'Promotion criteria: HTTP 5xx error rate below 1 percent.'
+    judge: present
+    human: null
+  - fact: 'Promotion criteria: p95 latency is not more than 20 percent above the stable version.'
+    judge: present
+    human: null
+  - fact: 'Promotion criteria: there is no new alert of severity SEV-2 or higher.'
+    judge: present
+    human: null
+- id: vague-technical-02
+  question: how do i undo changes if a legacy app breaks?
+  answer: "## Undo changes when a legacy app breaks (virtual machine)\n\n1. **Don’t expect an automatic\
+    \ rollback.** There is **no automatic rollback** mechanism on virtual machines. [1]  \n2. **Use the\
+    \ manual rollback approach.** Keep the previous version/archive of the service at:  \n   - `/opt/services/<name>.prev`\
+    \ [1]  \n3. **Swap back to the previous directories.** When the app breaks, **swap the directories**\
+    \ to revert to the saved previous version. [1]  \n\n## Important constraint\n- **Rollback must be\
+    \ manual on legacy virtual machines**, and **there is no canary** in this setup. [1]  \n- **New services\
+    \ should not use this legacy rollback process** and should use the **Kubernetes** process instead.\
+    \ [1]  \n\n## Verify\nPlease verify these details for your specific environment and paths before performing\
+    \ the rollback, since the technical guidance provided here has medium confidence. [1]\n\nConfidence\
+    \ is medium: please verify the cited sources."
+  facts:
+  - fact: For a legacy VM service, keep the previous archive in `/opt/services/<name>.prev`.
+    judge: present
+    human: null
+  - fact: To undo changes, swap the directories.
+    judge: present
+    human: null
+  - fact: There is no automatic rollback on virtual machines.
+    judge: present
+    human: null
+  - fact: There is no canary on virtual machines.
+    judge: present
+    human: null

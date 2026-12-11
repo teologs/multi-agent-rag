@@ -17,6 +17,9 @@ T = ConfidenceThresholds(high=0.7, low=0.4, sim_low=0.2, sim_high=0.6)
 STRONG = ConfidenceSignals(top_dense_similarity=0.6, relevant=2, citation_coverage=1.0, attempts=1)
 WEAK = ConfidenceSignals(top_dense_similarity=0.2, relevant=1, citation_coverage=0.0, attempts=1)
 MEDIUM = ConfidenceSignals(top_dense_similarity=0.4, relevant=1, citation_coverage=1.0, attempts=1)
+# measured as strong as STRONG, but the answering model judged its answer partly or not supported
+STRONG_PARTLY = STRONG.model_copy(update={"self_assessment": "partial"})
+STRONG_UNSUPPORTED = STRONG.model_copy(update={"self_assessment": "none"})
 
 
 def answer(domain: str, status="answered", signals=STRONG) -> DomainAnswer:
@@ -55,6 +58,16 @@ def decide(answers, resolutions=()):
 )
 def test_the_decision_table_per_outcome(given, expected):
     assert [i.reason for i in decide([given])] == expected
+
+
+def test_a_level_capped_to_low_by_the_agents_own_judgement_escalates_like_any_low_confidence():
+    items = decide([answer("technical", signals=STRONG_UNSUPPORTED)])
+    assert [i.reason for i in items] == ["low_confidence"]
+    assert items[0].confidence == 1.0  # the measured score is untouched; only the level fell
+
+
+def test_a_level_capped_to_medium_opens_no_ticket():
+    assert decide([answer("technical", signals=STRONG_PARTLY)]) == []
 
 
 def test_out_of_scope_needs_no_escalation():

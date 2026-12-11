@@ -16,6 +16,7 @@ from rag_system.strategies.fusion import fuse_results
 from rag_system.strategies.merged import MergedGenerator
 from rag_system.strategies.registry import StrategyInputs, StrategyRegistry
 from rag_system.strategies.rerank import LlmReranker, NoRerank, apply_ranking
+from rag_system.strategies.retry import RETRY_TRANSFORMS, retry_transform
 from rag_system.strategies.transform import (
     MAX_PASSAGE_WORDS,
     MAX_QUERY_CHARS,
@@ -327,9 +328,14 @@ async def test_the_pass_through_filter_keeps_everything():
 # ---- the merged step --------------------------------------------------------------------------
 
 
-def merged_answer(verdict="answer", ids=("c1",)):
+def merged_answer(verdict="answer", ids=("c1",), support="full"):
     return MergedAnswer(
-        verdict=verdict, relevant_chunk_ids=list(ids), answer="A.", claims=[], missing_info=[]
+        verdict=verdict,
+        relevant_chunk_ids=list(ids),
+        answer="A.",
+        claims=[],
+        missing_info=[],
+        support=support,
     )
 
 
@@ -339,6 +345,14 @@ async def test_a_sufficient_verdict_returns_the_draft_and_the_real_chunk_ids():
     assert outcome.relevant_ids == [str(CHUNKS[1].chunk_id)]
     assert outcome.draft is not None
     assert outcome.draft.answer == "A."
+
+
+@pytest.mark.parametrize("support", ["full", "partial", "none"])
+async def test_the_merged_calls_own_judgement_travels_with_the_draft(support):
+    model = llm(merged_answer(support=support))
+    outcome = await MergedGenerator(model, "p").generate("q", CHUNKS)
+    assert outcome.draft is not None
+    assert outcome.draft.support == support
 
 
 async def test_an_insufficient_verdict_is_insufficient_whatever_ids_it_lists():
@@ -400,3 +414,59 @@ def test_a_strategy_whose_model_is_missing_fails_with_a_configuration_error():
         registry().transformer(PRESETS["rewrite"])
     with pytest.raises(ConfigurationError, match="merged"):
         registry().merged_generator()
+
+
+# ---- what a transform added (the retry builds on it) ------------------------------------------
+
+
+def test_a_transform_says_which_technique_shaped_its_queries():
+    assert guard_rewrites(ORIGINAL, ["payment-gateway timeout"]).technique == "rewrite"
+    assert guard_passage(ORIGINAL, "The gateway retries three times.").technique == "hyde"
+    for nothing_added in (
+        guard_rewrites(ORIGINAL, []),
+        guard_rewrites(ORIGINAL, [ORIGINAL]),
+        guard_passage(ORIGINAL, ""),
+        guard_passage(ORIGINAL, "I'm sorry, I cannot help."),
+    ):
+        assert nothing_added.technique is None
+
+
+async def test_the_transformers_report_the_technique_only_when_they_changed_the_query():
+    rewriter = AlwaysRewriter(llm(Rewrite(queries=["payment-gateway timeouts"])), "technical")
+    assert (await rewriter.transform(ORIGINAL, vague=False)).technique == "rewrite"
+    assert (await NoTransform().transform(ORIGINAL, vague=True)).technique is None
+    clear = VagueQueryRewriter(llm(Rewrite(queries=["x"])), "technical")
+    assert (await clear.transform(ORIGINAL, vague=False)).technique is None
+
+
+# ---- the retry's query rules ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("applied", [None, "rewrite", "hyde"])
+def test_a_widening_retry_never_transforms_the_query(applied):
+    assert retry_transform("widen", applied) is None
+
+
+@pytest.mark.parametrize(
+    ("mode", "applied", "transform"),
+    [
+        ("rewrite", None, "rewrite_always"),  # forced, even if the classifier found it clear
+        ("rewrite", "hyde", "rewrite_always"),
+        ("hyde", None, "hyde"),
+        ("hyde", "rewrite", "hyde"),
+        ("rewrite", "rewrite", None),  # the same technique twice would search the same thing
+        ("hyde", "hyde", None),
+    ],
+)
+def test_a_retry_transforms_the_query_unless_that_technique_already_shaped_it(
+    mode, applied, transform
+):
+    assert retry_transform(mode, applied) == transform
+
+
+def test_every_retry_mode_has_a_transform_that_is_registered():
+    assert set(RETRY_TRANSFORMS) == {"widen", "rewrite", "hyde"}
+    r = registry(rewrite_llm=llm(None), hyde_llm=llm(None))
+    assert isinstance(r.transform_named("rewrite_always"), AlwaysRewriter)
+    assert isinstance(r.transform_named("hyde"), HydeTransformer)
+    assert r.transform_named("hyde") is r.transformer(PRESETS["hyde"])

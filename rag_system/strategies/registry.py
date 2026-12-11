@@ -11,7 +11,7 @@ from typing import Any
 from langchain_core.runnables import Runnable
 
 from rag_system.errors import ConfigurationError
-from rag_system.pipeline import PipelineFlags
+from rag_system.pipeline import PipelineFlags, QueryTransform
 from rag_system.strategies.base import QueryTransformer, RelevanceFilter, Reranker
 from rag_system.strategies.filtering import LlmGraderFilter, PassThroughFilter
 from rag_system.strategies.merged import MergedGenerator
@@ -82,7 +82,11 @@ class StrategyRegistry:
 
     def transformer(self, flags: PipelineFlags) -> QueryTransformer:
         """The query transform of ``flags``."""
-        return self._get("transform", flags.query_transform, _TRANSFORMS)
+        return self.transform_named(flags.query_transform)
+
+    def transform_named(self, name: QueryTransform) -> QueryTransformer:
+        """The query transform for a flag value (the retry names its own)."""
+        return self._get("transform", name, _TRANSFORMS)
 
     def relevance_filter(self, flags: PipelineFlags) -> RelevanceFilter:
         """The relevance filter of ``flags``."""

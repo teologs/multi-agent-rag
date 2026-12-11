@@ -11,7 +11,7 @@ from rag_system import health as health_checks
 from rag_system.api.errors import RETRY_AFTER_S, ApiError
 from rag_system.config import Settings, get_settings
 from rag_system.orchestrator import Orchestrator
-from rag_system.pipeline import check_preset
+from rag_system.pipeline import PRESET_SUMMARIES, PRESETS, PipelineFlags, check_preset
 from rag_system.query_log import QueryLogger
 from rag_system.schemas import QueryResponse
 
@@ -44,6 +44,21 @@ class HealthReport(BaseModel):
 
     status: Literal["ok", "degraded"]
     checks: dict[str, str]
+
+
+class PresetOut(BaseModel):
+    """One RAG pipeline preset: its name, a one-line summary and the flags it sets."""
+
+    name: str
+    summary: str
+    flags: PipelineFlags
+
+
+class PresetsOut(BaseModel):
+    """The presets a request can choose with ``preset``, and the one used when it names none."""
+
+    default: str
+    presets: list[PresetOut]
 
 
 class QueryRequest(BaseModel):
@@ -91,6 +106,18 @@ async def health(response: Response, settings: SettingsDep, deep: bool = False) 
     if not ok:
         response.status_code = 503
     return HealthReport(status="ok" if ok else "degraded", checks=checks)
+
+
+@router.get("/presets", tags=["query"])
+async def presets(settings: SettingsDep) -> PresetsOut:
+    """The pipeline presets that ``POST /query`` accepts, and the configured default."""
+    return PresetsOut(
+        default=settings.pipeline_preset,
+        presets=[
+            PresetOut(name=name, summary=PRESET_SUMMARIES[name], flags=flags)
+            for name, flags in PRESETS.items()
+        ],
+    )
 
 
 @router.post("/query", tags=["query"])

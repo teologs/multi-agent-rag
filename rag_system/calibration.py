@@ -155,6 +155,14 @@ class RunRecord(BaseModel):
     overall_level: str | None = None
     domain_scores: dict[str, float] = Field(default_factory=dict)
     domain_status: dict[str, str] = Field(default_factory=dict)
+    domain_support: dict[str, str] = Field(
+        default_factory=dict,
+        description="The answering model's own judgement per domain that answered "
+        "(full, partial or none); absent in runs recorded before it existed",
+    )
+    capped_domains: list[str] = Field(
+        default_factory=list, description="Domains whose level that judgement lowered"
+    )
     cited_doc_ids: list[str] = Field(default_factory=list)
     conflict_status: str = "ok"
     conflicts: list[dict[str, object]] = Field(default_factory=list)
@@ -193,3 +201,20 @@ def per_label_summary(records: Sequence[RunRecord]) -> dict[str, dict[str, float
         if record.error is None:
             by_label.setdefault(record.label, []).extend(record.domain_scores.values())
     return {label: score_summary(sorted(scores)) for label, scores in sorted(by_label.items())}
+
+
+def support_by_label(records: Sequence[RunRecord]) -> dict[str, dict[str, int]]:
+    """How often the answering models said full, partial or none, per label.
+
+    This shows whether the self-assessment separates answerable from unanswerable questions:
+    an unanswerable question that is answered at all should mostly say ``partial`` or ``none``.
+    Errors and runs recorded without the judgement are left out.
+    """
+    counts: dict[str, dict[str, int]] = {}
+    for record in records:
+        if record.error is not None:
+            continue
+        for support in record.domain_support.values():
+            per_label = counts.setdefault(record.label, {"full": 0, "partial": 0, "none": 0})
+            per_label[support] = per_label.get(support, 0) + 1
+    return dict(sorted(counts.items()))

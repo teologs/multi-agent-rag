@@ -7,7 +7,8 @@
 Every question runs with ``debug`` on. The raw scores go to ``eval/calibration/<date>.json``
 after each question, so an interrupted run loses nothing and thresholds can be re-picked later
 without spending tokens again. The report prints, per label, the sorted domain scores; a grid
-of ``(conf_low, conf_high)`` with the mistakes each pair would make; and how conflict detection
+of ``(conf_low, conf_high)`` with the mistakes each pair would make; how often the answering
+models judged their own answer full, partial or none, per label; and how conflict detection
 did. Pick the pair with 0 unanswerable questions at ``high`` and the fewest answerable ones at
 ``low``, then set ``CONF_LOW`` / ``CONF_HIGH`` (and the similarity bounds) in ``.env``.
 """
@@ -25,6 +26,7 @@ from rag_system.calibration import (
     conflict_report,
     load_calibration,
     per_label_summary,
+    support_by_label,
     threshold_grid,
 )
 from rag_system.evaluation.profiles import settings_for_profile
@@ -48,6 +50,12 @@ def record_from(question: CalibrationQuestion, response: QueryResponse) -> RunRe
         overall_level=response.confidence.level,
         domain_scores={d: c.score for d, c in response.confidence.per_domain.items()},
         domain_status={d.domain: d.status for d in response.domains},
+        domain_support={
+            d: c.self_assessment
+            for d, c in response.confidence.per_domain.items()
+            if c.self_assessment is not None
+        },
+        capped_domains=[d for d, c in response.confidence.per_domain.items() if c.capped],
         cited_doc_ids=sorted({c.doc_id for c in response.citations}),
         conflict_status=assessment.get("conflict_report", {}).get("status", "ok"),
         conflicts=assessment.get("resolutions", []),
@@ -82,6 +90,11 @@ def print_report(questions: list[CalibrationQuestion], records: list[RunRecord])
         )
         scores = sorted(s for r in good if r.label == label for s in r.domain_scores.values())
         print("    " + " ".join(f"{s:.2f}" for s in scores))
+    support = support_by_label(good)
+    if support:
+        print("\nThe agents' own judgement per label (full / partial / none), per answering domain")
+        for label, counts in support.items():
+            print(f"  {label:<13} {counts['full']} / {counts['partial']} / {counts['none']}")
     print("\nThresholds: unanswerable at high (target 0) | answerable at low (minimise)")
     rows = threshold_grid([r.scores() for r in good], LOWS, HIGHS)
     for row in rows:

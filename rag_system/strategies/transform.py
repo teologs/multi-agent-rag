@@ -66,7 +66,7 @@ def guard_rewrites(original: str, rewrites: list[str]) -> TransformResult:
     else:
         added = len(queries) - 1
         note = f"rewrote into {added} {'query' if added == 1 else 'queries'}"
-    return TransformResult(queries, note, dropped)
+    return TransformResult(queries, note, dropped, "rewrite" if len(queries) > 1 else None)
 
 
 class _LlmRewriter:
@@ -116,6 +116,7 @@ def guard_passage(original: str, passage: str) -> TransformResult:
     return TransformResult(
         [SearchQuery(original), SearchQuery(clipped, mode=SearchMode.DENSE, hypothetical=True)],
         note,
+        technique="hyde",
     )
 
 

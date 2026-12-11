@@ -12,6 +12,7 @@ from rag_system.calibration import (
     load_calibration,
     per_label_summary,
     score_summary,
+    support_by_label,
     threshold_grid,
 )
 
@@ -132,3 +133,30 @@ def test_the_summary_per_label_ignores_questions_that_failed():
     summary = per_label_summary(runs)
     assert summary["answerable"] == {"min": 0.5, "median": 0.7, "max": 0.9}
     assert summary["unanswerable"]["max"] == 0.1
+
+
+def run(label, support, *, error=None):
+    return RunRecord(question_id="q", label=label, error=error, domain_support=support)
+
+
+def test_the_self_assessment_is_counted_per_label_so_a_run_shows_whether_it_separates():
+    records = [
+        run("answerable", {"technical": "full"}),
+        run("answerable", {"technical": "full", "business": "partial"}),
+        run("unanswerable", {"compliance": "none"}),
+        run("unanswerable", {"compliance": "partial"}),
+        run("unanswerable", {}),  # nothing answered: no judgement to count
+        run("unanswerable", {"compliance": "full"}, error="TimeoutError"),  # errors are left out
+    ]
+    assert support_by_label(records) == {
+        "answerable": {"full": 2, "partial": 1, "none": 0},
+        "unanswerable": {"full": 0, "partial": 1, "none": 1},
+    }
+
+
+def test_a_run_recorded_before_the_self_assessment_existed_still_loads_and_counts_nothing():
+    old = RunRecord.model_validate(
+        {"question_id": "q", "label": "answerable", "overall_score": 0.8}
+    )
+    assert (old.domain_support, old.capped_domains) == ({}, [])
+    assert support_by_label([old]) == {}

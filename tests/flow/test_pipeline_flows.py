@@ -80,13 +80,14 @@ def harness(retriever, **script: Any) -> FlowHarness:
     return FlowHarness(flow, retriever)
 
 
-def merged(verdict="answer", ids=("c1",), claims=(ROLLBACK,)) -> MergedAnswer:
+def merged(verdict="answer", ids=("c1",), claims=(ROLLBACK,), support="full") -> MergedAnswer:
     return MergedAnswer(
         verdict=verdict,
         relevant_chunk_ids=list(ids),
         answer="Use rollctl." if verdict == "answer" else "",
         claims=[GeneratedClaim(text=t, chunk_ids=cited) for t, cited in claims],
         missing_info=[],
+        support=support,
     )
 
 
@@ -135,10 +136,15 @@ async def test_retry_false_stops_after_the_first_empty_grade():
 
 
 async def test_graded_keeps_the_retry():
-    store = QueryRetriever(chunks(2))
-    h = harness(store, grader={T: [relevant(), relevant("c1")]}, generator={T: [answer(ROLLBACK)]})
+    store = QueryRetriever(chunks(8))  # the retry's wider search finds chunks the first lacked
+    h = harness(
+        store,
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(("Run rollctl rollback.", ["c6"]))]},
+    )
     assert await h.record_path(QUESTION, preset="graded") == [
         "classify",
+        "routing_guard",
         *RETRY,
         *agent_steps(T, "generate", "finalize"),
         "assess",
@@ -340,11 +346,28 @@ async def test_merged_makes_one_model_call_per_domain_on_the_happy_path():
     assert [d.status for d in response.domains] == ["answered"]
 
 
+async def test_the_merged_calls_own_judgement_caps_the_level_like_the_generators():
+    h = harness(QueryRetriever(chunks(3)), merged={T: [merged(support="partial")]})
+    response = await h.ask(QUESTION, preset="merged", debug=True)
+    technical = response.confidence.per_domain["technical"]
+    assert (technical.self_assessment, technical.capped) == ("partial", True)
+    assert (technical.level, response.confidence.level) == ("medium", "medium")
+    assert debug_of(response)["signals"]["technical"]["self_assessment"] == "partial"
+    component = debug_of(response)["assessment"]["components"]["technical"]
+    assert (component["self_assessment"], component["capped"]) == ("partial", True)
+
+    h = harness(QueryRetriever(chunks(3)), merged={T: [merged(support="none")]})
+    response = await h.ask(QUESTION, preset="merged")
+    assert response.confidence.level == "low"
+    assert [i.reason for i in response.escalation.items] == ["low_confidence"]
+
+
 async def test_merged_retries_once_when_the_verdict_is_insufficient():
     h = harness(QueryRetriever(chunks(3)), merged={T: [merged("insufficient", ids=()), merged()]})
     path = await h.record_path(QUESTION, preset="merged")
     assert path == [
         "classify",
+        "routing_guard",
         *agent_steps(T, "retrieve", "grade", "generate", "widen", "retrieve", "grade", "generate"),
         *agent_steps(T, "finalize"),
         "assess",
@@ -405,3 +428,215 @@ async def test_a_failing_merged_call_is_an_agent_error_not_a_crash():
 
 def test_the_generated_answer_shape_matches_the_separate_generator():
     assert GeneratedAnswer.model_fields.keys() <= MergedAnswer.model_fields.keys()
+
+
+# ---- the retry: what it searches and what it grades -------------------------------------------
+
+REWRITTEN = "payment-gateway rollback runbook"
+PASSAGE = "Run rollctl."
+
+
+def prompt_of(model) -> list[str]:
+    """The human turn of every call of a scripted grader: the chunks it was asked to judge."""
+    return [call[1].content for call in model.calls]
+
+
+def passages(*numbers: int) -> list[str]:
+    return [f"Passage number {n} about rollback." for n in numbers]
+
+
+def fresh_chunks() -> list[RetrievedChunk]:
+    """Chunks no first round returns: ten more of the same kind (documents 20 to 29)."""
+    return chunks(30)[20:]
+
+
+async def test_a_widening_retry_sends_only_new_chunks_to_the_grader():
+    store = QueryRetriever(chunks(10))
+    h = harness(
+        store,
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(("Run rollctl rollback.", ["c6"]))]},
+    )
+    response = await h.ask(QUESTION, preset="graded", debug=True)
+    assert [(c["query"], c["k"]) for c in store.calls] == [(QUESTION, 5), (QUESTION, 10)]
+    first, second = prompt_of(h.grader_models[T])
+    assert all(text in first for text in passages(0, 1, 2, 3, 4))
+    assert not any(text in second for text in passages(0, 1, 2, 3, 4))  # judged, not asked again
+    assert all(text in second for text in passages(5, 6, 7, 8, 9))
+    assert [d.status for d in response.domains] == ["answered"]
+    trace = trace_of(response)
+    assert (trace["retry"], trace["skipped_judged"]) == ("widen", 5)
+    assert len(trace["retrieved"]) == 10
+    assert trace["relevant_ids"] == [trace["retrieved"][5]["chunk_id"]]
+
+
+async def test_a_retry_that_returns_only_judged_chunks_ends_without_a_second_grading():
+    h = harness(QueryRetriever(chunks(3)), grader={T: [relevant()]})
+    response = await h.ask(QUESTION, preset="graded", debug=True)
+    assert [d.status for d in response.domains] == ["no_evidence"]
+    assert len(h.grader_models[T].calls) == 1
+    assert trace_of(response)["skipped_judged"] == 3
+
+
+async def test_a_rewriting_retry_searches_the_rewrite_and_grades_only_new_chunks():
+    store = QueryRetriever(chunks(5), {REWRITTEN: fresh_chunks()})
+    h = harness(
+        store,
+        rewrite={T: [Rewrite(queries=[REWRITTEN])]},  # the question is clear: forced on retry
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(ROLLBACK)]},
+    )
+    response = await h.ask(QUESTION, preset="retry_rewrite", debug=True)
+    assert [(c["query"], c["k"]) for c in store.calls] == [
+        (QUESTION, 5),
+        (QUESTION, 10),
+        (REWRITTEN, 10),
+    ]
+    assert len(h.strategy_models["rewrite", T].calls) == 1  # the first round did not rewrite
+    second = prompt_of(h.grader_models[T])[1]
+    assert not any(text in second for text in passages(0, 1, 2, 3, 4))
+    assert all(text in second for text in passages(20, 21, 22, 23, 24))
+    trace = trace_of(response)
+    assert trace["queries"] == [QUESTION, REWRITTEN]
+    assert (trace["transform"], trace["retry"]) == ("retry: rewrote into 1 query", "rewrite")
+    assert trace["skipped_judged"] == 5
+    assert [d.status for d in response.domains] == ["answered"]
+
+
+async def test_the_retry_presets_follow_the_same_graph_as_the_default():
+    h = harness(
+        QueryRetriever(chunks(5), {REWRITTEN: fresh_chunks()}),
+        rewrite={T: [Rewrite(queries=[REWRITTEN])]},
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(ROLLBACK)]},
+    )
+    assert await h.record_path(QUESTION, preset="retry_rewrite") == [
+        "classify",
+        "routing_guard",
+        *RETRY,
+        *agent_steps(T, "generate", "finalize"),
+        "assess",
+        "synthesize",
+    ]
+
+
+async def test_a_hyde_retry_adds_a_dense_search_on_the_passage_and_keeps_the_question():
+    store = QueryRetriever(chunks(5), {PASSAGE: fresh_chunks()})
+    h = harness(
+        store,
+        hyde={T: [HypotheticalPassage(passage=PASSAGE)]},
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(ROLLBACK)]},
+    )
+    response = await h.ask(QUESTION, preset="retry_hyde", debug=True)
+    assert [(c["query"], c["k"], c["mode"]) for c in store.calls] == [
+        (QUESTION, 5, SearchMode.HYBRID),
+        (QUESTION, 10, SearchMode.HYBRID),
+        (PASSAGE, 10, SearchMode.DENSE),
+    ]
+    trace = trace_of(response)
+    assert trace["queries"] == [QUESTION, PASSAGE]
+    assert (trace["transform"], trace["retry"]) == ("retry: hypothetical passage", "hyde")
+    assert not any(text in prompt_of(h.grader_models[T])[1] for text in passages(0, 1, 2, 3, 4))
+
+
+@pytest.mark.parametrize("preset", ["retry_rewrite", "retry_hyde"])
+async def test_a_failing_retry_transform_degrades_to_a_widen_and_is_recorded(preset):
+    store = QueryRetriever(chunks(10))
+    h = harness(
+        store,
+        rewrite={T: [RuntimeError("provider down")]},
+        hyde={T: [RuntimeError("provider down")]},
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(("Run rollctl rollback.", ["c6"]))]},
+    )
+    response = await h.ask(QUESTION, preset=preset, debug=True)
+    assert [(c["query"], c["k"]) for c in store.calls] == [(QUESTION, 5), (QUESTION, 10)]
+    assert [d.status for d in response.domains] == ["answered"]
+    assert debug_of(response)["degraded"] == {"technical": ["retry_transform"]}
+    trace = trace_of(response)
+    assert (trace["retry"], trace["skipped_judged"]) == ("widen", 5)
+    assert trace["queries"] == [QUESTION]
+
+
+async def test_a_retry_rewrite_that_adds_no_usable_query_widens_and_says_why():
+    store = QueryRetriever(chunks(10))
+    h = harness(
+        store,
+        rewrite={T: [Rewrite(queries=[])]},
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(("Run rollctl rollback.", ["c6"]))]},
+    )
+    response = await h.ask(QUESTION, preset="retry_rewrite", debug=True)
+    trace = trace_of(response)
+    assert trace["retry"] == "widen"
+    assert trace["transform"] == "retry: no usable rewrite"
+    assert debug_of(response)["degraded"] == {}  # the model answered; it had nothing to add
+
+
+async def test_a_retry_does_not_repeat_the_technique_that_shaped_the_first_queries():
+    flags = PipelineFlags(query_transform="rewrite_vague", retry_mode="rewrite")
+    store = QueryRetriever(chunks(10))
+    h = harness(
+        store,
+        classifier=[classification(VAGUE, clarity="vague")],
+        rewrite={T: [Rewrite(queries=["deploy failure troubleshooting"])]},  # one call only
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(("Run rollctl rollback.", ["c6"]))]},
+    )
+    response = await h.ask(VAGUE, flags=flags, debug=True)
+    both = [VAGUE, "deploy failure troubleshooting"]
+    assert [(c["query"], c["k"]) for c in store.calls] == [(q, 5) for q in both] + [
+        (q, 10) for q in both
+    ]
+    assert len(h.strategy_models["rewrite", T].calls) == 1
+    assert debug_of(response)["degraded"] == {}
+    trace = trace_of(response)
+    assert (trace["retry"], trace["transform"]) == ("widen", "rewrote into 1 query")
+
+
+async def test_a_retry_may_use_the_other_technique_than_the_first_round():
+    flags = PipelineFlags(query_transform="rewrite_vague", retry_mode="hyde")
+    store = QueryRetriever(chunks(10))
+    h = harness(
+        store,
+        classifier=[classification(VAGUE, clarity="vague")],
+        rewrite={T: [Rewrite(queries=["deploy failure troubleshooting"])]},
+        hyde={T: [HypotheticalPassage(passage=PASSAGE)]},
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(("Run rollctl rollback.", ["c6"]))]},
+    )
+    response = await h.ask(VAGUE, flags=flags, debug=True)
+    assert [(c["query"], c["k"]) for c in store.calls[2:]] == [(VAGUE, 10), (PASSAGE, 10)]
+    trace = trace_of(response)
+    assert (trace["retry"], trace["queries"]) == ("hyde", [VAGUE, PASSAGE])
+
+
+async def test_a_retry_rewrite_is_forced_even_when_the_first_round_left_a_clear_question_alone():
+    flags = PipelineFlags(query_transform="rewrite_vague", retry_mode="rewrite")
+    store = QueryRetriever(chunks(5), {REWRITTEN: fresh_chunks()})
+    h = harness(
+        store,
+        rewrite={T: [Rewrite(queries=[REWRITTEN])]},
+        grader={T: [relevant(), relevant("c1")]},
+        generator={T: [answer(ROLLBACK)]},
+    )
+    response = await h.ask(QUESTION, flags=flags, debug=True)
+    assert [c["query"] for c in store.calls] == [QUESTION, QUESTION, REWRITTEN]
+    assert trace_of(response)["retry"] == "rewrite"
+
+
+async def test_the_merged_retry_uses_the_retry_mode_and_judges_the_whole_list_again():
+    flags = PipelineFlags(generation="merged", retry_mode="hyde")
+    store = QueryRetriever(chunks(3), {PASSAGE: fresh_chunks()[:2]})
+    h = harness(
+        store,
+        hyde={T: [HypotheticalPassage(passage=PASSAGE)]},
+        merged={T: [merged("insufficient", ids=()), merged()]},
+    )
+    response = await h.ask(QUESTION, flags=flags, debug=True)
+    assert [d.status for d in response.domains] == ["answered"]
+    assert len(h.strategy_models["merged", T].calls) == 2
+    trace = trace_of(response)
+    assert (trace["retry"], trace["skipped_judged"]) == ("hyde", 0)  # one call judges and answers
+    assert len(trace["retrieved"]) == 5  # the three of the first round and the passage's two

@@ -50,6 +50,9 @@ class MergedGenerator:
         if result.verdict != "answer" or not relevant:
             return MergedOutcome(sufficient=False, verdict=result.verdict)
         draft = GeneratedAnswer(
-            answer=result.answer, claims=result.claims, missing_info=result.missing_info
+            answer=result.answer,
+            claims=result.claims,
+            missing_info=result.missing_info,
+            support=result.support,
         )
         return MergedOutcome(sufficient=True, relevant_ids=relevant, draft=draft, verdict="answer")

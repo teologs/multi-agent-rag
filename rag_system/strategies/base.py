@@ -1,7 +1,7 @@
 """The strategy protocols and the small values they exchange."""
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Literal, Protocol
 
 from rag_system.models import RetrievedChunk, SearchMode
 
@@ -19,6 +19,10 @@ class SearchQuery:
     hypothetical: bool = False
 
 
+# What a query transform added to the question: rewritten queries, or an imagined passage.
+Technique = Literal["rewrite", "hyde"]
+
+
 @dataclass(frozen=True)
 class TransformResult:
     """What a query transform decided: the queries to search and a phrase saying why."""
@@ -26,6 +30,7 @@ class TransformResult:
     queries: list[SearchQuery]
     note: str = ""
     dropped: list[str] = field(default_factory=list)  # model output the guards rejected
+    technique: Technique | None = None  # None: the question alone, nothing was added
 
 
 class QueryTransformer(Protocol):

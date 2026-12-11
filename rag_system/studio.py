@@ -7,6 +7,11 @@ checkpointer is attached: Studio provides its own.
 Inputs: ``technical_agent`` (and ``business_agent``, ``compliance_agent``) take
 ``{"sub_query": "How do I roll back a service?"}``; ``orchestrator`` takes
 ``{"query": "How do I roll back a service?"}``.
+
+Choosing the RAG pipeline: Studio sends the run's context as JSON, and ``{"preset": "hyde"}``
+(any name of ``rag_system.pipeline.PRESETS``) selects that preset in every node; an empty context
+runs the default one. The orchestrator graph applies the preset to its agents; a domain agent
+started alone searches with the domain's own ``k`` (the classifier is what normally sets it).
 """
 
 from rag_system.config import get_settings

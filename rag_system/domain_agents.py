@@ -14,9 +14,14 @@ The graph has one shape for every pipeline preset; the strategies behind the fla
 
 - ``retrieve`` transforms the question into queries (rewrite, HyDE), searches each, fuses the
   lists and optionally reranks them. With no transform and no rerank it is one plain search.
-- ``grade`` applies the relevance filter (the LLM grader, or a pass-through). In the merged
-  generation the step does nothing and ``generate`` judges the evidence and answers in one
-  call; an ``insufficient`` verdict then leads to the same widened retry or ``no_evidence``.
+- ``grade`` applies the relevance filter (the LLM grader, or a pass-through). After a retry it
+  judges only the chunks it has not judged before. In the merged generation the step does
+  nothing and ``generate`` judges the evidence and answers in one call; an ``insufficient``
+  verdict then leads to the same retry or ``no_evidence``.
+- The retry (``widen`` doubles ``k`` and ``fetch_k``, ``retrieve`` runs again) searches the
+  same queries, or with ``retry_mode`` a rewritten question or a HyDE passage
+  (``strategies.retry``). Every agent retries on its own: one domain's retry does not wait for,
+  or change, another's.
 - An optional step (transform, rerank) that fails falls back to its no-op and is recorded in
   the trace as degraded; it never fails the request.
 
@@ -27,7 +32,7 @@ steps are ``grade`` and ``generate``; ``finalize`` and ``no_evidence`` are code 
 import asyncio
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, TypedDict
 
 from langchain_core.runnables import Runnable
@@ -50,13 +55,15 @@ from rag_system.schemas import (
     DomainAnswer,
     DomainRunner,
     GeneratedAnswer,
+    Support,
     TraceHit,
 )
-from rag_system.strategies.base import SearchQuery, TransformResult
+from rag_system.strategies.base import SearchQuery, Technique, TransformResult
 from rag_system.strategies.degrade import run_optional
 from rag_system.strategies.fusion import fuse_results
 from rag_system.strategies.registry import StrategyInputs, StrategyRegistry
 from rag_system.strategies.rerank import OVERFETCH
+from rag_system.strategies.retry import retry_transform
 from rag_system.utils import log_contained_failure
 from rag_system.vector_store import MAX_FETCH_K, MAX_K, Retriever
 
@@ -93,6 +100,8 @@ class DomainAgentState(TypedDict, total=False):
     attempt: int
     retrieved: list[RetrievedChunk]
     relevant_ids: list[str]  # real chunk ids (as strings) that passed the grader
+    judged: dict[str, bool]  # every chunk id the grader has ruled on, and its verdict
+    skipped_judged: int  # chunks of the last round the grader did not see again
     draft: GeneratedAnswer | None
     answer: DomainAnswer | None
     error: str | None  # set when a step failed; routes to finalize
@@ -102,8 +111,10 @@ class DomainAgentState(TypedDict, total=False):
     merged: bool  # this run grades and answers in one call
     insufficient: bool  # the merged call found the evidence insufficient
     verdict: str | None  # the merged call's verdict
-    search_queries: list[SearchQuery]  # what retrieve searched (kept for the retry)
+    search_queries: list[SearchQuery]  # what retrieve searched (the retry builds on them)
     transform_note: str
+    technique: Technique | None  # what shaped ``search_queries``: a rewrite, HyDE, or nothing
+    retry: str  # how the retry searched: widen, rewrite or hyde ("" before a retry)
     degraded: list[str]  # optional steps that fell back to their no-op
 
 
@@ -143,8 +154,13 @@ def _shown_chunks(state: DomainAgentState) -> dict[str, RetrievedChunk]:
 
 
 def _signals(
-    state: DomainAgentState, *, citation_coverage: float = 0.0, invalid_citations: int = 0
+    state: DomainAgentState,
+    *,
+    citation_coverage: float = 0.0,
+    invalid_citations: int = 0,
+    self_assessment: Support = "full",
 ) -> ConfidenceSignals:
+    """The signals of a run; the default judgement, "full", caps nothing."""
     retrieved = state.get("retrieved", [])
     relevant_set = set(state.get("relevant_ids", []))
     relevant = [c for c in retrieved if str(c.chunk_id) in relevant_set]
@@ -156,6 +172,7 @@ def _signals(
         attempts=state.get("attempt", 0),
         citation_coverage=citation_coverage,
         invalid_citations_removed=invalid_citations,
+        self_assessment=self_assessment,
     )
 
 
@@ -164,6 +181,8 @@ def _trace(state: DomainAgentState) -> AgentTrace:
     return AgentTrace(
         queries=[q.text for q in state.get("search_queries", [])] or [state["sub_query"]],
         transform=state.get("transform_note", ""),
+        retry=state.get("retry", ""),
+        skipped_judged=state.get("skipped_judged", 0),
         generation="merged" if state.get("merged") else "separate",
         verdict=state.get("verdict"),
         degraded=list(state.get("degraded", [])),
@@ -218,13 +237,19 @@ class _AgentNodes:
             "merged": flags.merges(state.get("complexity", "moderate")),
         }
         degraded = list(state.get("degraded", []))
-        queries = state.get("search_queries")
-        note = state.get("transform_note", "")
-        if queries is None:  # the retry searches with the queries of the first round
-            transformed = await self._transform(flags, state, degraded)
-            queries, note = transformed.queries, transformed.note
+        if state.get("search_queries") is None:
+            planned = await self._transform(flags, state, degraded)
+        else:
+            planned, retry = await self._retry_queries(flags, state, degraded)
+            base["retry"] = retry
+        queries = planned.queries
         # ``degraded`` is filled while searching, so the update shares the list
-        base |= {"search_queries": queries, "transform_note": note, "degraded": degraded}
+        base |= {
+            "search_queries": queries,
+            "transform_note": planned.note,
+            "technique": planned.technique,
+            "degraded": degraded,
+        }
         try:
             chunks = await self._search_and_rank(flags, state, queries, k, fetch_k, degraded)
         except Exception as exc:
@@ -235,6 +260,7 @@ class _AgentNodes:
     async def _transform(
         self, flags: PipelineFlags, state: DomainAgentState, degraded: list[str]
     ) -> TransformResult:
+        """The queries of the first round: what the pipeline's query transform makes of them."""
         sub_query = state["sub_query"]
 
         async def step() -> TransformResult:
@@ -248,6 +274,43 @@ class _AgentNodes:
             degraded,
             timeout_s=self._deps.strategy_timeout_s,
         )
+
+    async def _retry_queries(
+        self, flags: PipelineFlags, state: DomainAgentState, degraded: list[str]
+    ) -> tuple[TransformResult, str]:
+        """The queries of a retry and how they were made (``widen``, ``rewrite`` or ``hyde``).
+
+        ``widen`` keeps the queries of the previous round; the other modes transform the question
+        again (``strategies.retry`` has the rules). A transform that fails, times out or adds
+        nothing leaves the retry as a widen; a failure is recorded as ``retry_transform``.
+        """
+        previous = TransformResult(
+            state["search_queries"],
+            state.get("transform_note", ""),
+            technique=state.get("technique"),
+        )
+        name = retry_transform(flags.retry_mode, previous.technique)
+        if name is None:
+            return previous, "widen"
+        sub_query = state["sub_query"]
+
+        async def step() -> TransformResult:
+            transformer = self._registry.transform_named(name)
+            return await transformer.transform(sub_query, vague=True)
+
+        result = await run_optional(
+            "retry_transform",
+            step,
+            previous,
+            degraded,
+            timeout_s=self._deps.strategy_timeout_s,
+        )
+        if result.technique == flags.retry_mode:
+            return replace(result, note=f"retry: {result.note}"), flags.retry_mode
+        if result is not previous:  # the transform ran but found nothing to add
+            note = "; ".join(filter(None, [previous.note, f"retry: {result.note}"]))
+            previous = replace(previous, note=note)
+        return previous, "widen"
 
     async def _search_and_rank(  # noqa: PLR0913, PLR0917 - the run's flags, state and search numbers
         self,
@@ -303,18 +366,32 @@ class _AgentNodes:
             return {}
         retrieved = state.get("retrieved", [])
         if not retrieved:  # nothing to judge: skip the LLM call
-            return {"relevant_ids": []}
-        try:
-            relevant = await self._registry.relevance_filter(flags_in(runtime.context)).filter(
-                state["sub_query"], retrieved
-            )
-        except Exception as exc:
-            logger.exception("grade failed (%s)", self._config.name)
-            return {"error": f"grading failed: {type(exc).__name__}"}
-        return {"relevant_ids": relevant}
+            return {"relevant_ids": [], "skipped_judged": 0}
+        # A retry's list contains the chunks of the round before: their verdicts stand, so only
+        # chunks never seen are judged (a rejected chunk is not given a second chance by noise).
+        judged = state.get("judged", {})
+        fresh = [c for c in retrieved if str(c.chunk_id) not in judged]
+        newly_relevant: list[str] = []
+        if fresh:
+            try:
+                newly_relevant = await self._registry.relevance_filter(
+                    flags_in(runtime.context)
+                ).filter(state["sub_query"], fresh)
+            except Exception as exc:
+                logger.exception("grade failed (%s)", self._config.name)
+                return {"error": f"grading failed: {type(exc).__name__}"}
+        # an earlier relevant chunk stays relevant while the list still holds it
+        carried = [str(c.chunk_id) for c in retrieved if judged.get(str(c.chunk_id))]
+        return {
+            "relevant_ids": carried + newly_relevant,
+            "judged": judged
+            | {str(c.chunk_id): False for c in fresh}
+            | dict.fromkeys(newly_relevant, True),
+            "skipped_judged": len(retrieved) - len(fresh),
+        }
 
     async def widen(self, state: DomainAgentState) -> dict[str, Any]:
-        """The one retry: fetch twice as many chunks."""
+        """Prepare the one retry: twice as many chunks (``retrieve`` chooses the queries)."""
         return {
             "k": min(state["k"] * 2, MAX_K),
             "fetch_k": min(state["fetch_k"] * 2, MAX_FETCH_K),
@@ -390,7 +467,12 @@ class _AgentNodes:
                 answer=draft.answer if claims else NO_EVIDENCE_TEXT,
                 claims=claims,
                 missing_info=draft.missing_info,
-                signals=_signals(state, citation_coverage=coverage, invalid_citations=invalid),
+                signals=_signals(
+                    state,
+                    citation_coverage=coverage,
+                    invalid_citations=invalid,
+                    self_assessment=draft.support if claims else "none",
+                ),
                 trace=_trace(state),
                 latency_ms=_latency_ms(state),
             )
@@ -405,7 +487,7 @@ class _AgentNodes:
                 status="no_evidence",
                 answer=NO_EVIDENCE_TEXT,
                 missing_info=[state["sub_query"]],
-                signals=_signals(state),
+                signals=_signals(state, self_assessment="none"),
                 trace=_trace(state),
                 latency_ms=_latency_ms(state),
             )

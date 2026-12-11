@@ -49,6 +49,8 @@ def test_every_requested_preset_exists():
         "hyde",
         "rerank",
         "full",
+        "retry_rewrite",
+        "retry_hyde",
     } <= set(PRESETS)
 
 
@@ -58,6 +60,38 @@ def test_optional_techniques_are_off_in_the_default_preset():
     assert flags.rerank == "none"
     assert flags.generation == "separate"
     assert flags.search_mode is SearchMode.HYBRID
+
+
+def test_the_default_retry_widens_and_the_retry_presets_change_only_how_it_searches():
+    assert PipelineFlags().retry_mode == "widen"
+    assert PRESETS["graded"].retry_mode == "widen"
+    assert PRESETS["retry_rewrite"] == PipelineFlags(retry_mode="rewrite")
+    assert PRESETS["retry_hyde"] == PipelineFlags(retry_mode="hyde")
+    for name in ("retry_rewrite", "retry_hyde"):
+        assert PRESETS[name].model_copy(update={"retry_mode": "widen"}) == PRESETS["graded"]
+    assert resolve("retry_hyde").flags.retry_mode == "hyde"
+    context = RunContext.model_validate({"preset": "retry_rewrite"})
+    assert (context.preset, context.flags) == ("retry_rewrite", PRESETS["retry_rewrite"])
+
+
+def test_an_unknown_retry_mode_is_refused():
+    with pytest.raises(ValidationError):
+        PipelineFlags(retry_mode="magic")
+
+
+@pytest.mark.parametrize(
+    "never_retries",
+    [{"retry": False}, {"dynamic_retrieval": False}, {"relevance_filter": "none"}],
+)
+@pytest.mark.parametrize("mode", ["rewrite", "hyde"])
+def test_a_retry_mode_that_could_never_run_is_refused(mode, never_retries):
+    with pytest.raises(ValidationError, match="never retries"):
+        PipelineFlags(retry_mode=mode, **never_retries)
+
+
+def test_widen_is_the_mode_of_a_run_without_a_retry():
+    assert PipelineFlags(retry=False).retry_mode == "widen"
+    assert PRESETS["naive_2step"].retry_mode == "widen"
 
 
 def test_resolve_uses_the_default_when_nothing_is_given():
@@ -155,6 +189,59 @@ def test_an_unknown_configured_preset_fails_at_startup_and_lists_the_valid_ones(
 
 def test_the_settings_class_has_the_strategy_timeout():
     assert Settings.model_fields["strategy_timeout_s"].default == 15
+
+
+# ---- the run context, also when a JSON caller (LangGraph Studio) builds it --------------------
+
+
+def test_a_context_with_only_a_preset_name_gets_that_presets_flags():
+    context = RunContext.model_validate({"preset": "hyde"})
+    assert (context.preset, context.flags) == ("hyde", PRESETS["hyde"])
+
+
+def test_an_empty_context_is_the_default_preset():
+    context = RunContext.model_validate({})
+    assert (context.preset, context.flags) == (DEFAULT_PRESET, PRESETS[DEFAULT_PRESET])
+    assert RunContext() == context
+
+
+def test_flags_without_a_name_are_the_custom_preset_and_a_dict_of_flags_is_validated():
+    context = RunContext.model_validate({"flags": {"query_transform": "hyde", "retry": False}})
+    assert context.preset == "custom"
+    assert context.flags == PipelineFlags(query_transform="hyde", retry=False)
+
+
+def test_flags_that_match_the_named_preset_are_accepted_as_dicts_or_objects():
+    for flags in (PRESETS["hyde"], PRESETS["hyde"].model_dump()):
+        context = RunContext.model_validate({"preset": "hyde", "flags": flags})
+        assert (context.preset, context.flags) == ("hyde", PRESETS["hyde"])
+
+
+def test_flags_that_contradict_the_named_preset_are_refused_not_silently_run():
+    with pytest.raises(ValidationError, match="not those of preset 'hyde'"):
+        RunContext.model_validate({"preset": "hyde", "flags": PipelineFlags().model_dump()})
+    custom = RunContext(flags=PipelineFlags(retry=False), preset="custom")  # what a run records
+    assert custom.preset == "custom"
+
+
+def test_a_context_with_an_unknown_preset_is_refused_and_lists_the_valid_ones():
+    with pytest.raises(ValidationError, match="valid presets: naive_2step"):
+        RunContext.model_validate({"preset": "nope"})
+
+
+def test_invalid_flags_in_a_context_are_refused():
+    with pytest.raises(ValidationError):
+        RunContext.model_validate({"flags": {"query_transform": "magic"}})
+
+
+def test_invalid_flags_next_to_a_preset_name_are_refused():
+    with pytest.raises(ValidationError):
+        RunContext.model_validate({"preset": "hyde", "flags": {"query_transform": "magic"}})
+
+
+def test_the_context_is_read_only():
+    with pytest.raises(ValidationError):
+        RunContext().query_id = "x"  # type: ignore[misc]
 
 
 # ---- the flags reach the agent node -----------------------------------------------------------

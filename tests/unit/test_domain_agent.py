@@ -1,6 +1,7 @@
 """Domain agent graph, fully offline: fake store, fake structured LLMs (RunnableLambda)."""
 
 from datetime import date
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -9,6 +10,8 @@ from langchain_core.runnables import RunnableLambda
 from rag_system.domain_agents import (
     NO_EVIDENCE_TEXT,
     DomainAgentDeps,
+    DomainAgentState,
+    _AgentNodes,
     build_domain_agent,
     make_runner,
     run_domain_agent,
@@ -22,6 +25,7 @@ from rag_system.schemas import (
     GeneratedClaim,
     GradeResult,
     RetrievalParams,
+    Support,
 )
 from tests.fakes import CannedRetriever, make_chunk
 
@@ -37,12 +41,13 @@ def grader(*ids: str) -> RunnableLambda[Any, GradeResult]:
 
 
 def generator(
-    *claims: tuple[str, list[str]], missing: list[str] | None = None
+    *claims: tuple[str, list[str]], missing: list[str] | None = None, support: Support = "full"
 ) -> RunnableLambda[Any, GeneratedAnswer]:
     answer = GeneratedAnswer(
         answer="Use rollctl.",
         claims=[GeneratedClaim(text=t, chunk_ids=ids) for t, ids in claims],
         missing_info=missing or [],
+        support=support,
     )
     return RunnableLambda(lambda _: answer)
 
@@ -147,6 +152,78 @@ async def test_widen_rescues_a_question_that_needed_more_chunks():
     assert [c["k"] for c in store.search_calls] == [1, 2]
 
 
+def judging(*verdicts: list[str], seen: list[str]) -> RunnableLambda[Any, GradeResult]:
+    """A grader that answers the verdicts in order and records the chunk text it was shown."""
+    pending = list(verdicts)
+
+    def call(messages: Any) -> GradeResult:
+        seen.append(messages[1].content)
+        return GradeResult(relevant_chunk_ids=pending.pop(0), reason="test")
+
+    return RunnableLambda(call)
+
+
+async def test_a_retry_grades_only_the_chunks_it_has_not_judged_before():
+    seen: list[str] = []
+    store = RecordingStore(CHUNKS)
+    answer = await run(
+        store,
+        judging([], ["c1"], seen=seen),  # the grader's c1 is the first chunk it is shown
+        generator(("ERR-5021 is a timeout.", ["c2"])),  # the generator sees the list's own ids
+        params=RetrievalParams(k=1, fetch_k=3, max_attempts=2),
+    )
+    assert len(seen) == 2
+    assert "rollctl" in seen[0]
+    assert "rollctl" not in seen[1]  # judged and rejected in the first round
+    assert "ERR-5021" in seen[1]
+    assert answer.status == "answered"
+    assert answer.claims[0].citations[0].doc_id == "TECH-API-002"
+    assert answer.trace.skipped_judged == 1
+    assert answer.trace.retry == "widen"
+    assert answer.signals.relevant == 1
+    assert answer.signals.retrieved == 2
+
+
+async def test_a_retry_that_finds_nothing_new_does_not_call_the_grader_again():
+    seen: list[str] = []
+    answer = await run(
+        RecordingStore(CHUNKS[:1]),
+        judging([], seen=seen),  # a second call would pop from an empty list and fail the run
+        generator(),
+        params=RetrievalParams(k=1, fetch_k=3, max_attempts=2),
+    )
+    assert (answer.status, answer.signals.attempts) == ("no_evidence", 2)
+    assert len(seen) == 1
+    assert answer.trace.skipped_judged == 1
+
+
+async def test_the_first_round_skips_nothing_and_has_no_retry_mode():
+    answer = await run(RecordingStore(CHUNKS), grader("c1"), generator(("x", ["c1"])))
+    assert (answer.trace.skipped_judged, answer.trace.retry) == (0, "")
+
+
+async def test_earlier_verdicts_stand_and_new_relevant_chunks_are_added_to_them():
+    seen: list[str] = []
+    deps = DomainAgentDeps(RecordingStore(CHUNKS), judging(["c1"], seen=seen), generator())
+    nodes = _AgentNodes(TECHNICAL, deps)
+    first, second, third = CHUNKS
+    state: DomainAgentState = {
+        "sub_query": "q?",
+        "retrieved": [first, second, third],
+        # the first chunk was relevant, the second was not; a relevant chunk that left the list
+        # no longer counts, because the generator is shown the list
+        "judged": {str(first.chunk_id): True, str(second.chunk_id): False, "gone": True},
+    }
+    update = await nodes.grade(state, SimpleNamespace(context=None))  # type: ignore[arg-type]
+    assert update["relevant_ids"] == [str(first.chunk_id), str(third.chunk_id)]
+    assert update["skipped_judged"] == 2
+    assert update["judged"][str(third.chunk_id)] is True
+    assert update["judged"][str(second.chunk_id)] is False
+    assert "mTLS" in seen[0]
+    assert "rollctl" not in seen[0]
+    assert "ERR-5021" not in seen[0]
+
+
 async def test_retrieval_params_are_applied_and_the_retry_widens_both_sizes():
     store = RecordingStore(CHUNKS)
     answer = await run(
@@ -192,6 +269,32 @@ async def test_generator_without_claims_means_no_evidence():
     )
     assert answer.status == "no_evidence"
     assert answer.missing_info == ["the rollback duration"]
+
+
+@pytest.mark.parametrize("support", ["full", "partial", "none"])
+async def test_the_generators_own_judgement_reaches_the_signals(support):
+    answer = await run(
+        RecordingStore(CHUNKS),
+        grader("c1"),
+        generator(("Roll back with rollctl.", ["c1"]), support=support),
+    )
+    assert answer.status == "answered"
+    assert answer.signals.self_assessment == support
+
+
+async def test_an_answer_with_no_evidence_is_honestly_none_whatever_the_generator_said():
+    # no claims: the answer is replaced by the no-evidence text, so "full" would be a lie
+    empty = await run(RecordingStore(CHUNKS), grader("c1"), generator(support="full"))
+    assert (empty.status, empty.signals.self_assessment) == ("no_evidence", "none")
+    # nothing relevant even after the retry: the generator never ran
+    nothing = await run(RecordingStore(CHUNKS), grader(), recording([]))
+    assert (nothing.status, nothing.signals.self_assessment) == ("no_evidence", "none")
+
+
+async def test_a_failed_agent_has_the_neutral_judgement_that_caps_nothing():
+    answer = await run(RecordingStore(CHUNKS), grader("c1"), RunnableLambda(boom))
+    assert answer.status == "error"
+    assert answer.signals.self_assessment == "full"
 
 
 @pytest.mark.parametrize(

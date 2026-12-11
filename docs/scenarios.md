@@ -17,7 +17,7 @@ S38 is the one scenario declared a **known limitation** of the default models. I
 fails, the notebook table shows `KNOWN` (with the reason) instead of `FAIL`, the summary counts it
 separately and `uv run poe check-notebook` prints it as a note, not as a problem; if it passes it
 shows `PASS` as for every other scenario. Any other failure, and any check that raises, is still
-a `FAIL`. The reason is in [findings.md](findings.md#8-extra-domains-from-the-routing-guard-lead-the-small-model-to-report-false-conflicts).
+a `FAIL`. The reason is in [decisions.md](decisions.md#the-routing-guard-instead-of-learned-routing).
 
 Flow case ids (in brackets) are the cases of `tests/flow/cases.py`, run by
 `tests/flow/test_flows.py::test_the_response_matches_the_case`.

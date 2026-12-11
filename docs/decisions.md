@@ -4,8 +4,7 @@ Every significant decision of the system in one format: the context, the options
 considered, the choice, why, what it costs, and when to revisit it. The README links to the
 decisions it summarises. How the parts fit together is in [architecture.md](architecture.md); the
 RAG techniques are in [rag-strategies.md](rag-strategies.md); how the system is measured is in
-[evaluation.md](evaluation.md). What we observed along the way and what each observation changed,
-in order, is in [findings.md](findings.md).
+[evaluation.md](evaluation.md).
 
 Numbers quoted here come from files in the repository (`eval/`, `.env.example`) and are marked
 provisional where the data behind them has not been reviewed.
@@ -795,8 +794,7 @@ added domain also caps the confidence at medium. So a recall-first routing step 
 with a stronger conflict detector and classifier, as in the recommended configuration
 (`gpt-5.4-mini` for routing and conflicts). The demo runs on `gpt-5-nano`, and S38 is declared a
 known limitation of it (shown as `KNOWN`, not `FAIL`). Not yet measured: the guard on and off over
-a question set with full answers, and S38 with the detector on the stronger model. See
-[findings.md](findings.md#8-extra-domains-from-the-routing-guard-lead-the-small-model-to-report-false-conflicts).
+a question set with full answers, and S38 with the detector on the stronger model.
 
 **Revisit when.** The classifier model or prompt changes (re-run `poe calibrate-guard`); the
 corpus grows or the embedding model changes (the similarities move); a cross-encoder or a

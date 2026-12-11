@@ -43,8 +43,10 @@ down = "docker compose down"
 reset-db = "docker compose down -v"  # DELETES all database data
 check = "python scripts/check_services.py"
 seed = "python scripts/seed.py"
+review = "python scripts/review.py"
 eval-routing = "python scripts/eval_routing.py"
 calibrate = "python scripts/calibrate.py"
+calibrate-guard = "python scripts/calibrate_guard.py"
 eval-data = "python scripts/eval_data.py"
 eval = "python scripts/evaluate.py run"
 eval-compare = "python scripts/evaluate.py compare"
@@ -63,6 +65,9 @@ test = 'pytest -m "not integration and not live" --cov=rag_system --cov-report=t
 test-int = "pytest -m integration"
 test-live = "pytest -m live"
 notebook = "jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=300 notebooks/demo.ipynb"
+demo-record = "python scripts/demo_record.py strategies"
+demo-video-check = "python scripts/demo_record.py video-check"
+demo-transcript = "python scripts/demo_transcript.py"
 notebook-html = "jupyter nbconvert --to html --output-dir docs --output demo notebooks/demo.ipynb"
 check-notebook = "python scripts/check_notebook.py"
 reqs = "uv export --format requirements.txt --no-dev --no-hashes --no-emit-project -o requirements.txt"
@@ -93,6 +98,8 @@ exclude_also = ["if TYPE_CHECKING:", "@overload", "\\.\\.\\.$"]
 
 [tool.ruff]
 line-length = 100
+# prose with sketches of code (not part of the package): ruff would format the code blocks
+extend-exclude = ["systems_design"]
 
 [tool.ruff.lint]
 select = [
@@ -131,7 +138,7 @@ disallow_untyped_calls = false
 disallow_incomplete_defs = false
 
 [[tool.mypy.overrides]]
-module = ["rag_system.demo", "rag_system.demo_scenarios"]
+module = ["rag_system.demo", "rag_system.demo_scenarios", "rag_system.strategy_report"]
 disallow_untyped_calls = false  # IPython.display (display, Markdown, HTML, JSON) is untyped
 
 [tool.importlinter]
@@ -142,7 +149,7 @@ name = "Layers: each layer may import only from the layers below it"
 type = "layers"
 layers = [
     "rag_system.evaluation | rag_system.notebook_check",
-    "rag_system.demo_scenarios",
+    "rag_system.demo_scenarios | rag_system.strategy_report",
     "rag_system.scenario_checks",
     "rag_system.demo_state",
     "rag_system.index_variant",
@@ -150,7 +157,8 @@ layers = [
     "rag_system.wiring",
     "rag_system.orchestrator",
     "rag_system.assessment",
-    "rag_system.query_classifier | rag_system.synthesis | rag_system.domain_agents | rag_system.conflict_resolution | rag_system.escalation | rag_system.knowledge_base | rag_system.query_log | rag_system.feedback",
+    "rag_system.query_classifier | rag_system.routing_guard | rag_system.synthesis | rag_system.domain_agents | rag_system.conflict_resolution | rag_system.escalation | rag_system.knowledge_base | rag_system.query_log | rag_system.feedback | rag_system.review",
+    "rag_system.review_store",
     "rag_system.conflicts",
     "rag_system.strategies",
     "rag_system.retrieval_strategy | rag_system.ingestion | rag_system.prompts",
@@ -166,6 +174,7 @@ type = "forbidden"
 source_modules = [
     "rag_system.orchestrator",
     "rag_system.query_classifier",
+    "rag_system.routing_guard",
     "rag_system.synthesis",
     "rag_system.domain_agents",
     "rag_system.assessment",
@@ -177,6 +186,8 @@ source_modules = [
     "rag_system.log_store",
     "rag_system.query_log",
     "rag_system.feedback",
+    "rag_system.review",
+    "rag_system.review_store",
     "rag_system.learning",
     "rag_system.records",
     "rag_system.usage",
@@ -194,11 +205,12 @@ source_modules = [
     "rag_system.models",
     "rag_system.errors",
     "rag_system.utils",
+    "rag_system.strategy_record",
 ]
 forbidden_modules = ["rag_system.llm", "rag_system.config"]
 
 [[tool.importlinter.contracts]]
 name = "Nothing at runtime imports the evaluation package"
 type = "forbidden"
-source_modules = ["rag_system.api", "rag_system.wiring", "rag_system.orchestrator", "rag_system.demo", "rag_system.kb_cli", "rag_system.seeding", "rag_system.studio"]
+source_modules = ["rag_system.api", "rag_system.wiring", "rag_system.orchestrator", "rag_system.demo", "rag_system.kb_cli", "rag_system.seeding", "rag_system.studio", "rag_system.strategy_report"]
 forbidden_modules = ["rag_system.evaluation"]

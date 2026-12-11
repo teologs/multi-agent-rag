@@ -129,4 +129,4 @@ jobs:
       - run: uv run poe seed
       # Never runs on push: it costs tokens. Exit 1 is a regression, 2 a baseline that is not
       # comparable (re-baseline). The provisional dataset is a local file set; use golden-v1.
-      - run: uv run poe regress -- --profile default --yes
+      - run: uv run poe regress --profile default --yes

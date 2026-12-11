@@ -12,7 +12,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from rag_system.models import Domain, ModelRole, ReasoningEffort
 from rag_system.pipeline import DEFAULT_PRESET, check_preset
-from rag_system.utils import check_schema_name
+from rag_system.utils import LogFormat, check_schema_name
 
 # The ``.env`` next to ``pyproject.toml``, found from any working directory: the notebook
 # kernel runs in ``notebooks/`` and scripts may be started from elsewhere.
@@ -74,8 +74,10 @@ class Settings(BaseSettings):
     # knowledge base (which lives in the default schema); never ``public``.
     postgres_schema: str | None = None
     log_level: str = "INFO"
+    log_format: LogFormat = "text"  # "json": one JSON object per line, for a log platform
     llm_classifier_model: str | None = None  # a smaller model for routing; default: primary
     llm_conflict_model: str | None = None  # model for conflict detection; default: primary
+    llm_review_model: str | None = None  # model for the offline review; default: primary
     # How long reasoning models think before answering; None leaves the model's own default.
     # OpenAI models only; models that do not reason (gpt-4*, gpt-3.5*) never receive it.
     llm_reasoning_effort: ReasoningEffort | None = None  # primary model, every role
@@ -112,15 +114,39 @@ class Settings(BaseSettings):
     demo_max_tokens: int = Field(400_000, gt=0)  # the notebook stops asking when it is used up
     # Confidence levels (score at or above ``conf_high`` is high, at or above ``conf_low``
     # medium) and the similarity range that maps to retrieval strength 0..1. Picked from a
-    # calibration run (``uv run poe calibrate``).
-    conf_high: float = Field(0.70, le=1)
+    # calibration run (``uv run poe calibrate``). 0.85 is calibrated for the default models
+    # (gpt-5-nano at minimal effort): their highest score for an unanswerable question is 0.84.
+    # The stronger configuration in ``.env.example`` was calibrated on its own and uses 0.75.
+    conf_high: float = Field(0.85, le=1)
     conf_low: float = Field(0.40, ge=0)
     conf_sim_low: float = 0.25
     conf_sim_high: float = 0.60
     conflict_timeout_s: float = Field(25, gt=0)  # the conflict detector; on expiry: skipped
     log_timeout_s: float = Field(2, gt=0)  # recording a query log entry; on expiry: skipped
     weights_cache_s: float = Field(10, ge=0)  # how long learned weights are reused
-    routing_hint_threshold: float | None = Field(0.3, gt=0, le=1)  # None: no routing hint
+    # The routing guard (``rag_system.routing_guard``): after the classifier, a domain it did not
+    # choose is added when its best chunk is at least this similar to the question (cosine,
+    # measured by ``uv run poe calibrate-guard``), and an answer from an added ("secondary")
+    # domain has its confidence and conflict score multiplied by the weight.
+    routing_guard_similarity: float = Field(0.5, ge=0, le=1)
+    routing_secondary_weight: float = Field(0.8, gt=0, le=1)
+    # How the system learns from feedback (see ``rag_system.learning.LearningPolicy``): the rates
+    # at which a weight follows an expert verdict or an incorrect source, and of one report of
+    # the offline review; the range of a weight; where each verdict and an incorrect source pull
+    # a weight (0 = unreliable, 1 = reliable); and how many independent reports the offline
+    # review needs before it proposes a change.
+    learning_rate_explicit: float = Field(0.2, gt=0, lt=1)
+    learning_rate_overall: float = Field(0.1, gt=0, lt=1)
+    learning_rate_review: float = Field(0.2, gt=0, lt=1)
+    learning_weight_min: float = Field(0.2, ge=0, lt=1)
+    learning_weight_max: float = Field(1.0, gt=0, le=1)
+    learning_target_good: float = Field(1.0, ge=0, le=1)
+    learning_target_wrong: float = Field(0.0, ge=0, le=1)
+    learning_target_incomplete: float = Field(0.5, ge=0, le=1)
+    learning_target_incorrect: float = Field(0.0, ge=0, le=1)
+    learning_review_min_reports: int = Field(2, ge=1)
+    review_timeout_s: float = Field(60, gt=0)  # one judgement of the offline review
+    review_concurrency: int = Field(4, ge=1)  # judgements (model calls) in flight at once
     escalation_timeout_s: float = Field(3, gt=0)  # recording tickets; on expiry: no ticket id
     authority_weight_official: float = Field(1.0, ge=0)  # source authority in conflict scoring
     authority_weight_wiki: float = Field(0.5, ge=0)
@@ -152,14 +178,6 @@ class Settings(BaseSettings):
     def _known_preset(cls, value: str) -> str:
         """Fail at startup for a preset name that does not exist (the message lists them)."""
         return check_preset(value)
-
-    @field_validator("routing_hint_threshold", mode="before")
-    @classmethod
-    def _none_disables_the_hint(cls, value: object) -> object:
-        """Let ``ROUTING_HINT_THRESHOLD=none`` (or empty) switch the hint off."""
-        if isinstance(value, str) and value.strip().lower() in ("", "none", "off"):
-            return None
-        return value
 
     @field_validator(
         "llm_reasoning_effort",
@@ -218,6 +236,16 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _weight_range_is_ordered(self) -> Self:
+        """Require ``learning_weight_min < learning_weight_max``."""
+        if not self.learning_weight_min < self.learning_weight_max:
+            raise ValueError(
+                f"LEARNING_WEIGHT_MIN ({self.learning_weight_min:g}) must be lower than "
+                f"LEARNING_WEIGHT_MAX ({self.learning_weight_max:g})"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _agent_timeout_fits_in_request(self) -> Self:
         """Require the agent limit to be below the request limit.
 
@@ -237,10 +265,11 @@ class Settings(BaseSettings):
             yield (name, mask_dsn(value) if name == "postgres_dsn" else value)
 
     def primary_model_for(self, role: ModelRole) -> str:
-        """The primary model of ``role``: routing and conflict detection may use their own."""
+        """The primary model of ``role``: routing, conflicts and the review may use their own."""
         own = {
             ModelRole.CLASSIFIER: self.llm_classifier_model,
             ModelRole.CONFLICT: self.llm_conflict_model,
+            ModelRole.REVIEW: self.llm_review_model,
         }
         return own.get(role) or self.llm_primary_model
 

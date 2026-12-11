@@ -28,8 +28,9 @@ from rag_system.escalation_store import (
     NullEscalationRepository,
     PgEscalationRepository,
 )
-from rag_system.feedback import CachedRoutingHints, CachedWeightProvider, FeedbackService
+from rag_system.feedback import CachedWeightProvider, FeedbackService
 from rag_system.knowledge_base import KnowledgeBaseService
+from rag_system.learning import FlagRule, LearningPolicy
 from rag_system.llm import (
     PROVIDER_OUTAGE_ERRORS,
     get_chat_model,
@@ -41,14 +42,17 @@ from rag_system.log_store import (
     PgFeedbackRepository,
     PgMetricsRepository,
     PgQueryLogRepository,
-    PgRoutingFeedbackRepository,
     PgWeightRepository,
     QueryLogRepository,
+    WeightRepository,
 )
 from rag_system.models import Domain, ModelRole
 from rag_system.orchestrator import AgentPolicy, Orchestrator, OrchestratorDeps
-from rag_system.query_classifier import QueryClassifier, RoutingHints
+from rag_system.query_classifier import Classifier, QueryClassifier
 from rag_system.query_log import QueryLogger
+from rag_system.review import JudgeFinding, LlmReviewJudge, ReviewJudge, ReviewService
+from rag_system.review_store import PgReviewRepository
+from rag_system.routing_guard import RoutingGuard, RoutingPolicy
 from rag_system.schemas import (
     Classification,
     DomainRunner,
@@ -64,6 +68,7 @@ from rag_system.vector_store import (
     DocumentStore,
     LazyVectorStore,
     PgVectorStoreManager,
+    ReadStore,
     Retriever,
     VectorStoreManager,
 )
@@ -141,10 +146,29 @@ def create_domain_agent_deps(settings: Settings, retriever: Retriever) -> Domain
     )
 
 
-def create_classifier(settings: Settings, hints: RoutingHints | None = None) -> QueryClassifier:
+def create_classifier(settings: Settings) -> QueryClassifier:
     """The query classifier, on the (optionally smaller) classifier model."""
     llm = get_structured_model(settings, Classification, role=ModelRole.CLASSIFIER)
-    return QueryClassifier(llm, DOMAINS, max_query_chars=settings.max_query_chars, hints=hints)
+    return QueryClassifier(llm, DOMAINS, max_query_chars=settings.max_query_chars)
+
+
+def create_routing_policy(settings: Settings) -> RoutingPolicy:
+    """The routing guard's two numbers, from the settings."""
+    return RoutingPolicy(
+        guard_similarity=settings.routing_guard_similarity,
+        secondary_weight=settings.routing_secondary_weight,
+    )
+
+
+def create_routing_guard(settings: Settings, store: ReadStore) -> RoutingGuard:
+    """The routing guard over the enabled domains (a domain without an agent is never added)."""
+    return RoutingGuard(
+        store,
+        list(dict.fromkeys(settings.enabled_domains)),
+        DOMAINS,
+        create_routing_policy(settings),
+        timeout_s=settings.strategy_timeout_s,
+    )
 
 
 def create_synthesizer(settings: Settings) -> Synthesizer:
@@ -222,64 +246,120 @@ def create_assessor(
         },
         margin=settings.conflict_margin,
         thresholds=create_thresholds(settings),
+        precedence={config.name: config.precedence for config in DOMAINS.values()},
     )
-    return Assessor(detector, escalator, resolution, weights)
+    return Assessor(detector, escalator, resolution, weights, create_routing_policy(settings))
+
+
+def create_learning_policy(settings: Settings) -> LearningPolicy:
+    """The learning policy: every number of the feedback mechanism, from the settings."""
+    return LearningPolicy(
+        lr_explicit=settings.learning_rate_explicit,
+        lr_overall=settings.learning_rate_overall,
+        lr_review=settings.learning_rate_review,
+        weight_min=settings.learning_weight_min,
+        weight_max=settings.learning_weight_max,
+        review_min_reports=settings.learning_review_min_reports,
+        verdict_targets={
+            "good": settings.learning_target_good,
+            "wrong": settings.learning_target_wrong,
+            "incomplete": settings.learning_target_incomplete,
+        },
+        flag_rules={
+            "incorrect": FlagRule(
+                effect="weight_of_cited_document", target=settings.learning_target_incorrect
+            ),
+            "not_relevant": FlagRule(effect="record_only"),
+            "did_not_answer": FlagRule(effect="record_only"),
+            "missing_information": FlagRule(effect="record_only"),
+        },
+    )
 
 
 @dataclass(frozen=True)
 class Learning:
     """Everything built on the application's own tables: the log, feedback and what they teach."""
 
+    policy: LearningPolicy
     logs: QueryLogRepository
     query_logger: QueryLogger
     weights: CachedWeightProvider
-    routing_hints: CachedRoutingHints
+    weight_repository: WeightRepository
     feedback: FeedbackService
     metrics: MetricsRepository
 
 
 def create_learning(settings: Settings, connections: ConnectionSource) -> Learning:
-    """The query log, feedback service, cached weights and hints and the metrics reader."""
+    """The query log, feedback service, cached weights and metrics reader."""
+    policy = create_learning_policy(settings)
     logs = PgQueryLogRepository(connections)
-    weight_repository = PgWeightRepository(connections)
+    weight_repository = PgWeightRepository(connections, policy)
     weights = CachedWeightProvider(weight_repository, ttl_s=settings.weights_cache_s)
     return Learning(
+        policy=policy,
         logs=logs,
         query_logger=QueryLogger(
             logs, timeout_s=settings.log_timeout_s, max_query_chars=settings.max_query_chars
         ),
         weights=weights,
-        routing_hints=CachedRoutingHints(
-            PgRoutingFeedbackRepository(connections),
-            threshold=settings.routing_hint_threshold,
-            ttl_s=settings.weights_cache_s,
-        ),
+        weight_repository=weight_repository,
         feedback=FeedbackService(
-            logs, PgFeedbackRepository(connections), weight_repository, weights
+            logs,
+            PgFeedbackRepository(connections, policy),
+            weight_repository,
+            weights,
+            policy=policy,
         ),
         metrics=PgMetricsRepository(connections),
     )
 
 
+def create_review_judge(settings: Settings) -> LlmReviewJudge:
+    """The offline review's judge, on the ``review`` model role."""
+    return LlmReviewJudge(
+        get_structured_model(settings, JudgeFinding, role=ModelRole.REVIEW),
+        timeout_s=settings.review_timeout_s,
+    )
+
+
+def create_review_service(
+    settings: Settings,
+    connections: ConnectionSource,
+    learning: Learning,
+    judge: ReviewJudge | None = None,
+) -> ReviewService:
+    """The offline review over the application's own tables (a scripted ``judge`` for tests)."""
+    return ReviewService(
+        PgReviewRepository(connections, learning.policy),
+        learning.logs,
+        learning.weight_repository,
+        judge or create_review_judge(settings),
+        learning.policy,
+        concurrency=settings.review_concurrency,
+    )
+
+
 def create_orchestrator(
     settings: Settings,
-    retriever: Retriever,
+    store: ReadStore,
     connections: ConnectionSource,
     learning: Learning | None = None,
 ) -> Orchestrator:
-    """The production orchestrator: real models, the enabled domains' agents, the retriever.
+    """The production orchestrator: real models, the enabled domains' agents, the store.
 
     ``connections`` serve the application's own tables; the caller closes them. Pass the
-    ``learning`` the API also uses so the weights and hints are shared; without it the
-    orchestrator builds its own.
+    ``learning`` the API also uses so the weights are shared; without it the orchestrator builds
+    its own. The routing guard runs after the classifier for every pipeline whose flags ask for
+    it.
     """
     learning = learning or create_learning(settings, connections)
     return Orchestrator(
         OrchestratorDeps(
-            classifier=create_classifier(settings, learning.routing_hints),
-            runners=create_runners(settings, retriever),
+            classifier=create_classifier(settings),
+            runners=create_runners(settings, store),
             synthesizer=create_synthesizer(settings),
             assessor=create_assessor(settings, connections, learning.weights),
+            routing_guard=create_routing_guard(settings, store),
             query_logger=learning.query_logger,
             domain_configs=DOMAINS,
             policy=create_agent_policy(settings),
@@ -288,19 +368,32 @@ def create_orchestrator(
     )
 
 
-def create_stateless_orchestrator(settings: Settings, retriever: Retriever) -> Orchestrator:
+def create_stateless_orchestrator(
+    settings: Settings,
+    store: ReadStore,
+    *,
+    classifier: Classifier | None = None,
+    weights: WeightProvider | None = None,
+) -> Orchestrator:
     """An orchestrator that neither reads nor writes the application's own tables.
 
-    For measurements: no query log, no tickets, no routing hints and neutral reliability weights
-    (every domain 1.0), so a run is not changed by what earlier users taught the system and
-    leaves nothing behind. It takes no connection source, so it cannot reach those tables.
+    For measurements: no query log, no tickets and, by default, neutral reliability weights
+    (every domain and document 1.0), so a run is not changed by what earlier users taught the
+    system and leaves nothing behind. It takes no connection source, so it cannot reach those
+    tables. It has the routing guard like the production one, so each preset's flag decides.
+    ``classifier`` replaces the default one, e.g. a ``SharedRouting`` for a controlled comparison:
+    it shares the classifier's answer only, the guard still runs after it. ``weights`` replaces
+    the neutral ones with weights held in memory, for a what-if replay of the offline review.
     """
     return Orchestrator(
         OrchestratorDeps(
-            classifier=create_classifier(settings),
-            runners=create_runners(settings, retriever),
+            classifier=classifier or create_classifier(settings),
+            runners=create_runners(settings, store),
             synthesizer=create_synthesizer(settings),
-            assessor=create_assessor(settings, None, escalations=NullEscalationRepository()),
+            assessor=create_assessor(
+                settings, None, weights, escalations=NullEscalationRepository()
+            ),
+            routing_guard=create_routing_guard(settings, store),
             domain_configs=DOMAINS,
             policy=create_agent_policy(settings),
             default_preset=settings.pipeline_preset,

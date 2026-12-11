@@ -33,6 +33,11 @@ def test_classifier_model_and_limits_have_defaults():
     assert s.max_query_chars == 2000
 
 
+def test_the_confidence_thresholds_default_to_the_calibration_of_the_default_models():
+    s = make()
+    assert (s.conf_high, s.conf_low) == (0.85, 0.40)
+
+
 def test_secret_is_masked():
     s = make()
     assert "sk-test" not in repr(s)
@@ -99,6 +104,42 @@ def test_agent_timeout_must_be_below_the_request_timeout():
     with pytest.raises(ValidationError, match="AGENT_TIMEOUT_S"):
         make(agent_timeout_s=60, request_timeout_s=60)
     assert make(agent_timeout_s=59, request_timeout_s=60).agent_timeout_s == 59
+
+
+def test_the_weight_range_must_be_ordered():
+    with pytest.raises(ValidationError, match="LEARNING_WEIGHT_MIN"):
+        make(learning_weight_min=0.8, learning_weight_max=0.8)
+    assert make(learning_weight_min=0.5, learning_weight_max=0.9).learning_weight_min == 0.5
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("learning_rate_explicit", 1.0),
+        ("learning_rate_overall", 0),
+        ("learning_target_wrong", -0.1),
+        ("learning_target_incorrect", 1.5),
+        ("learning_rate_review", 1.0),
+        ("learning_review_min_reports", 0),
+    ],
+)
+def test_a_learning_number_out_of_range_is_rejected_at_startup(name, value):
+    with pytest.raises(ValidationError, match=name):
+        make(**{name: value})
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("routing_guard_similarity", 1.1),
+        ("routing_guard_similarity", -0.1),
+        ("routing_secondary_weight", 0),
+        ("routing_secondary_weight", 1.2),
+    ],
+)
+def test_a_routing_number_out_of_range_is_rejected_at_startup(name, value):
+    with pytest.raises(ValidationError, match=name):
+        make(**{name: value})
 
 
 def test_every_setting_is_documented_in_the_env_example():
@@ -195,10 +236,17 @@ def test_an_unknown_reasoning_effort_is_rejected():
 
 
 def test_routing_and_conflict_roles_can_have_their_own_primary_model():
-    s = make(llm_primary_model="main", llm_classifier_model="small", llm_conflict_model="strong")
+    s = make(
+        llm_primary_model="main",
+        llm_classifier_model="small",
+        llm_conflict_model="strong",
+        llm_review_model="judge",
+    )
     assert s.primary_model_for(ModelRole.CLASSIFIER) == "small"
     assert s.primary_model_for(ModelRole.CONFLICT) == "strong"
+    assert s.primary_model_for(ModelRole.REVIEW) == "judge"
     assert s.primary_model_for(ModelRole.GRADER) == "main"
+    assert make(llm_primary_model="main").primary_model_for(ModelRole.REVIEW) == "main"
     assert make(llm_primary_model="main").primary_model_for(ModelRole.CLASSIFIER) == "main"
 
 

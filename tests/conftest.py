@@ -10,7 +10,11 @@ import pytest
 import pytest_asyncio
 
 from rag_system.config import Settings, get_settings
-from rag_system.feedback import CachedRoutingHints, CachedWeightProvider, FeedbackService
+from rag_system.feedback import (
+    CachedWeightProvider,
+    FeedbackService,
+)
+from rag_system.learning import DEFAULT_POLICY
 from rag_system.query_log import QueryLogger
 from rag_system.wiring import Learning
 from tests.fakes import InMemoryLearning, InMemoryQueryLog
@@ -80,10 +84,11 @@ def _api_lifespan_uses_in_memory_learning(monkeypatch: pytest.MonkeyPatch) -> No
     def build(settings: object, connections: object) -> Learning:
         logs, learning = InMemoryQueryLog(), InMemoryLearning()
         return Learning(
+            policy=DEFAULT_POLICY,
             logs=logs,
             query_logger=QueryLogger(logs),
             weights=CachedWeightProvider(learning),
-            routing_hints=CachedRoutingHints(learning.routing, threshold=None),
+            weight_repository=learning,
             feedback=FeedbackService(logs, learning, learning),
             metrics=None,  # type: ignore[arg-type]  # never read: the tests override the dependency
         )

@@ -1,9 +1,11 @@
 """The metrics numbers on a seeded log: every figure is computed by hand below."""
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
+from psycopg.types.json import Jsonb
 
 from rag_system.db import create_pool, init_schema
 from rag_system.log_store import (
@@ -12,7 +14,13 @@ from rag_system.log_store import (
     PgQueryLogRepository,
 )
 from rag_system.query_log import QueryLogger
-from rag_system.records import CreditResult, DomainLog, FeedbackRecord, QueryLogEntry
+from rag_system.records import (
+    CreditResult,
+    DomainLog,
+    FeedbackRecord,
+    QueryLogEntry,
+    ResolvedFlag,
+)
 from tests.conftest import TEST_DSN, isolated_schema
 
 pytestmark = pytest.mark.integration
@@ -149,6 +157,19 @@ async def test_the_period_limits_the_rows(seeded):
     assert week.queries == 5
 
 
+async def test_a_moment_limits_the_report_to_the_queries_logged_since_then(seeded):
+    before_all = datetime.now(UTC) - timedelta(days=30)
+    everything = await seeded.report(before_all)
+    assert everything.queries == 6
+    assert everything.since == before_all.isoformat()
+    lately = await seeded.report(datetime.now(UTC) - timedelta(days=1))
+    assert lately.queries == 5  # q6 is ten days old
+    assert lately.domains["technical"].routed == 3
+    nothing = await seeded.report(datetime.now(UTC) + timedelta(minutes=1))
+    assert nothing.queries == 0
+    assert all(m.routed == 0 for m in nothing.domains.values())
+
+
 async def test_a_query_counts_as_fallback_when_any_call_was_answered_by_a_fallback(seeded):
     assert (await seeded.report("all")).fallback_model_rate == pytest.approx(1 / 6)  # q2 only
 
@@ -219,3 +240,128 @@ async def test_a_database_created_before_the_column_existed_is_upgraded_in_place
             await pool.close()
     assert stored is not None
     assert stored.fallback_calls == 0
+
+
+def flagged(flag: str, doc_id: str, domain: str, version: int = 1) -> ResolvedFlag:
+    return ResolvedFlag(flag=flag, marker=1, doc_id=doc_id, version=version, domain=domain)
+
+
+async def test_flagged_documents_and_comments_are_listed_for_a_human_to_review():
+    wrong, irrelevant = "incorrect", "not_relevant"
+    async with isolated_schema() as schema:
+        pool = await create_pool(TEST_DSN, schema=schema)
+        try:
+            await init_schema(pool)
+            logs, feedback = PgQueryLogRepository(pool), PgFeedbackRepository(pool)
+            for n in range(1, 7):
+                await logs.record(log(f"f{n}", {"business": d("answered", 100, 0.7, 1)}))
+            plan = {
+                "f1": (
+                    "down",
+                    [flagged(wrong, "BIZ-BUD-001", "business")],
+                    "limit changed in 2026",
+                ),
+                "f2": ("down", [flagged(wrong, "BIZ-BUD-001", "business")], None),
+                "f3": (
+                    "down",
+                    [
+                        flagged(irrelevant, "BIZ-BUD-001", "business"),
+                        flagged(wrong, "BIZ-BUD-001", "business"),  # two flags, one answer
+                        flagged(irrelevant, "BIZ-TRV-002", "business"),
+                    ],
+                    "",
+                ),
+                "f4": ("down", [flagged(wrong, "BIZ-BUD-001", "business", version=2)], None),
+                "f5": ("up", [], "thanks"),
+            }
+            for query_id, (rating, flags, comment) in plan.items():
+                record = FeedbackRecord(
+                    query_id=query_id,
+                    rating=rating,
+                    flags=flags,
+                    comment=comment,
+                    credit=CreditResult(),
+                )
+                await feedback.record(record)
+            async with pool.connection() as conn:
+                await conn.execute(
+                    "UPDATE query_log SET created_at = now() - interval '10 days' "
+                    "WHERE query_id = 'f4'"
+                )
+                # a row stored before the flag was renamed still counts as an incorrect flag
+                await conn.execute(
+                    "INSERT INTO feedback (query_id, rating, flags) VALUES ('f6', -1, %s)",
+                    (
+                        Jsonb(
+                            [
+                                {
+                                    "flag": "wrong_or_outdated",
+                                    "marker": 1,
+                                    "doc_id": "BIZ-BUD-001",
+                                    "version": 1,
+                                    "domain": "business",
+                                }
+                            ]
+                        ),
+                    ),
+                )
+            metrics = PgMetricsRepository(pool)
+            everything, lately = await metrics.report("all"), await metrics.report("24h")
+        finally:
+            await pool.close()
+    assert [
+        (f.doc_id, f.version, f.domain, f.incorrect, f.not_relevant)
+        for f in everything.flagged_documents
+    ] == [
+        (
+            "BIZ-BUD-001",
+            1,
+            "business",
+            4,
+            1,
+        ),  # f1, f2, f3 incorrect and f6 (stored as wrong_or_outdated); f3 not relevant too
+        ("BIZ-BUD-001", 2, "business", 1, 0),
+        ("BIZ-TRV-002", 1, "business", 0, 1),
+    ]
+    assert [c.comment for c in everything.comments] == ["thanks", "limit changed in 2026"]
+    assert [(c.query_id, c.rating) for c in everything.comments] == [("f5", "up"), ("f1", "down")]
+    assert [f.version for f in lately.flagged_documents] == [1, 1]  # f4 is older than a day
+
+
+async def test_a_report_without_flags_or_comments_lists_none():
+    async with isolated_schema() as schema:
+        pool = await create_pool(TEST_DSN, schema=schema)
+        try:
+            await init_schema(pool)
+            report = await PgMetricsRepository(pool).report("all")
+        finally:
+            await pool.close()
+    assert (report.flagged_documents, report.comments) == ([], [])
+
+
+async def test_the_documents_the_system_trusts_less_are_listed_with_their_weights():
+    async with isolated_schema() as schema:
+        pool = await create_pool(TEST_DSN, schema=schema)
+        try:
+            await init_schema(pool)
+            async with pool.connection() as conn:
+                for doc_id, version, status in (
+                    ("BIZ-BUD-001", 1, "retired"),
+                    ("BIZ-BUD-001", 2, "active"),
+                    ("BIZ-TRV-002", 1, "active"),
+                ):
+                    await conn.execute(
+                        "INSERT INTO documents (doc_id, version, domain, title, status) "
+                        "VALUES (%s, %s, 'business', 't', %s)",
+                        (doc_id, version, status),
+                    )
+                await conn.execute(
+                    "INSERT INTO document_weights (doc_id, version, weight) VALUES "
+                    "('BIZ-BUD-001', 1, 0.41), ('BIZ-BUD-001', 2, 1.0), ('BIZ-TRV-002', 1, 0.8)"
+                )
+            report = await PgMetricsRepository(pool).report("24h")  # the weights are current state
+        finally:
+            await pool.close()
+    listed = [(w.doc_id, w.version) for w in report.document_weights]
+    assert listed == [("BIZ-BUD-001", 1), ("BIZ-TRV-002", 1)]  # the weight of 1.0 is not listed
+    assert [w.weight for w in report.document_weights] == [pytest.approx(0.41), pytest.approx(0.8)]

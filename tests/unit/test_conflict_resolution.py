@@ -8,6 +8,8 @@ import pytest
 from rag_system.confidence import ConfidenceThresholds
 from rag_system.conflict_resolution import resolve_conflicts
 from rag_system.conflicts import ConflictReport, DetectedConflict
+from rag_system.domains import DOMAINS
+from rag_system.records import DocumentKey
 from rag_system.schemas import Citation, Claim, DomainAnswer
 
 T = ConfidenceThresholds(high=0.7, low=0.4, sim_low=0.2, sim_high=0.6)
@@ -50,7 +52,18 @@ def report(*ids: str) -> ConflictReport:
     )
 
 
-def resolve(answers, ids=("technical:0", "compliance:0"), *, weights=None, margin=0.15):
+PRECEDENCE = {name.value: config.precedence for name, config in DOMAINS.items()}
+
+
+def resolve(  # noqa: PLR0913 - the tests vary each scoring input on its own
+    answers,
+    ids=("technical:0", "compliance:0"),
+    *,
+    weights=None,
+    margin=0.15,
+    precedence=None,
+    documents=None,
+):
     return resolve_conflicts(
         report(*ids),
         answers,
@@ -58,6 +71,8 @@ def resolve(answers, ids=("technical:0", "compliance:0"), *, weights=None, margi
         authority_weights=AUTHORITY,
         margin=margin,
         thresholds=T,
+        precedence=precedence,
+        document_weights=documents,
     )
 
 
@@ -238,3 +253,89 @@ def test_no_conflicts_gives_no_resolutions():
         )
         == []
     )
+
+
+# ---- domain precedence and document reliability -----------------------------------------
+
+
+def test_the_configured_precedence_puts_compliance_above_technical_and_business():
+    assert PRECEDENCE == {"technical": 0.8, "business": 0.8, "compliance": 1.0}
+
+
+def test_compliance_wins_over_technical_at_equal_authority_recency_and_similarity():
+    equal = [side("technical", "HOWTO"), side("compliance", "POLICY")]
+    result = only(resolve(equal, precedence=PRECEDENCE))
+    assert result.resolved  # 1.0 against 0.8 is more than the 15% margin
+    assert result.winner_doc_ids == ["POLICY"]
+    assert result.reason == "compliance outranks technical (domain precedence 1.00 vs 0.80)"
+
+
+def test_without_a_precedence_equal_sources_stay_unresolved():
+    assert not only(resolve([side("technical", "A"), side("compliance", "B")])).resolved
+
+
+def test_technical_and_business_have_the_same_precedence_so_nothing_is_preferred():
+    equal = [side("technical", "A"), side("business", "B")]
+    assert not only(resolve(equal, ("technical:0", "business:0"), precedence=PRECEDENCE)).resolved
+
+
+def test_a_newer_technical_page_offsets_the_precedence_of_an_older_compliance_one():
+    answers = [
+        side("technical", "NEW", effective=NEW, similarity=0.6),
+        side("compliance", "OLD", effective=OLD, similarity=0.6),
+    ]
+    # recency 1.0 x 0.8 against 0.8 x 1.0: the importance of the domain does not decide alone
+    result = only(resolve(answers, precedence=PRECEDENCE))
+    assert not result.resolved
+
+
+def test_official_policy_still_beats_a_wiki_page_by_authority_first():
+    result = only(
+        resolve(
+            [side("technical", "W", authority="wiki"), side("compliance", "P")],
+            precedence=PRECEDENCE,
+        )
+    )
+    assert result.winner_doc_ids == ["P"]
+    assert result.reason == "official policy outranks a wiki page"
+
+
+def test_a_distrusted_document_loses_to_another_document_of_the_same_domain():
+    both = [side("compliance", "CMP-RET-001", n=0), side("compliance", "CMP-RET-002", n=1)]
+    # two claims of one domain: the answer holds both, the claim ids tell them apart
+    merged = [
+        DomainAnswer(
+            domain="compliance",
+            sub_query="q",
+            status="answered",
+            answer="a",
+            claims=[both[0].claims[0], both[1].claims[0]],
+        )
+    ]
+    ids = ("compliance:0", "compliance:1")
+    even = only(resolve(merged, ids, precedence=PRECEDENCE))
+    assert not even.resolved  # nothing tells the two official documents apart
+    distrusted = {DocumentKey("CMP-RET-002", 1): 0.41}
+    result = only(resolve(merged, ids, precedence=PRECEDENCE, documents=distrusted))
+    assert result.resolved
+    assert result.winner_doc_ids == ["CMP-RET-001"]
+    assert result.reason == "document CMP-RET-002 v1 is distrusted (0.41)"
+    assert result.policy_conflict  # two official documents: a person still has to fix it
+
+
+def test_the_document_weight_is_per_version():
+    sides = [side("technical", "DOC-A"), side("business", "DOC-B")]
+    ids = ("technical:0", "business:0")
+    other_version = {DocumentKey("DOC-A", 2): 0.2}
+    assert not only(resolve(sides, ids, documents=other_version)).resolved  # v1 is untouched
+    this_version = {DocumentKey("DOC-A", 1): 0.2}
+    assert only(resolve(sides, ids, documents=this_version)).winner_doc_ids == ["DOC-B"]
+
+
+def test_the_document_weight_of_the_best_citation_decides_the_side():
+    wiki = side("technical", "WIKI", authority="wiki")
+    policy = side("compliance", "POLICY")
+    result = only(resolve([wiki, policy], documents={DocumentKey("POLICY", 1): 0.3}))
+    # the policy is official (1.0) but its document is distrusted (0.3): the wiki (0.5) wins
+    assert result.winner_doc_ids == ["WIKI"]
+    assert result.reason == "document POLICY v1 is distrusted (0.30)"

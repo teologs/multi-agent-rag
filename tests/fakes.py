@@ -20,7 +20,7 @@ from rag_system.domains import DOMAINS
 from rag_system.errors import DocumentConflict
 from rag_system.escalation import Escalator
 from rag_system.escalation_store import EscalationRepository
-from rag_system.learning import BIAS_STEP, ema_step, ema_undo
+from rag_system.learning import DEFAULT_POLICY, LearningPolicy, ema_step, ema_undo
 from rag_system.models import (
     Authority,
     ChunkInput,
@@ -28,17 +28,23 @@ from rag_system.models import (
     DocStatus,
     DocumentRecord,
     Domain,
+    ProbeHit,
     ReplaceResult,
     RetrievedChunk,
     SearchMode,
     chunk_uuid,
 )
 from rag_system.records import (
+    NEUTRAL_WEIGHT,
     CreditStep,
+    DocumentKey,
     FeedbackOutcome,
     FeedbackRecord,
+    NegativeFeedback,
     QueryLogEntry,
+    WeightChange,
 )
+from rag_system.routing_guard import DEFAULT_ROUTING_POLICY, RoutingPolicy
 from rag_system.schemas import ConfidenceSignals, EscalationItem
 from rag_system.vector_store import (
     VectorStoreManager,
@@ -105,6 +111,24 @@ class CannedRetriever:
             {"domain": domain, "query": query, "k": k, "fetch_k": fetch_k, "mode": mode}
         )
         return self.chunks_by_domain.get(domain, [])[:k]
+
+
+class CannedProbe:
+    """A ``DomainProbe`` that answers with fixed hits per domain and records every call.
+
+    ``fail=True`` makes it raise, to check that the routing guard contains a broken probe.
+    """
+
+    def __init__(self, hits: Mapping[Domain, ProbeHit | None] | None = None, *, fail: bool = False):
+        self.hits = dict(hits or {})
+        self.fail = fail
+        self.calls: list[tuple[str, list[Domain]]] = []
+
+    async def probe(self, query: str, domains: Sequence[Domain]) -> dict[Domain, ProbeHit | None]:
+        self.calls.append((query, list(domains)))
+        if self.fail:
+            raise RuntimeError("probe down")
+        return {d: self.hits.get(d) for d in domains}
 
 
 def _tokens(text: str) -> set[str]:
@@ -395,66 +419,93 @@ class FailingQueryLog:
 
 
 class InMemoryLearning:
-    """Feedback, weights and routing bias in dicts: the semantics of the Postgres tables."""
+    """Feedback and weights in dicts: the Postgres semantics."""
 
-    def __init__(self, domains: Sequence[str] = ("technical", "business", "compliance")) -> None:
+    def __init__(
+        self,
+        domains: Sequence[str] = ("technical", "business", "compliance"),
+        policy: LearningPolicy = DEFAULT_POLICY,
+    ) -> None:
+        self.policy = policy
         self.weight = dict.fromkeys(domains, 1.0)
         self.updates = dict.fromkeys(domains, 0)
-        self.bias = dict.fromkeys(domains, 0.0)
-        self.missing = dict.fromkeys(domains, 0)
+        self.document_weight: dict[DocumentKey, float] = {}
         self.feedback: dict[str, FeedbackRecord] = {}
 
-    async def get_all(self) -> dict[str, float]:  # WeightRepository (RoutingFeedback: see .routing)
+    async def get_all(self) -> dict[str, float]:  # WeightRepository
         return dict(self.weight)
 
-    @property
-    def routing(self) -> "InMemoryRouting":
-        return InMemoryRouting(self)
+    async def get_documents(self) -> dict[DocumentKey, float]:
+        return dict(self.document_weight)
 
     async def apply(self, steps: Sequence[CreditStep]) -> dict[str, float]:
-        self._steps(steps, undo=False)
+        self.apply_steps(steps, undo=False)
         return dict(self.weight)
 
-    def _steps(self, steps: Sequence[CreditStep], *, undo: bool) -> None:
+    def apply_steps(self, steps: Sequence[CreditStep], *, undo: bool) -> None:
         for step in steps:
-            current = self.weight.setdefault(step.domain, 1.0)
             move = ema_undo if undo else ema_step
-            self.weight[step.domain] = move(current, step.target, step.rate)
+            if step.kind == "document":
+                key = DocumentKey(str(step.doc_id), int(step.version or 0))
+                current = self.document_weight.get(key, NEUTRAL_WEIGHT)
+                self.document_weight[key] = move(current, step.target, step.rate, self.policy)
+                continue
+            domain = str(step.domain)
+            current = self.weight.setdefault(domain, 1.0)
+            self.weight[domain] = move(current, step.target, step.rate, self.policy)
             delta = -1 if undo else 1
-            self.updates[step.domain] = max(self.updates.get(step.domain, 0) + delta, 0)
-
-    def _bias(self, domains: Sequence[str], *, undo: bool) -> None:
-        for domain in domains:
-            sign = -1 if undo else 1
-            self.missing[domain] = max(self.missing.get(domain, 0) + sign, 0)
-            self.bias[domain] = max(0.0, min(1.0, self.bias.get(domain, 0.0) + sign * BIAS_STEP))
+            self.updates[domain] = max(self.updates.get(domain, 0) + delta, 0)
 
     async def record(self, feedback: FeedbackRecord) -> FeedbackOutcome:
         previous = self.feedback.get(feedback.query_id)
         if previous is not None:
-            self._steps(previous.credit.steps, undo=True)
-            self._bias(previous.credit.missing_domains, undo=True)
+            self.apply_steps(previous.credit.steps, undo=True)
         self.feedback[feedback.query_id] = feedback
-        self._steps(feedback.credit.steps, undo=False)
-        self._bias(feedback.credit.missing_domains, undo=False)
+        self.apply_steps(feedback.credit.steps, undo=False)
         return "updated" if previous is not None else "created"
 
 
-class InMemoryRouting:
-    """The routing-bias view of ``InMemoryLearning``."""
+class InMemoryReview:
+    """A ``ReviewRepository`` over an ``InMemoryLearning``: the Postgres semantics."""
 
     def __init__(self, learning: InMemoryLearning) -> None:
-        self._learning = learning
+        self.learning = learning
+        self.reviewed: dict[str, FeedbackRecord] = {}  # the version of the feedback that was read
+        self.changes: list[tuple[WeightChange, float, float]] = []  # change, before, after
 
-    async def get_all(self) -> dict[str, float]:
-        return dict(self._learning.bias)
+    async def negative_feedback(self, since: datetime | None = None) -> list[NegativeFeedback]:
+        return [
+            NegativeFeedback(query_id=q, comment=f.comment, flags=tuple(f.flags))
+            for q, f in sorted(self.learning.feedback.items())
+            if f.rating == "down" and self.reviewed.get(q) is not f  # corrected: unreviewed again
+        ]
+
+    async def apply(self, changes: Sequence[WeightChange], reviewed: Sequence[str]) -> None:
+        for change in changes:
+            first = change.steps[0]
+            if first.kind == "document":
+                key = DocumentKey(str(first.doc_id), int(first.version or 0))
+                before = self.learning.document_weight.get(key, NEUTRAL_WEIGHT)
+            else:
+                before = self.learning.weight.get(str(first.domain), NEUTRAL_WEIGHT)
+            self.learning.apply_steps(change.steps, undo=False)
+            if first.kind == "document":
+                after = self.learning.document_weight[key]
+            else:
+                after = self.learning.weight[str(first.domain)]
+            self.changes.append((change, before, after))
+        for query_id in reviewed:
+            self.reviewed[query_id] = self.learning.feedback[query_id]
 
 
 class FailingWeights:
     """A weight source that fails, then recovers, to test the cached provider."""
 
-    def __init__(self, weights: dict[str, float]) -> None:
+    def __init__(
+        self, weights: dict[str, float], documents: dict[DocumentKey, float] | None = None
+    ) -> None:
         self.weights_now = weights
+        self.documents_now = documents or {}
         self.fail = False
         self.reads = 0
 
@@ -463,6 +514,11 @@ class FailingWeights:
         if self.fail:
             raise RuntimeError("weights table unreachable")
         return dict(self.weights_now)
+
+    async def get_documents(self) -> dict[DocumentKey, float]:
+        if self.fail:
+            raise RuntimeError("weights table unreachable")
+        return dict(self.documents_now)
 
 
 TEST_THRESHOLDS = ConfidenceThresholds(high=0.7, low=0.4, sim_low=0.2, sim_high=0.6)
@@ -483,13 +539,20 @@ def make_assessor(
     detector_llm: Runnable[Any, Any] | None = None,
     repository: EscalationRepository | None = None,
     weights: WeightProvider | None = None,
+    routing: RoutingPolicy | None = None,
 ) -> Assessor:
     """A real ``Assessor`` on fakes: no conflicts found, tickets kept in memory, weights 1.0."""
     return Assessor(
         ConflictDetector(detector_llm or NoConflicts()),
         Escalator(repository or InMemoryEscalationRepository(), DOMAINS),
-        ResolutionSettings({"official": 1.0, "wiki": 0.5}, 0.15, TEST_THRESHOLDS),
+        ResolutionSettings(
+            {"official": 1.0, "wiki": 0.5},
+            0.15,
+            TEST_THRESHOLDS,
+            {c.name: c.precedence for c in DOMAINS.values()},
+        ),
         weights,
+        routing or DEFAULT_ROUTING_POLICY,
     )
 
 

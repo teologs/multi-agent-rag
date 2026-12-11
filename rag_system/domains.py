@@ -20,6 +20,10 @@ class DomainConfig:
     max_attempts: int = 2  # first retrieval + one widened retry
     escalation_contact: str = ""  # surfaced when the system cannot answer
     k_bonus: int = 0  # extra chunks for domains where a missed passage is costly
+    # How much the domain matters when sources of two domains disagree (0..1). It is set by a
+    # person and never learned: importance is not reliability. It only scales the conflict
+    # score, not the confidence.
+    precedence: float = 1.0
 
 
 TECHNICAL = DomainConfig(
@@ -35,6 +39,7 @@ TECHNICAL = DomainConfig(
         "questions for developers and operators from the technical documentation."
     ),
     escalation_contact="Platform on-call (#platform-help)",
+    precedence=0.8,
 )
 
 BUSINESS = DomainConfig(
@@ -50,6 +55,7 @@ BUSINESS = DomainConfig(
         "about business processes, approvals and ownership from the business documentation."
     ),
     escalation_contact="Business operations (#biz-ops)",
+    precedence=0.8,
 )
 
 COMPLIANCE = DomainConfig(
@@ -66,6 +72,7 @@ COMPLIANCE = DomainConfig(
     ),
     escalation_contact="Compliance office (#compliance)",
     k_bonus=2,  # policies are long and a missed clause is costly
+    precedence=1.0,  # what is mandatory outranks how things are done and who decides
 )
 
 DOMAINS: dict[Domain, DomainConfig] = {Domain(c.name): c for c in (TECHNICAL, BUSINESS, COMPLIANCE)}

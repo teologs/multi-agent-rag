@@ -3,12 +3,20 @@
 For each conflict the detector found, every side (the claims resting on one source) gets a
 score from its best citation::
 
-    score = authority weight x recency x retrieval strength x the domain's reliability weight
+    score = authority x precedence x recency x retrieval strength x domain reliability
+            x document reliability
 
 ``authority`` is how much the kind of source is trusted (official 1.0, wiki 0.5 by default).
-``recency`` is 1.0 for the newest effective date in the conflict, 0.8 for older ones and 0.9
-when the date is unknown. ``retrieval strength`` is the calibrated, rescaled similarity (0.5
-when none was measured). The side with the highest score wins, unless it is not clearly ahead:
+``precedence`` is how much the domain matters when sources disagree: a fixed number per
+domain (``DomainConfig.precedence``, compliance above the rest), so "compliance outranks the
+wiki" is a rule of the configuration and no learned number can overturn it. ``recency`` is 1.0
+for the newest effective date in the conflict, 0.8 for older ones and 0.9 when the date is
+unknown. ``retrieval strength`` is the calibrated, rescaled similarity (0.5 when none was
+measured). ``domain reliability`` and ``document reliability`` are the learned weights: the
+second one is what tells two documents of the same domain apart (a document users reported as
+incorrect loses to the one they did not). Every factor is 1.0 when nothing is known.
+
+The side with the highest score wins, unless it is not clearly ahead:
 scores closer than ``margin`` (or equal, or zero) leave the conflict unresolved, and the answer
 then presents both sides. Two official sources that disagree are always a ``policy_conflict``,
 even when recency picked a winner, because only a person can fix a contradicting policy.
@@ -17,12 +25,13 @@ The result never depends on the order of the input.
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
 from rag_system.confidence import ConfidenceThresholds, retrieval_strength
 from rag_system.conflicts import ConflictReport, DetectedConflict, answered_claims
+from rag_system.records import NEUTRAL_WEIGHT, DocumentKey
 from rag_system.schemas import Citation, Claim, ConflictResolution, DomainAnswer
 
 OLDER_FACTOR = 0.8
@@ -30,7 +39,8 @@ UNKNOWN_DATE_FACTOR = 0.9
 UNKNOWN_SIMILARITY_STRENGTH = 0.5  # no similarity was measured: neither a strength nor a weakness
 OFFICIAL = "official"
 _AUTHORITY_NAME = {"official": "official policy", "wiki": "a wiki page"}
-_FACTORS = ("authority", "recency", "similarity", "weight")  # also the order of a tie
+# the factors of a score, also the order in which a tie between their advantages is broken
+_FACTORS = ("authority", "precedence", "recency", "similarity", "weight", "document")
 
 
 @dataclass(frozen=True)
@@ -38,24 +48,46 @@ class _Policy:
     """The scoring knobs shared by every conflict of one resolution run."""
 
     authority_weights: Mapping[str, float]
+    precedence: Mapping[str, float]
+    document_weights: Mapping[DocumentKey, float]
     margin: float
     thresholds: ConfidenceThresholds
 
 
 @dataclass(frozen=True)
+class _Member:
+    """A claim of a conflict, with the domain it came from and that domain's reliability."""
+
+    claim_id: str
+    claim: Claim
+    domain: str
+    weight: float
+
+
+@dataclass(frozen=True)
 class _Scored:
-    """One citation with the four factors of its score."""
+    """One citation with the factors of its score."""
 
     citation: Citation
     claim_id: str
+    domain: str
     authority: float
+    precedence: float
     recency: float
     similarity: float
-    weight: float
+    weight: float  # the reliability of the domain
+    document: float  # the reliability of the cited document version
 
     @property
     def score(self) -> float:
-        return self.authority * self.recency * self.similarity * self.weight
+        return (
+            self.authority
+            * self.precedence
+            * self.recency
+            * self.similarity
+            * self.weight
+            * self.document
+        )
 
     def factor(self, name: str) -> float:
         return float(getattr(self, name))
@@ -85,9 +117,7 @@ def _recency(effective: date | None, newest: date | None) -> float:
     return 1.0 if newest is None or effective >= newest else OLDER_FACTOR
 
 
-def _scored(
-    citation: Citation, claim_id: str, newest: date | None, weight: float, policy: _Policy
-) -> _Scored:
+def _scored(citation: Citation, member: _Member, newest: date | None, policy: _Policy) -> _Scored:
     similarity = (
         UNKNOWN_SIMILARITY_STRENGTH
         if citation.similarity is None
@@ -96,11 +126,16 @@ def _scored(
     weights = policy.authority_weights
     return _Scored(
         citation=citation,
-        claim_id=claim_id,
+        claim_id=member.claim_id,
+        domain=member.domain,
         authority=weights.get(citation.authority, min(weights.values())),
+        precedence=policy.precedence.get(member.domain, NEUTRAL_WEIGHT),
         recency=_recency(citation.effective_date, newest),
         similarity=similarity,
-        weight=weight,
+        weight=member.weight,
+        document=policy.document_weights.get(
+            DocumentKey(citation.doc_id, citation.version), NEUTRAL_WEIGHT
+        ),
     )
 
 
@@ -113,17 +148,15 @@ def _best(candidates: Sequence[_Scored]) -> _Scored | None:
     )
 
 
-def _sides(
-    members: Sequence[tuple[str, Claim, float]],
-    newest: date | None,
-    policy: _Policy,
-) -> list[_Side]:
+def _sides(members: Sequence[_Member], newest: date | None, policy: _Policy) -> list[_Side]:
     """Group the claims by the source their best citation comes from, best side first."""
     grouped: dict[str, list[tuple[str, list[_Scored]]]] = {}
-    for claim_id, claim, weight in members:
-        scored = [_scored(c, claim_id, newest, weight, policy) for c in claim.citations]
+    for member in members:
+        scored = [_scored(c, member, newest, policy) for c in member.claim.citations]
         best = _best(scored)
-        grouped.setdefault(best.citation.doc_id if best else "", []).append((claim_id, scored))
+        grouped.setdefault(best.citation.doc_id if best else "", []).append(
+            (member.claim_id, scored)
+        )
     sides = []
     for key, items in grouped.items():
         everything = [s for _, scored in items for s in scored]
@@ -138,6 +171,53 @@ def _sides(
     return sorted(sides, key=lambda s: (-s.score, s.key))
 
 
+def _authority_reason(winner: _Scored, loser: _Scored) -> str:
+    won, lost = winner.citation.authority, loser.citation.authority
+    return f"{_AUTHORITY_NAME.get(won, won)} outranks {_AUTHORITY_NAME.get(lost, lost)}"
+
+
+def _precedence_reason(winner: _Scored, loser: _Scored) -> str:
+    return (
+        f"{winner.domain} outranks {loser.domain} "
+        f"(domain precedence {winner.precedence:.2f} vs {loser.precedence:.2f})"
+    )
+
+
+def _recency_reason(winner: _Scored, loser: _Scored) -> str:
+    newer = winner.citation.effective_date
+    older = loser.citation.effective_date
+    return (
+        f"newer effective date ({newer.isoformat() if newer else 'unknown'} "
+        f"vs {older.isoformat() if older else 'unknown'})"
+    )
+
+
+def _similarity_reason(winner: _Scored, loser: _Scored) -> str:
+    return (
+        f"closer match to the question "
+        f"({winner.citation.similarity or 0:.2f} vs {loser.citation.similarity or 0:.2f})"
+    )
+
+
+def _weight_reason(winner: _Scored, loser: _Scored) -> str:
+    return f"more reliable domain (weight {winner.weight:.2f} vs {loser.weight:.2f})"
+
+
+def _document_reason(winner: _Scored, loser: _Scored) -> str:
+    cited = loser.citation
+    return f"document {cited.doc_id} v{cited.version} is distrusted ({loser.document:.2f})"
+
+
+_REASONS: dict[str, Callable[[_Scored, _Scored], str]] = {
+    "authority": _authority_reason,
+    "precedence": _precedence_reason,
+    "recency": _recency_reason,
+    "similarity": _similarity_reason,
+    "weight": _weight_reason,
+    "document": _document_reason,
+}
+
+
 def _decisive_reason(winner: _Scored, loser: _Scored | None) -> str:
     """Name the factor on which the winner is furthest ahead of the runner-up."""
     if loser is None:
@@ -148,23 +228,7 @@ def _decisive_reason(winner: _Scored, loser: _Scored | None) -> str:
         return math.inf if low == 0 else winner.factor(name) / low
 
     name = max(_FACTORS, key=lambda n: (advantage(n), -_FACTORS.index(n)))
-    won, lost = winner.citation, loser.citation
-    if name == "authority":
-        names = _AUTHORITY_NAME
-        return (
-            f"{names.get(won.authority, won.authority)} outranks "
-            f"{names.get(lost.authority, lost.authority)}"
-        )
-    if name == "recency":
-        newer = won.effective_date.isoformat() if won.effective_date else "unknown"
-        older = lost.effective_date.isoformat() if lost.effective_date else "unknown"
-        return f"newer effective date ({newer} vs {older})"
-    if name == "similarity":
-        return (
-            f"closer match to the question "
-            f"({won.similarity or 0:.2f} vs {lost.similarity or 0:.2f})"
-        )
-    return f"more reliable domain (weight {winner.weight:.2f} vs {loser.weight:.2f})"
+    return _REASONS[name](winner, loser)
 
 
 def _resolve_one(
@@ -174,10 +238,11 @@ def _resolve_one(
     policy: _Policy,
 ) -> ConflictResolution:
     ids = sorted(i for i in set(conflict.claim_ids) if i in claims)
-    members = [(i, claims[i][1], weights.get(claims[i][0], 1.0)) for i in ids]
-    dates = [
-        c.effective_date for _, claim, _ in members for c in claim.citations if c.effective_date
+    members = [
+        _Member(i, claims[i][1], claims[i][0], weights.get(claims[i][0], NEUTRAL_WEIGHT))
+        for i in ids
     ]
+    dates = [c.effective_date for m in members for c in m.claim.citations if c.effective_date]
     sides = _sides(members, max(dates, default=None), policy)
     base = {
         "topic": conflict.topic,
@@ -224,9 +289,18 @@ def resolve_conflicts(  # noqa: PLR0913 - the report, the facts it refers to and
     authority_weights: Mapping[str, float],
     margin: float,
     thresholds: ConfidenceThresholds,
+    precedence: Mapping[str, float] | None = None,
+    document_weights: Mapping[DocumentKey, float] | None = None,
 ) -> list[ConflictResolution]:
-    """Decide every conflict of ``report``; the result is independent of the input order."""
+    """Decide every conflict of ``report``; the result is independent of the input order.
+
+    ``weights`` is the reliability of each domain, ``precedence`` the fixed importance of each
+    domain and ``document_weights`` the learned reliability of document versions; what is not
+    listed counts 1.0.
+    """
     claims = answered_claims(answers)
-    policy = _Policy(authority_weights, margin, thresholds)
+    policy = _Policy(
+        authority_weights, precedence or {}, document_weights or {}, margin, thresholds
+    )
     resolutions = [_resolve_one(conflict, claims, weights, policy) for conflict in report.conflicts]
     return sorted(resolutions, key=lambda r: (r.claim_ids, r.topic))

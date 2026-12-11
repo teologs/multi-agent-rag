@@ -3,13 +3,17 @@
 import pytest
 
 from rag_system.confidence import (
+    SUPPORT_CAP,
     ConfidenceThresholds,
     assess_confidence,
+    cap_level,
     domain_confidence,
+    level_for,
     overall_confidence,
     retrieval_strength,
 )
 from rag_system.errors import ConfigurationError
+from rag_system.records import DocumentKey
 from rag_system.schemas import (
     Citation,
     Claim,
@@ -31,6 +35,7 @@ def answer(  # noqa: PLR0913 - a test factory with one keyword per signal
     domain="technical",
     retrieved_sim: float | None = None,
     claims: list[Claim] | None = None,
+    support="full",
 ) -> DomainAnswer:
     return DomainAnswer(
         domain=domain,
@@ -44,6 +49,7 @@ def answer(  # noqa: PLR0913 - a test factory with one keyword per signal
             relevant=relevant,
             citation_coverage=coverage,
             attempts=attempts,
+            self_assessment=support,
         ),
     )
 
@@ -163,7 +169,7 @@ def conf(**kwargs):
 
 
 def overall(*pairs):
-    return overall_confidence(dict(pairs), T)
+    return overall_confidence(dict(pairs))
 
 
 def test_the_overall_level_is_the_weakest_answering_domain():
@@ -195,7 +201,7 @@ def test_no_evidence_gives_low():
 
 
 def test_nothing_needed_gives_none_and_everything_failed_gives_low():
-    assert overall_confidence({}, T) == (None, None, False)
+    assert overall_confidence({}) == (None, None, False)
     only_failed = conf(status="error"), conf(domain="business", status="unavailable")
     assert overall(*only_failed) == (0.0, "low", True)
 
@@ -247,3 +253,168 @@ def test_retrieval_strength_is_a_clamped_linear_rescale(sim, expected):
 def test_invalid_thresholds_raise_a_configuration_error(bounds):
     with pytest.raises(ConfigurationError):
         ConfidenceThresholds(**bounds)
+
+
+# ---- the answering model's own judgement: a cap, never a boost, never averaged -----------------
+
+# the weight that scales a perfect answer to a score of each level with T (0.7 high, 0.4 low)
+SCORED = {"high": 1.0, "medium": 0.55, "low": 0.2}
+
+
+def judged(level, support, **kwargs):
+    weight = SCORED[level]
+    return domain_confidence(
+        answer(support=support, **kwargs), unresolved_conflict=False, weight=weight, t=T
+    )
+
+
+@pytest.mark.parametrize(
+    ("level", "support", "expected", "capped"),
+    [
+        ("high", "full", "high", False),
+        ("high", "partial", "medium", True),
+        ("high", "none", "low", True),
+        ("medium", "full", "medium", False),
+        ("medium", "partial", "medium", False),  # already at the cap: nothing to lower
+        ("medium", "none", "low", True),
+        ("low", "full", "low", False),
+        ("low", "partial", "low", False),
+        ("low", "none", "low", False),
+    ],
+)
+def test_the_self_assessment_caps_the_level_and_never_raises_it(level, support, expected, capped):
+    result = judged(level, support)
+    assert level_for(result.score, T) == level  # the score alone gives the starting level
+    assert (result.level, result.capped) == (expected, capped)
+    assert result.self_assessment == support
+
+
+@pytest.mark.parametrize("support", ["full", "partial", "none"])
+def test_the_self_assessment_never_changes_the_score_or_its_components(support):
+    baseline = judged("high", "full")
+    result = judged("high", support)
+    assert result.score == baseline.score
+    assert result.components == baseline.components
+
+
+def test_a_cap_explains_itself_in_the_reasons_and_no_cap_adds_nothing():
+    partial = judged("high", "partial")
+    assert partial.reasons == ["capped at medium: the agent judged its answer partly supported"]
+    none = judged("high", "none")
+    assert none.reasons == [
+        "capped at low: the agent judged that its sources do not answer the question"
+    ]
+    assert judged("high", "full").reasons == []
+    assert judged("medium", "partial").reasons == judged("medium", "full").reasons
+
+
+def test_the_cap_is_a_table_and_cap_level_only_takes_the_lower_of_two_levels():
+    assert SUPPORT_CAP == {"full": "high", "partial": "medium", "none": "low"}
+    assert cap_level("low", "full") == "low"
+    assert cap_level("high", "partial") == "medium"
+    assert cap_level("medium", "none") == "low"
+
+
+@pytest.mark.parametrize("status", ["no_evidence", "error", "timeout", "unavailable"])
+def test_a_domain_that_did_not_answer_has_no_self_assessment(status):
+    result = domain_confidence(
+        answer(status=status, support="partial"), unresolved_conflict=False, weight=1.0, t=T
+    )
+    assert (result.self_assessment, result.capped) == (None, False)
+
+
+def test_a_capped_domain_lowers_the_overall_level_but_not_the_overall_score():
+    strong = conf(domain="technical")
+    partial = domain_confidence(
+        answer(domain="compliance", support="partial"),
+        unresolved_conflict=False,
+        weight=1.0,
+        t=T,
+    )
+    score_, level, capped = overall(strong, ("compliance", partial))
+    assert (score_, level, capped) == (1.0, "medium", False)
+    none = domain_confidence(
+        answer(domain="compliance", support="none"), unresolved_conflict=False, weight=1.0, t=T
+    )
+    assert overall(strong, ("compliance", none))[:2] == (1.0, "low")
+
+
+def test_the_public_form_carries_the_judgement_and_the_cap():
+    out = judged("high", "partial").out()
+    assert (out.self_assessment, out.capped, out.level) == ("partial", True, "medium")
+
+
+# ---- document reliability ----------------------------------------------------------------
+
+
+def citing(*docs: tuple[str, int]) -> DomainAnswer:
+    """A full-strength answer whose claims cite the given (doc_id, version) pairs."""
+    claims = [
+        Claim(
+            claim_id=f"technical:{n}",
+            text="x",
+            citations=[
+                Citation(
+                    chunk_id=f"c{n}",
+                    doc_id=doc_id,
+                    version=version,
+                    title="t",
+                    section="s",
+                    authority="official",
+                    snippet="",
+                )
+            ],
+        )
+        for n, (doc_id, version) in enumerate(docs)
+    ]
+    return answer(claims=claims)
+
+
+def with_documents(a: DomainAnswer, documents: dict[DocumentKey, float]):
+    return domain_confidence(
+        a, unresolved_conflict=False, weight=1.0, t=T, document_weights=documents
+    )
+
+
+def test_the_lowest_weight_among_the_cited_documents_scales_the_score_and_is_named():
+    a = citing(("BIZ-BUD-001", 2), ("BIZ-TRV-002", 1))
+    result = with_documents(
+        a, {DocumentKey("BIZ-BUD-001", 2): 0.41, DocumentKey("BIZ-TRV-002", 1): 0.8}
+    )
+    assert result.score == pytest.approx(0.41)
+    assert "document BIZ-BUD-001 v2 weight 0.41" in result.reasons
+    assert result.components["document"] == 0.41
+
+
+def test_a_document_the_answer_did_not_cite_or_another_version_changes_nothing():
+    a = citing(("BIZ-BUD-001", 2))
+    other = {DocumentKey("BIZ-BUD-001", 1): 0.3, DocumentKey("BIZ-TRV-002", 1): 0.3}
+    result = with_documents(a, other)
+    assert result.score == 1.0
+    assert not any(r.startswith("document ") for r in result.reasons)
+    assert result.components["document"] == 1.0
+
+
+def test_the_document_factor_combines_with_the_domain_weight_and_the_discount():
+    a = citing(("D", 1))
+    result = domain_confidence(
+        a,
+        unresolved_conflict=False,
+        weight=0.5,
+        t=T,
+        discount=0.8,
+        document_weights={DocumentKey("D", 1): 0.5},
+    )
+    assert result.score == pytest.approx(0.2)
+    assert "reliability weight 0.50" in result.reasons  # the domain reason stays
+
+
+def test_an_answer_without_citations_has_no_document_factor():
+    assert with_documents(answer(), {DocumentKey("D", 1): 0.1}).score == 1.0
+
+
+def test_assess_confidence_passes_the_document_weights_to_every_domain():
+    cited = citing(("D", 1))
+    result = assess_confidence([cited], [], {}, T, document_weights={DocumentKey("D", 1): 0.5})
+    assert result.per_domain["technical"].score == pytest.approx(0.5)
+    assert result.level == "medium"

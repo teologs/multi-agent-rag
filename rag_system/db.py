@@ -5,6 +5,8 @@ Tables:
   whether a chunk is searchable.
 - ``chunks_<domain>``: one table per domain, so each agent owns its knowledge base and a
   filter mistake cannot leak chunks across domains.
+- ``agent_weights`` and ``document_weights``: the learned reliability of a domain and of one
+  document version; ``weight_changes`` is the audit trail of the offline review.
 """
 
 import asyncio
@@ -218,6 +220,9 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
             "ADD COLUMN IF NOT EXISTS fallback_calls integer NOT NULL DEFAULT 0"
         )
         await conn.execute(
+            "ALTER TABLE query_log ADD COLUMN IF NOT EXISTS citations jsonb NOT NULL DEFAULT '[]'"
+        )
+        await conn.execute(
             "CREATE INDEX IF NOT EXISTS query_log_created_idx ON query_log (created_at)"
         )
         await conn.execute(
@@ -227,7 +232,6 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
                                  ON DELETE CASCADE,
                 rating           smallint NOT NULL CHECK (rating IN (-1, 1)),
                 domain_verdicts  jsonb NOT NULL DEFAULT '{}',
-                missing_domains  text[] NOT NULL DEFAULT '{}',
                 comment          text,
                 credit           jsonb NOT NULL DEFAULT '{}',
                 created_at       timestamptz NOT NULL DEFAULT now(),
@@ -236,33 +240,75 @@ async def init_schema(pool: AsyncConnectionPool[Any], dimensions: int = 1536) ->
             """
         )
         await conn.execute(
+            "ALTER TABLE feedback ADD COLUMN IF NOT EXISTS flags jsonb NOT NULL DEFAULT '[]'"
+        )
+        await conn.execute(
             """
             CREATE TABLE IF NOT EXISTS agent_weights (
                 domain     text PRIMARY KEY,
-                weight     double precision NOT NULL DEFAULT 1.0
-                           CHECK (weight BETWEEN 0.2 AND 1.0),
+                weight     double precision NOT NULL DEFAULT 1.0,
                 n_updates  integer NOT NULL DEFAULT 0,
                 updated_at timestamptz NOT NULL DEFAULT now()
             )
             """
         )
+        # The allowed range of a weight is the learning policy's, not the table's: the table only
+        # guards the unit interval. Tables made when the range was fixed carry the old check.
+        await conn.execute(
+            "ALTER TABLE agent_weights DROP CONSTRAINT IF EXISTS agent_weights_weight_check"
+        )
         await conn.execute(
             """
-            CREATE TABLE IF NOT EXISTS routing_feedback (
-                domain        text PRIMARY KEY,
-                missing_count integer NOT NULL DEFAULT 0,
-                bias          double precision NOT NULL DEFAULT 0 CHECK (bias BETWEEN 0 AND 1),
-                updated_at    timestamptz NOT NULL DEFAULT now()
+            DO $$ BEGIN
+                ALTER TABLE agent_weights
+                    ADD CONSTRAINT agent_weights_in_unit_range CHECK (weight BETWEEN 0 AND 1);
+            EXCEPTION WHEN duplicate_object THEN NULL;
+            END $$
+            """
+        )
+        # The learned reliability of one document version. It follows the document: a hard delete
+        # removes its weight, and a new version starts again at 1.0 because the key includes it.
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS document_weights (
+                doc_id     text        NOT NULL,
+                version    integer     NOT NULL,
+                weight     double precision NOT NULL DEFAULT 1.0
+                           CONSTRAINT document_weights_in_unit_range CHECK (weight BETWEEN 0 AND 1),
+                n_updates  integer     NOT NULL DEFAULT 0,
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (doc_id, version),
+                FOREIGN KEY (doc_id, version)
+                    REFERENCES documents (doc_id, version) ON DELETE CASCADE
             )
             """
         )
-        for domain in Domain:  # every domain starts fully reliable and unbiased
+        await conn.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS reviewed_at timestamptz")
+        # What the offline review changed, one row per weight and run, with its audit note.
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS weight_changes (
+                id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                applied_at timestamptz NOT NULL DEFAULT now(),
+                kind       text NOT NULL CHECK (kind IN ('domain', 'document')),
+                domain     text,
+                doc_id     text,
+                version    integer,
+                before     double precision NOT NULL,
+                after      double precision NOT NULL,
+                evidence   integer NOT NULL,
+                query_ids  jsonb NOT NULL DEFAULT '[]',
+                note       text NOT NULL
+            )
+            """
+        )
+        # Databases made by earlier versions may still hold the tables ``routing_feedback`` and
+        # ``routing_memory``, the column ``query_log.added_by_feedback`` and the column
+        # ``feedback.missing_domains``: nothing reads or writes them any more, and nothing here
+        # drops them (no destructive migration).
+        for domain in Domain:  # every domain starts fully reliable
             await conn.execute(
                 "INSERT INTO agent_weights (domain) VALUES (%s) ON CONFLICT DO NOTHING",
-                (domain.value,),
-            )
-            await conn.execute(
-                "INSERT INTO routing_feedback (domain) VALUES (%s) ON CONFLICT DO NOTHING",
                 (domain.value,),
             )
     logger.info("Database schema ready (vector dimensions=%s)", dimensions)

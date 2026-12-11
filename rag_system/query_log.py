@@ -2,7 +2,9 @@
 
 Logging must never change a response: a slow or broken log database is logged and ignored
 (``log_timeout_s``). The query text is truncated, and only the listed fields of each domain are
-kept, so a huge ``debug`` payload never reaches the database.
+kept, so a huge ``debug`` payload never reaches the database. The numbered sources of the
+answer are kept too (marker, chunk, document, domain): they are how feedback on a source
+finds its way back to a document and a domain.
 """
 
 import asyncio
@@ -10,7 +12,7 @@ import logging
 from collections.abc import Sequence
 
 from rag_system.log_store import QueryLogWriter
-from rag_system.records import ConflictStatusText, DomainLog, QueryLogEntry
+from rag_system.records import ConflictStatusText, DomainLog, LoggedCitation, QueryLogEntry
 from rag_system.schemas import DomainAnswer, QueryResponse
 from rag_system.usage import UsageSummary
 from rag_system.utils import log_contained_failure
@@ -49,9 +51,20 @@ def entry_from_response(  # noqa: PLR0913 - the response and the facts only the 
                 citations_used=d.citations_used,
                 error=errors.get(d.domain),
                 degraded=degraded.get(d.domain, []),
+                secondary=d.secondary,
             )
             for d in response.domains
         },
+        citations=[
+            LoggedCitation(
+                marker=c.marker,
+                chunk_id=c.chunk_id,
+                doc_id=c.doc_id,
+                version=c.version,
+                domain=c.domain,
+            )
+            for c in response.citations
+        ],
         confidence_level=response.confidence.level,
         conflict_status=conflict_status,
         total_ms=response.total_ms,

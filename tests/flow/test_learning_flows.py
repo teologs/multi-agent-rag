@@ -6,11 +6,16 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from rag_system.errors import KnowledgeBaseUnavailable
-from rag_system.feedback import CachedWeightProvider, FeedbackService, FeedbackSubmission
+from rag_system.feedback import (
+    CachedWeightProvider,
+    FeedbackFlag,
+    FeedbackService,
+    FeedbackSubmission,
+)
 from rag_system.llm import build_chain
 from rag_system.models import Domain
 from rag_system.query_log import QueryLogger
-from rag_system.records import DomainVerdict
+from rag_system.records import DocumentKey, DomainVerdict
 from tests.fakes import (
     CannedRetriever,
     FailingQueryLog,
@@ -21,11 +26,17 @@ from tests.fakes import (
 from tests.flow.cases import (
     ALL_DOMAINS,
     CHECKS,
+    HOTFIX,
+    POLICY_CHUNK,
+    POLICY_CHUNK_B,
+    POLICY_CLAIM,
     ROLLBACK,
     ROUTES,
     SIGN_OFF,
+    WIKI_CLAIM,
     answer,
     classify,
+    conflict,
     relevant,
     text,
 )
@@ -190,6 +201,155 @@ async def test_negative_explicit_compliance_feedback_lowers_the_next_compliance_
     assert new["compliance"].score == pytest.approx(old["compliance"].score * 0.8)  # 1.0 -> 0.8
     assert new["technical"].score == pytest.approx(old["technical"].score)
     assert "reliability weight 0.80" in new["compliance"].reasons
+
+
+async def test_the_numbered_sources_are_logged_so_feedback_can_find_a_document_by_its_marker():
+    log = InMemoryQueryLog()
+    harness = FlowHarness(
+        three_domain_script(), retriever(), built_domains=ALL_DOMAINS, query_logger=QueryLogger(log)
+    )
+    response = await harness.ask(QUESTION)
+    logged = {c.marker: c for c in log.entries[response.query_id].citations}
+    assert {m: (c.doc_id, c.domain, c.chunk_id) for m, c in logged.items()} == {
+        c.marker: (c.doc_id, c.domain, c.chunk_id) for c in response.citations
+    }
+    assert {c.doc_id for c in logged.values()} == {"TECH-DEP-002", "BIZ-DATA-001", "SEC-POL-001"}
+
+
+async def flag_incorrect(feedback: FeedbackService, response, doc_id: str) -> None:
+    """A user who sees the sources of ``response`` flags the one from ``doc_id`` as incorrect."""
+    marker = next(c.marker for c in response.citations if c.doc_id == doc_id)
+    await feedback.submit(
+        FeedbackSubmission(
+            query_id=response.query_id,
+            rating="down",
+            flags=[FeedbackFlag(flag="incorrect", marker=marker)],
+        )
+    )
+
+
+async def test_users_who_flag_a_source_incorrect_lower_the_document_not_its_domain():
+    logs, learning = InMemoryQueryLog(), InMemoryLearning()
+    weights = CachedWeightProvider(learning, ttl_s=0)
+    feedback = FeedbackService(logs, learning, learning, weights)
+    harness = FlowHarness(
+        three_domain_script(runs=4),
+        retriever(),
+        built_domains=ALL_DOMAINS,
+        query_logger=QueryLogger(logs),
+        weights=weights,
+    )
+    first = await harness.ask(QUESTION)
+    asked = [first, *[await harness.ask(QUESTION) for _ in range(2)]]
+    for response in asked:  # three users, each sees the same sources and flags the policy
+        await flag_incorrect(feedback, response, "SEC-POL-001")
+    assert learning.weight == {"technical": 1.0, "business": 1.0, "compliance": 1.0}
+    assert learning.document_weight == {DocumentKey("SEC-POL-001", 1): pytest.approx(0.8**3)}
+    after = await harness.ask(QUESTION, debug=True)
+    old, new = first.confidence.per_domain, after.confidence.per_domain
+    assert new["compliance"].score == pytest.approx(old["compliance"].score * 0.8**3)
+    assert "document SEC-POL-001 v1 weight 0.51" in new["compliance"].reasons
+    assert "reliability weight" not in " ".join(new["compliance"].reasons)  # the domain is trusted
+    assert new["technical"].score == pytest.approx(old["technical"].score)
+    assert new["business"].score == pytest.approx(old["business"].score)
+    assert after.debug is not None
+    assert after.debug["assessment"]["document_weights"] == {"SEC-POL-001 v1": pytest.approx(0.512)}
+
+
+async def test_a_correction_gives_the_document_its_weight_back_for_the_next_answer():
+    logs, learning = InMemoryQueryLog(), InMemoryLearning()
+    weights = CachedWeightProvider(learning, ttl_s=0)
+    feedback = FeedbackService(logs, learning, learning, weights)
+    harness = FlowHarness(
+        three_domain_script(runs=3),
+        retriever(),
+        built_domains=ALL_DOMAINS,
+        query_logger=QueryLogger(logs),
+        weights=weights,
+    )
+    first = await harness.ask(QUESTION)
+    await flag_incorrect(feedback, first, "SEC-POL-001")
+    lowered = await harness.ask(QUESTION)
+    await feedback.submit(FeedbackSubmission(query_id=first.query_id, rating="up"))
+    restored = await harness.ask(QUESTION)
+    assert (
+        lowered.confidence.per_domain["compliance"].score
+        < first.confidence.per_domain["compliance"].score
+    )
+    assert restored.confidence.per_domain == first.confidence.per_domain
+
+
+async def test_a_new_version_of_a_distrusted_document_is_trusted_again():
+    logs, learning = InMemoryQueryLog(), InMemoryLearning()
+    weights = CachedWeightProvider(learning, ttl_s=0)
+    feedback = FeedbackService(logs, learning, learning, weights)
+    first_run = FlowHarness(
+        three_domain_script(runs=2),
+        retriever(),
+        built_domains=ALL_DOMAINS,
+        query_logger=QueryLogger(logs),
+        weights=weights,
+    )
+    old = await first_run.ask(QUESTION)
+    await flag_incorrect(feedback, old, "SEC-POL-001")
+    fixed = CannedRetriever(
+        {
+            T: [make_chunk("TECH-DEP-002", "Run rollctl rollback.")],
+            B: [make_chunk("BIZ-DATA-001", "The business owner signs off.")],
+            C: [make_chunk("SEC-POL-001", "A security review is required.", version=2)],
+        }
+    )
+    second_run = FlowHarness(
+        three_domain_script(),
+        fixed,
+        built_domains=ALL_DOMAINS,
+        query_logger=QueryLogger(logs),
+        weights=weights,
+    )
+    new = await second_run.ask(QUESTION)
+    assert new.confidence.per_domain["compliance"].score == pytest.approx(
+        old.confidence.per_domain["compliance"].score
+    )
+
+
+def conflict_script(runs: int) -> FlowScript:
+    """Technical and compliance answer from two official documents that disagree."""
+    return FlowScript(
+        classifier=[classify((T, "Reviewers for a hotfix?"), (C, "Approvals for a change?"))]
+        * runs,
+        grader={T: [relevant("c1")] * runs, C: [relevant("c1")] * runs},
+        generator={T: [answer(WIKI_CLAIM)] * runs, C: [answer(POLICY_CLAIM)] * runs},
+        synthesizer=[text("The sources disagree [1] [2].")] * runs,
+        detector=[conflict("technical:0", "compliance:0")] * runs,
+    )
+
+
+async def test_a_conflict_flips_when_users_distrust_the_document_of_the_winning_side():
+    logs, learning = InMemoryQueryLog(), InMemoryLearning()
+    weights = CachedWeightProvider(learning, ttl_s=0)
+    feedback = FeedbackService(logs, learning, learning, weights)
+    both_official = CannedRetriever({T: [POLICY_CHUNK_B], C: [POLICY_CHUNK]})
+    harness = FlowHarness(
+        conflict_script(runs=5),
+        both_official,
+        built_domains=(T, C),
+        query_logger=QueryLogger(logs),
+        weights=weights,
+    )
+    first = await harness.ask(HOTFIX)
+    (before,) = first.conflicts
+    cited = {c.marker: c.doc_id for c in first.citations}
+    assert [cited[m] for m in before.winner_markers] == ["SEC-POL-009"]  # compliance outranks
+    assert before.policy_conflict  # two official documents: a person has to fix the policy
+    for response in [first, *[await harness.ask(HOTFIX) for _ in range(2)]]:
+        await flag_incorrect(feedback, response, "SEC-POL-009")
+    after = await harness.ask(HOTFIX)
+    (flipped,) = after.conflicts
+    cited = {c.marker: c.doc_id for c in after.citations}
+    assert flipped.resolved
+    assert [cited[m] for m in flipped.winner_markers] == ["SEC-POL-001"]
+    assert flipped.reason == "document SEC-POL-009 v1 is distrusted (0.51)"
+    assert flipped.policy_conflict  # still escalated: distrust changes the preference only
 
 
 async def test_the_models_that_answered_are_recorded_and_a_silent_fallback_becomes_visible():

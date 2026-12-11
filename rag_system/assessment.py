@@ -9,10 +9,16 @@ Four steps run in order, each a separate, separately tested component::
 
 Every step is optional at runtime: a failure degrades the response (and is listed in
 ``Assessment.degraded``) but never fails it.
+
+A *secondary* domain (added by the routing guard, not chosen by the classifier) is a speculative
+extra. It is trusted less: its confidence score and its side in a conflict are multiplied by
+``RoutingPolicy.secondary_weight``. And it is only judged when it answered: a secondary domain
+that found nothing relevant, failed or timed out was a wrong guess of the guard, not a gap in the
+knowledge base, so it neither lowers the confidence nor raises an escalation.
 """
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -26,6 +32,8 @@ from rag_system.confidence import (
 from rag_system.conflict_resolution import resolve_conflicts
 from rag_system.conflicts import ConflictDetector, ConflictReport
 from rag_system.escalation import Escalator
+from rag_system.records import ReliabilityWeights
+from rag_system.routing_guard import DEFAULT_ROUTING_POLICY, RoutingPolicy
 from rag_system.schemas import (
     CitationOut,
     ConfidenceOut,
@@ -42,28 +50,33 @@ logger = logging.getLogger(__name__)
 
 
 class WeightProvider(Protocol):
-    """Reliability weight per domain (1.0 = fully reliable); a domain not listed counts as 1.0."""
+    """Learned reliability of domains and documents (1.0 = fully reliable; none listed: 1.0)."""
 
-    async def weights(self) -> Mapping[str, float]:
+    async def weights(self) -> ReliabilityWeights:
         """The current weights. Implementations must not fail the query: return what they know."""
         ...
 
 
 class ConstantWeights:
-    """Every domain is fully reliable. Replaced by the learned weights from feedback."""
+    """Every domain and document is fully reliable. Replaced by the learned weights."""
 
-    async def weights(self) -> Mapping[str, float]:
-        """An empty mapping: every domain falls back to 1.0."""
-        return {}
+    async def weights(self) -> ReliabilityWeights:
+        """No weights: everything falls back to 1.0."""
+        return ReliabilityWeights()
 
 
 @dataclass(frozen=True)
 class ResolutionSettings:
-    """How conflicting sources are scored."""
+    """How conflicting sources are scored.
+
+    ``precedence`` is the static importance of each domain (``DomainConfig.precedence``); a
+    domain not listed counts as 1.0.
+    """
 
     authority_weights: Mapping[str, float]
     margin: float
     thresholds: ConfidenceThresholds
+    precedence: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -75,7 +88,8 @@ class Assessment:
     resolutions: list[ConflictResolution]
     confidence: ConfidenceAssessment
     escalations: list[EscalationItem]
-    weights: Mapping[str, float] = field(default_factory=dict)
+    weights: ReliabilityWeights = field(default_factory=ReliabilityWeights)
+    discounts: Mapping[str, float] = field(default_factory=dict)
     degraded: list[str] = field(default_factory=list)
 
 
@@ -88,21 +102,31 @@ class Assessor:
         escalator: Escalator,
         resolution: ResolutionSettings,
         weights: WeightProvider | None = None,
+        routing: RoutingPolicy = DEFAULT_ROUTING_POLICY,
     ) -> None:
         self._detector = detector
         self._escalator = escalator
         self._resolution = resolution
         self._weights = weights or ConstantWeights()
+        self._routing = routing
 
     async def assess(
-        self, query_id: str, answers: Sequence[DomainAnswer], *, detect_conflicts: bool = True
+        self,
+        query_id: str,
+        answers: Sequence[DomainAnswer],
+        *,
+        detect_conflicts: bool = True,
+        secondary: Collection[str] = (),
     ) -> Assessment:
         """Assess ``answers``; never raises (except for cancellation).
 
         ``detect_conflicts=False`` (a pipeline without the check) skips the detector, so no
-        conflict is reported and none is resolved.
+        conflict is reported and none is resolved. ``secondary`` names the domains the routing
+        guard added (see the module docstring).
         """
         degraded: list[str] = []
+        answers = [a for a in answers if a.domain not in secondary or a.status == "answered"]
+        discounts = {d: self._routing.secondary_weight for d in secondary}
         weights = await self._read_weights(degraded)
         report = (
             await self._detector.detect(answers)
@@ -111,8 +135,11 @@ class Assessor:
         )
         if report.status == "failed":
             degraded.append("conflict_detection")
-        resolutions = self._resolve(report, answers, weights, degraded)
-        confidence = self._confidence(answers, resolutions, weights, degraded)
+        trusted = {
+            a.domain: weights.domain(a.domain) * discounts.get(a.domain, 1.0) for a in answers
+        }
+        resolutions = self._resolve(report, answers, trusted, weights, degraded)
+        confidence = self._confidence(answers, resolutions, weights, discounts, degraded)
         escalations = await self._escalate(query_id, confidence, resolutions, degraded)
         return Assessment(
             answers=list(answers),
@@ -121,30 +148,35 @@ class Assessor:
             confidence=confidence,
             escalations=escalations,
             weights=weights,
+            discounts=discounts,
             degraded=degraded,
         )
 
-    async def _read_weights(self, degraded: list[str]) -> Mapping[str, float]:
+    async def _read_weights(self, degraded: list[str]) -> ReliabilityWeights:
         try:
             return await self._weights.weights()
         except Exception:  # containment boundary: weights only refine the scores
             log_contained_failure(logger, "Reading the reliability weights failed; using 1.0")
             degraded.append("weights")
-            return {}
+            return ReliabilityWeights()
 
     def _resolve(
         self,
         report: ConflictReport,
         answers: Sequence[DomainAnswer],
-        weights: Mapping[str, float],
+        trusted: Mapping[str, float],
+        weights: ReliabilityWeights,
         degraded: list[str],
     ) -> list[ConflictResolution]:
+        """``trusted`` is each domain's reliability with its secondary discount applied."""
         try:
             return resolve_conflicts(
                 report,
                 answers,
-                weights,
+                trusted,
                 authority_weights=self._resolution.authority_weights,
+                precedence=self._resolution.precedence,
+                document_weights=weights.documents,
                 margin=self._resolution.margin,
                 thresholds=self._resolution.thresholds,
             )
@@ -157,12 +189,20 @@ class Assessor:
         self,
         answers: Sequence[DomainAnswer],
         resolutions: Sequence[ConflictResolution],
-        weights: Mapping[str, float],
+        weights: ReliabilityWeights,
+        discounts: Mapping[str, float],
         degraded: list[str],
     ) -> ConfidenceAssessment:
         t = self._resolution.thresholds
         try:
-            return assess_confidence(answers, resolutions, weights, t)
+            return assess_confidence(
+                answers,
+                resolutions,
+                weights.domains,
+                t,
+                discounts,
+                document_weights=weights.documents,
+            )
         except Exception:  # containment boundary: unknown confidence must not look high
             logger.exception("Computing confidence failed; reporting medium for answered domains")
             degraded.append("confidence")
@@ -177,7 +217,7 @@ class Assessor:
                 )
                 for a in answers
             }
-            score, level, capped = overall_confidence(per_domain, t)
+            score, level, capped = overall_confidence(per_domain)
             return ConfidenceAssessment(per_domain, score, level, capped)
 
     async def _escalate(
@@ -258,11 +298,21 @@ def assessment_debug(assessment: Assessment) -> dict[str, Any]:
     """The raw material of the assessment for ``debug``: components, report, resolutions."""
     return {
         "components": {
-            name: {"score": c.score, "level": c.level, **c.components}
+            name: {
+                "score": c.score,
+                "level": c.level,
+                **c.components,
+                "self_assessment": c.self_assessment,
+                "capped": c.capped,
+            }
             for name, c in assessment.confidence.per_domain.items()
         },
         "conflict_report": assessment.report.model_dump(mode="json"),
         "resolutions": [r.model_dump(mode="json") for r in assessment.resolutions],
-        "weights": dict(assessment.weights),
+        "weights": dict(assessment.weights.domains),
+        "document_weights": {
+            str(key): weight for key, weight in sorted(assessment.weights.documents.items())
+        },
+        "secondary_discounts": dict(assessment.discounts),
         "degraded": assessment.degraded,
     }

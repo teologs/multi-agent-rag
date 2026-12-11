@@ -297,6 +297,30 @@
         "title": "DocumentRecord",
         "type": "object"
       },
+      "DocumentWeight": {
+        "description": "The learned reliability of one document version.",
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "doc_id",
+          "version",
+          "weight"
+        ],
+        "title": "DocumentWeight",
+        "type": "object"
+      },
       "Domain": {
         "description": "The three knowledge domains. Each has its own chunk table.",
         "enum": [
@@ -310,6 +334,12 @@
       "DomainConfidenceOut": {
         "description": "Confidence of one domain's answer, with the reasons in plain words.",
         "properties": {
+          "capped": {
+            "default": false,
+            "description": "True when the answering model's own judgement lowered the level below the score's",
+            "title": "Capped",
+            "type": "boolean"
+          },
           "level": {
             "enum": [
               "high",
@@ -331,6 +361,23 @@
             "minimum": 0.0,
             "title": "Score",
             "type": "number"
+          },
+          "self_assessment": {
+            "anyOf": [
+              {
+                "enum": [
+                  "full",
+                  "partial",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the answering model said about its own answer; None if the domain did not answer",
+            "title": "Self Assessment"
           }
         },
         "required": [
@@ -343,6 +390,12 @@
       "DomainMetrics": {
         "description": "Performance of one domain over the selected period.",
         "properties": {
+          "added_by_guard": {
+            "default": 0,
+            "description": "Runs in which the routing guard added the domain",
+            "title": "Added By Guard",
+            "type": "integer"
+          },
           "answered_rate": {
             "default": 0.0,
             "title": "Answered Rate",
@@ -430,6 +483,12 @@
               }
             ],
             "title": "Latency Ms"
+          },
+          "secondary": {
+            "default": false,
+            "description": "True when the routing guard added this domain: the classifier did not choose it, a search found it close to the question, and its answer is trusted less",
+            "title": "Secondary",
+            "type": "boolean"
           },
           "status": {
             "enum": [
@@ -555,9 +614,83 @@
         "title": "EscalationOut",
         "type": "object"
       },
-      "FeedbackResult": {
-        "description": "What the API returns: whether the feedback is new, and the weights afterwards.",
+      "FeedbackComment": {
+        "description": "A comment a user left with a rating, shown next to the question it was about.",
         "properties": {
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "query_id": {
+            "title": "Query Id",
+            "type": "string"
+          },
+          "rating": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Rating",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_id",
+          "rating",
+          "query",
+          "comment"
+        ],
+        "title": "FeedbackComment",
+        "type": "object"
+      },
+      "FeedbackFlag": {
+        "description": "One thing a user marked on a down-rated answer.\n\n``incorrect`` and ``not_relevant`` are about one numbered source and need its ``marker``;\n``missing_information`` and ``did_not_answer`` are about the whole answer and take no\nmarker. ``wrong_or_outdated`` (the name of ``incorrect`` in earlier versions) is read as\n``incorrect``.",
+        "properties": {
+          "flag": {
+            "enum": [
+              "incorrect",
+              "not_relevant",
+              "missing_information",
+              "did_not_answer"
+            ],
+            "title": "Flag",
+            "type": "string"
+          },
+          "marker": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The [number] of the source in the answer; source flags only",
+            "title": "Marker"
+          }
+        },
+        "required": [
+          "flag"
+        ],
+        "title": "FeedbackFlag",
+        "type": "object"
+      },
+      "FeedbackResult": {
+        "description": "What the API returns: whether the feedback is new and the weights after it.",
+        "properties": {
+          "document_weights": {
+            "description": "The documents now trusted less (weight below 1.0)",
+            "items": {
+              "$ref": "#/components/schemas/DocumentWeight"
+            },
+            "title": "Document Weights",
+            "type": "array"
+          },
           "status": {
             "enum": [
               "created",
@@ -570,6 +703,7 @@
             "additionalProperties": {
               "type": "number"
             },
+            "description": "The reliability weight of every domain",
             "title": "Weights",
             "type": "object"
           }
@@ -594,20 +728,23 @@
                 "type": "null"
               }
             ],
+            "description": "Free text, kept for a human; it has no automatic effect",
             "title": "Comment"
           },
           "domains": {
+            "description": "Expert path: a verdict per domain, named directly (administrators, tests)",
             "items": {
               "$ref": "#/components/schemas/DomainVerdict"
             },
             "title": "Domains",
             "type": "array"
           },
-          "missing_domains": {
+          "flags": {
+            "description": "What was wrong; only with a down rating. Sources are flagged by marker.",
             "items": {
-              "$ref": "#/components/schemas/Domain"
+              "$ref": "#/components/schemas/FeedbackFlag"
             },
-            "title": "Missing Domains",
+            "title": "Flags",
             "type": "array"
           },
           "query_id": {
@@ -628,6 +765,42 @@
           "rating"
         ],
         "title": "FeedbackSubmission",
+        "type": "object"
+      },
+      "FlaggedDocument": {
+        "description": "A document users flagged on a down-rated answer, for a human to review.",
+        "properties": {
+          "doc_id": {
+            "title": "Doc Id",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "incorrect": {
+            "default": 0,
+            "description": "Answers where it was flagged incorrect",
+            "title": "Incorrect",
+            "type": "integer"
+          },
+          "not_relevant": {
+            "default": 0,
+            "description": "Answers where it was flagged not relevant",
+            "title": "Not Relevant",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "doc_id",
+          "version",
+          "domain"
+        ],
+        "title": "FlaggedDocument",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -683,8 +856,24 @@
             "title": "Classification Fallback Rate",
             "type": "number"
           },
+          "comments": {
+            "description": "The latest user comments: stored for a human, they change nothing",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackComment"
+            },
+            "title": "Comments",
+            "type": "array"
+          },
           "conflict_detector": {
             "$ref": "#/components/schemas/ConflictDetectorMetrics"
+          },
+          "document_weights": {
+            "description": "Documents the system now trusts less (learned weight below 1.0)",
+            "items": {
+              "$ref": "#/components/schemas/DocumentWeight"
+            },
+            "title": "Document Weights",
+            "type": "array"
           },
           "domains": {
             "additionalProperties": {
@@ -698,6 +887,14 @@
             "description": "Share of queries where a fallback model answered at least one LLM call",
             "title": "Fallback Model Rate",
             "type": "number"
+          },
+          "flagged_documents": {
+            "description": "Documents flagged most often by users, for review",
+            "items": {
+              "$ref": "#/components/schemas/FlaggedDocument"
+            },
+            "title": "Flagged Documents",
+            "type": "array"
           },
           "http_503": {
             "default": 0,
@@ -748,6 +945,140 @@
           "since"
         ],
         "title": "MetricsReport",
+        "type": "object"
+      },
+      "PipelineFlags": {
+        "description": "One flag per optional technique; the defaults are the graded pipeline.",
+        "properties": {
+          "conflict_detection": {
+            "default": true,
+            "title": "Conflict Detection",
+            "type": "boolean"
+          },
+          "dynamic_retrieval": {
+            "default": true,
+            "title": "Dynamic Retrieval",
+            "type": "boolean"
+          },
+          "generation": {
+            "default": "separate",
+            "enum": [
+              "separate",
+              "merged",
+              "merged_simple"
+            ],
+            "title": "Generation",
+            "type": "string"
+          },
+          "query_transform": {
+            "default": "none",
+            "enum": [
+              "none",
+              "rewrite_vague",
+              "rewrite_always",
+              "hyde"
+            ],
+            "title": "Query Transform",
+            "type": "string"
+          },
+          "relevance_filter": {
+            "default": "llm_grader",
+            "enum": [
+              "llm_grader",
+              "none"
+            ],
+            "title": "Relevance Filter",
+            "type": "string"
+          },
+          "rerank": {
+            "default": "none",
+            "enum": [
+              "none",
+              "llm"
+            ],
+            "title": "Rerank",
+            "type": "string"
+          },
+          "retry": {
+            "default": true,
+            "title": "Retry",
+            "type": "boolean"
+          },
+          "retry_mode": {
+            "default": "widen",
+            "enum": [
+              "widen",
+              "rewrite",
+              "hyde"
+            ],
+            "title": "Retry Mode",
+            "type": "string"
+          },
+          "routing_guard": {
+            "default": true,
+            "title": "Routing Guard",
+            "type": "boolean"
+          },
+          "search_mode": {
+            "$ref": "#/components/schemas/SearchMode",
+            "default": "hybrid"
+          },
+          "synthesis": {
+            "default": "llm",
+            "enum": [
+              "llm",
+              "concat"
+            ],
+            "title": "Synthesis",
+            "type": "string"
+          }
+        },
+        "title": "PipelineFlags",
+        "type": "object"
+      },
+      "PresetOut": {
+        "description": "One RAG pipeline preset: its name, a one-line summary and the flags it sets.",
+        "properties": {
+          "flags": {
+            "$ref": "#/components/schemas/PipelineFlags"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "summary",
+          "flags"
+        ],
+        "title": "PresetOut",
+        "type": "object"
+      },
+      "PresetsOut": {
+        "description": "The presets a request can choose with ``preset``, and the one used when it names none.",
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "string"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/PresetOut"
+            },
+            "title": "Presets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "default",
+          "presets"
+        ],
+        "title": "PresetsOut",
         "type": "object"
       },
       "QueryRequest": {
@@ -857,6 +1188,16 @@
         ],
         "title": "QueryResponse",
         "type": "object"
+      },
+      "SearchMode": {
+        "description": "Retrieval strategy. HYBRID is the default; the others exist for comparison.",
+        "enum": [
+          "dense",
+          "keyword",
+          "hybrid"
+        ],
+        "title": "SearchMode",
+        "type": "string"
       },
       "UpsertResult": {
         "description": "What an upsert did.",
@@ -1333,7 +1674,7 @@
     },
     "/feedback": {
       "post": {
-        "description": "Rate an answer; optionally judge single domains or name a domain that was missing.\n\nA second feedback for the same ``query_id`` replaces the first (its credit is reversed\nfirst). 404: unknown query id. 422: nothing to attribute the feedback to, with the\nproblems listed.",
+        "description": "Rate an answer (``up`` or ``down``); on ``down``, flag what was wrong.\n\n``flags`` is a list of ``{\"flag\", \"marker\"}``: ``incorrect`` and ``not_relevant`` refer to\na source by the ``[marker]`` the answer shows; ``missing_information`` and\n``did_not_answer`` are about the whole answer and take no marker. Only ``incorrect`` has an\neffect: it lowers the learned weight of that document (and its confidence and conflict\nscore with it). Everything else, the ``comment`` included, is stored for the offline review\nand a human. ``wrong_or_outdated``, the old name of ``incorrect``, is still accepted.\nRouting is not learned from feedback (the routing guard finds a missed domain while the\nquestion is answered). ``domains`` is the expert path that names domains directly.\n\nA second feedback for the same ``query_id`` replaces the first (its credit is reversed\nfirst). 404: unknown query id. 422: flags on an ``up`` rating, a marker the answer does not\nhave, or nothing to attribute the feedback to, with the problems listed.",
         "operationId": "post_feedback_feedback_post",
         "requestBody": {
           "content": {
@@ -1419,7 +1760,7 @@
     },
     "/metrics": {
       "get": {
-        "description": "Per-agent and overall performance for ``24h``, ``7d`` or ``all`` time.\n\nComputed with SQL aggregates over the query log; an empty log gives zeros.",
+        "description": "Per-agent and overall performance for ``24h``, ``7d`` or ``all`` time.\n\nComputed with SQL aggregates over the query log; an empty log gives zeros. Also lists the\ndocuments users flagged most often, the documents now trusted less (learned weight below\n1.0, whatever the period) and the latest comments, for a human to review. Requires the\n``X-Admin-Key`` header when ``ADMIN_API_KEY`` is set.",
         "operationId": "get_metrics_metrics_get",
         "parameters": [
           {
@@ -1435,6 +1776,22 @@
               ],
               "title": "Since",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-admin-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
             }
           }
         ],
@@ -1464,6 +1821,28 @@
         "tags": [
           "feedback",
           "system"
+        ]
+      }
+    },
+    "/presets": {
+      "get": {
+        "description": "The pipeline presets that ``POST /query`` accepts, and the configured default.",
+        "operationId": "presets_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Presets",
+        "tags": [
+          "query"
         ]
       }
     },

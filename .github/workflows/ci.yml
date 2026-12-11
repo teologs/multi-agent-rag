@@ -57,6 +57,11 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
+      # docker-compose creates the extension from docker/postgres-init on an empty volume; a
+      # service container cannot mount that folder, so the same script runs here.
+      - run: psql -h localhost -p 5433 -U rag -d rag -f docker/postgres-init/01-extensions.sql
+        env:
+          PGPASSWORD: rag
       - run: uv run poe test-int
 
   live:

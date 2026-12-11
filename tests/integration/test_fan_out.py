@@ -73,7 +73,10 @@ async def test_ten_concurrent_requests_with_three_agents_each_wait_for_a_small_p
 
 
 async def test_a_pool_timeout_fails_the_agents_without_raising(schema):
-    store = await open_store(schema, DbLimits(pool_max_size=1, pool_timeout_s=0.01))
+    store = await open_store(schema, DbLimits(pool_max_size=1))
+    # Only the wait for a free connection is cut short: opening the pool uses the same timeout,
+    # and the first connection on a slow machine takes longer than 0.01 s.
+    store._pool.timeout = 0.01
     try:
         h = harness(store, runs=1)
         async with store._pool.connection():  # hold the only connection

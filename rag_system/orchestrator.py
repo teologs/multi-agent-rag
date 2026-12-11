@@ -2,9 +2,10 @@
 
 The graph (LangGraph)::
 
-    START -> classify -+- out of scope ---------------------> out_of_scope -> END
-                       +- built domains are needed --------> <domain>_agent -> assess -> synthesize
-                       +- only unbuilt domains ------------> assess -> synthesize -> END
+    START -> classify -> routing_guard -+- out of scope --------------> out_of_scope -> END
+                                        +- built domains are needed --> <domain>_agent -> assess
+                                        |                                      -> synthesize -> END
+                                        +- only unbuilt domains ------> assess -> synthesize -> END
 
 The routing edge returns the list of agent nodes to run; LangGraph runs them concurrently in
 one step and ``synthesize`` waits for all of them. There is exactly one sub-question per
@@ -20,6 +21,10 @@ Design points:
   run over its time limit ``status="timeout"``. Cancellation is never contained.
 - ``domain_answers`` has an ``operator.add`` reducer, so nodes *append* their answers; several
   agents can write to it in the same step without overwriting each other.
+- ``routing_guard`` adds the domains the classifier did not choose but whose knowledge is close
+  to the question (see ``routing_guard.py``); the pipeline flag ``routing_guard`` switches it
+  off for a run, and the node then passes the classification through. The guard's domains are
+  *secondary*: ``assess`` trusts them less and does not hold a wrong guess against the answer.
 - Domains the classifier asks for that have no agent yet are reported as ``unavailable``
   (added by ``assess``), so the answer says honestly which part cannot be answered.
 - ``assess`` detects and resolves conflicts, scores confidence and records escalations (see
@@ -64,10 +69,11 @@ from rag_system.pipeline import (
     flags_in,
     resolve,
 )
-from rag_system.query_classifier import QueryClassifier
+from rag_system.query_classifier import Classifier
 from rag_system.query_log import QueryLogger, entry_from_response
 from rag_system.records import QueryLogEntry
 from rag_system.retrieval_strategy import retrieval_params
+from rag_system.routing_guard import RoutingGuard
 from rag_system.schemas import (
     AgentRequest,
     AnswerStatus,
@@ -221,10 +227,11 @@ class OrchestratorDeps:
     One collaborator per graph node, so a test swaps only the one it cares about.
     """
 
-    classifier: QueryClassifier
+    classifier: Classifier
     runners: Mapping[Domain, DomainRunner]
     synthesizer: Synthesizer
     assessor: Assessor
+    routing_guard: RoutingGuard | None = None  # None: no guard, whatever the flags say
     domain_configs: Mapping[Domain, DomainConfig] = field(default_factory=lambda: dict(DOMAINS))
     policy: AgentPolicy = field(default_factory=AgentPolicy)
     query_logger: QueryLogger | None = None
@@ -234,6 +241,7 @@ class OrchestratorDeps:
 def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
     """Compile the orchestrator graph. Every dependency is injected, so tests pass fakes."""
     classifier, runners, synthesizer = deps.classifier, deps.runners, deps.synthesizer
+    routing_guard = deps.routing_guard
     assessor, domain_configs, policy = deps.assessor, deps.domain_configs, deps.policy
 
     async def classify(state: OrchestratorState) -> dict[str, Any]:
@@ -245,6 +253,20 @@ def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
             result.classification.complexity,
             result.classification_fallback,
         )
+        # a caller that starts the graph itself (LangGraph Studio) gives only the question
+        return {"classification": result, "query_id": state.get("query_id") or str(uuid.uuid4())}
+
+    async def guard_routing(
+        state: OrchestratorState, runtime: Runtime[RunContext]
+    ) -> dict[str, Any]:
+        if routing_guard is None or not flags_in(runtime.context).routing_guard:
+            return {}
+        result = await routing_guard.apply(state["query"], state["classification"])
+        if result.secondary_domains:
+            logger.info(
+                "Routing guard added: %s",
+                {s.domain.value: round(s.similarity, 3) for s in result.secondary_domains},
+            )
         return {"classification": result}
 
     async def out_of_scope(state: OrchestratorState) -> dict[str, Any]:
@@ -264,6 +286,7 @@ def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
             state["query_id"],
             answers,
             detect_conflicts=flags_in(runtime.context).conflict_detection,
+            secondary={d.value for d in state["classification"].secondary},
         )
         return {"domain_answers": unavailable, "assessment": assessment}
 
@@ -286,6 +309,7 @@ def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
 
     graph = StateGraph(OrchestratorState, context_schema=RunContext)
     graph.add_node("classify", classify)
+    graph.add_node("routing_guard", guard_routing)
     graph.add_node("out_of_scope", out_of_scope)
     graph.add_node("assess", assess)
     graph.add_node("synthesize", synthesize)
@@ -296,7 +320,8 @@ def build_orchestrator_graph(deps: OrchestratorDeps) -> OrchestratorGraph:
         )
         graph.add_edge(node_name(domain), "assess")
     graph.add_edge(START, "classify")
-    graph.add_conditional_edges("classify", route, ["out_of_scope", "assess", *agent_nodes])
+    graph.add_edge("classify", "routing_guard")
+    graph.add_conditional_edges("routing_guard", route, ["out_of_scope", "assess", *agent_nodes])
     graph.add_edge("assess", "synthesize")
     graph.add_edge("out_of_scope", END)
     graph.add_edge("synthesize", END)
@@ -390,6 +415,7 @@ class Orchestrator:
         answers = sorted(state.get("domain_answers", []), key=lambda a: a.domain)
         citations_used = final.citations_by_domain()
         assessment = state.get("assessment")
+        secondary = {d.value for d in classification.secondary}
         return QueryResponse(
             query_id=query_id,
             in_scope=classification.classification.in_scope,
@@ -402,6 +428,7 @@ class Orchestrator:
                     status=a.status,
                     latency_ms=a.latency_ms if a.status != "unavailable" else None,
                     citations_used=citations_used.get(a.domain, 0),
+                    secondary=a.domain in secondary,
                 )
                 for a in answers
             ],

@@ -12,8 +12,12 @@ If the LLM call fails, the classifier does not fail the request: it routes the o
 question to every domain (``classification_fallback=True``); the domain agents' own grading
 discards the irrelevant ones. The result carries the search parameters for each domain, so
 the orchestrator can hand them straight to the agents.
+
+The classifier is a model and can leave a domain out; the routing guard (``routing_guard``) runs
+after it and adds the domains whose knowledge is close to the question.
 """
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from typing import Any, Protocol
@@ -29,14 +33,6 @@ from rag_system.schemas import Classification, ClassificationResult, RetrievalPa
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_QUERY_CHARS = 2000
-
-
-class RoutingHints(Protocol):
-    """Domains that users report as often missing from answers."""
-
-    async def hinted_domains(self) -> list[Domain]:
-        """The domains to hint; implementations must not raise."""
-        ...
 
 
 def guard(query: str, max_chars: int = DEFAULT_MAX_QUERY_CHARS) -> Classification | None:
@@ -78,10 +74,8 @@ class QueryClassifier:
         domain_configs: Mapping[Domain, DomainConfig],
         *,
         max_query_chars: int = DEFAULT_MAX_QUERY_CHARS,
-        hints: RoutingHints | None = None,
     ) -> None:
         """``llm`` takes messages and returns a ``Classification`` (structured output)."""
-        self._hints = hints
         self._llm = llm
         self._configs = dict(domain_configs)
         self._max_chars = max_query_chars
@@ -93,11 +87,7 @@ class QueryClassifier:
             return ClassificationResult(classification=rejected)
         try:
             raw: Classification = await self._llm.ainvoke(
-                classifier_messages(
-                    query,
-                    {d: c.description for d, c in self._configs.items()},
-                    await self._hinted(),
-                )
+                classifier_messages(query, {d: c.description for d, c in self._configs.items()})
             )
             classification = validate_classification(raw, query)
             fallback = False
@@ -109,16 +99,6 @@ class QueryClassifier:
             params=self._params(classification),
             classification_fallback=fallback,
         )
-
-    async def _hinted(self) -> list[Domain]:
-        """The hinted domains that exist here; a failing provider means no hint."""
-        if self._hints is None:
-            return []
-        try:
-            return [d for d in await self._hints.hinted_domains() if d in self._configs]
-        except Exception:  # containment boundary: a hint is optional
-            logger.exception("Reading the routing hints failed; classifying without them")
-            return []
 
     def _route_everywhere(self, query: str) -> Classification:
         return Classification(
@@ -136,3 +116,45 @@ class QueryClassifier:
             for sq in classification.sub_queries
             if sq.domain in self._configs
         }
+
+
+class Classifier(Protocol):
+    """What the orchestrator needs from a classifier."""
+
+    async def classify(self, query: str) -> ClassificationResult:
+        """Route ``query``; never raises for model failures."""
+        ...
+
+
+class SharedRouting:
+    """Classifies each distinct question once; every later run of it gets the same routing.
+
+    For controlled comparisons: when several pipelines answer the same question, a classifier
+    that routes differently from run to run would make the comparison measure routing noise
+    instead of the pipeline. Concurrent runs of one question wait for its single classification.
+    A fallback (the classifier failed) is returned but not kept, so the next run tries again.
+    ``known`` seeds the routing of earlier runs, so a partial re-run stays comparable.
+    """
+
+    def __init__(
+        self, inner: Classifier, known: Mapping[str, ClassificationResult] | None = None
+    ) -> None:
+        """``inner`` classifies the questions not in ``known`` (keyed by the stripped question)."""
+        self._inner = inner
+        self._known = {key.strip(): value for key, value in (known or {}).items()}
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    async def classify(self, query: str) -> ClassificationResult:
+        """The kept routing of ``query``, classifying it first if it is new."""
+        key = query.strip()
+        async with self._locks.setdefault(key, asyncio.Lock()):
+            if key not in self._known:
+                result = await self._inner.classify(query)
+                if result.classification_fallback:
+                    return result
+                self._known[key] = result
+            return self._known[key].model_copy(deep=True)
+
+    def known(self) -> dict[str, ClassificationResult]:
+        """Every kept routing, by question."""
+        return {key: value.model_copy(deep=True) for key, value in self._known.items()}

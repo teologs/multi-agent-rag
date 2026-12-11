@@ -52,6 +52,7 @@ class ModelRole(StrEnum):
     SYNTHESIS = "synthesis"
     REWRITER = "rewriter"  # query rewriting and HyDE passages
     RERANKER = "reranker"
+    REVIEW = "review"  # the offline review of negative feedback
 
 
 # How long a reasoning model thinks before it answers (OpenAI ``reasoning_effort``). Not every
@@ -104,6 +105,13 @@ class RetrievedChunk(BaseModel):
     )
     dense_rank: int | None = None
     keyword_rank: int | None = None
+
+
+class ProbeHit(BaseModel, frozen=True):
+    """The best chunk of a domain for a question: where it is and how close it is."""
+
+    doc_id: str
+    similarity: float = Field(description="Dense cosine similarity of the best chunk (0-1)")
 
 
 class ChunkRecord(BaseModel):

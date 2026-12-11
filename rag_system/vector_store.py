@@ -1,8 +1,9 @@
 """Vector Store Manager: document storage plus dense / keyword / hybrid search.
 
-The system sees the store through two narrow roles, so each caller depends only on what it
-uses: ``Retriever`` (agents can only search) and ``DocumentStore`` (ingestion writes).
-``VectorStoreManager`` is both roles plus ``close()``: the Strategy interface a backend
+The system sees the store through narrow roles, so each caller depends only on what it
+uses: ``Retriever`` (agents can only search), ``DomainProbe`` (the routing guard asks how close
+each domain is to a question) and ``DocumentStore`` (ingestion writes).
+``VectorStoreManager`` is all three roles plus ``close()``: the Strategy interface a backend
 implements. The first implementation, ``PgVectorStoreManager``, keeps everything in one
 Postgres database (pgvector for dense search, Postgres full-text search for the keyword side)
 and fuses both lists with Reciprocal Rank Fusion. ``LazyVectorStore`` is a proxy that opens
@@ -48,6 +49,7 @@ from rag_system.models import (
     DocStatus,
     DocumentRecord,
     Domain,
+    ProbeHit,
     ReplaceResult,
     RetrievedChunk,
     SearchMode,
@@ -224,6 +226,21 @@ class Retriever(Protocol):
         ...
 
 
+class DomainProbe(Protocol):
+    """The probing role: how close is the best chunk of each domain to a question?"""
+
+    async def probe(self, query: str, domains: Sequence[Domain]) -> dict[Domain, ProbeHit | None]:
+        """The best active chunk of each of ``domains`` for ``query``, by dense cosine similarity.
+
+        A domain without an active chunk maps to ``None``. Raises like ``search`` does.
+        """
+        ...
+
+
+class ReadStore(Retriever, DomainProbe, Protocol):
+    """Both reading roles: what the composition root needs to build the agents and the guard."""
+
+
 class DocumentStore(Protocol):
     """The write role: what ingestion and knowledge updates may do."""
 
@@ -288,6 +305,23 @@ class VectorStoreManager(ABC):
         filters: Mapping[str, str] | None = None,
     ) -> list[RetrievedChunk]:
         """Return the top ``k`` active chunks of ``domain`` for ``query``."""
+
+    async def probe(self, query: str, domains: Sequence[Domain]) -> dict[Domain, ProbeHit | None]:
+        """The best chunk of each domain for ``query`` (see ``DomainProbe``).
+
+        The default asks ``search`` once per domain, which embeds the question once per domain;
+        a backend that can embed it once overrides this.
+        """
+        unique = list(dict.fromkeys(domains))
+        found = await asyncio.gather(
+            *(self.search(d, query, k=1, mode=SearchMode.DENSE) for d in unique)
+        )
+        return {
+            d: ProbeHit(doc_id=chunks[0].doc_id, similarity=chunks[0].similarity)
+            if chunks and chunks[0].similarity is not None
+            else None
+            for d, chunks in zip(unique, found, strict=True)
+        }
 
     @abstractmethod
     async def replace_document(
@@ -696,6 +730,36 @@ class PgVectorStoreManager(VectorStoreManager):
             for cid in top_ids
         ]
 
+    @override
+    @_translate_db_errors
+    async def probe(self, query: str, domains: Sequence[Domain]) -> dict[Domain, ProbeHit | None]:
+        check_search_args(query, 1, None, None)
+        unique = list(dict.fromkeys(domains))
+        if not unique:
+            return {}
+        vector = _vector_literal(await self._embed_query(query))  # once, for every domain
+        where, params = self._where(None)
+
+        async def best(domain: Domain) -> ProbeHit | None:
+            rows = await self._fetch(
+                f"""
+                SELECT c.doc_id, 1 - (c.embedding <=> %(vec)s::vector) AS similarity
+                FROM {chunk_table(domain)} c JOIN documents d USING (doc_id, version)
+                WHERE {where}
+                ORDER BY c.embedding <=> %(vec)s::vector
+                LIMIT 1
+                """,  # noqa: S608 - table from the Domain enum, values bound
+                {**params, "vec": vector},
+            )
+            return (
+                ProbeHit(doc_id=rows[0]["doc_id"], similarity=float(rows[0]["similarity"]))
+                if rows
+                else None
+            )
+
+        hits = await asyncio.gather(*(best(d) for d in unique))
+        return dict(zip(unique, hits, strict=True))
+
     async def _dense_leg(
         self, scope: _Scope, query: str, n: int
     ) -> tuple[str, list[dict[str, Any]]]:
@@ -866,6 +930,10 @@ class LazyVectorStore(VectorStoreManager):
         return await (await self._store()).search(
             domain, query, k=k, fetch_k=fetch_k, mode=mode, filters=filters
         )
+
+    @override
+    async def probe(self, query: str, domains: Sequence[Domain]) -> dict[Domain, ProbeHit | None]:
+        return await (await self._store()).probe(query, domains)
 
     @override
     async def replace_document(

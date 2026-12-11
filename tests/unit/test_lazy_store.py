@@ -22,6 +22,7 @@ class FakeStore(VectorStoreManager):
 
     def __init__(self) -> None:
         self.searches = 0
+        self.probes = 0
         self.close_calls = 0
 
     async def add_document(self, doc: DocumentRecord, chunks: Sequence[ChunkInput]) -> None:
@@ -30,6 +31,10 @@ class FakeStore(VectorStoreManager):
     async def search(self, domain, query, **kwargs) -> list[RetrievedChunk]:
         self.searches += 1
         return []
+
+    async def probe(self, query, domains):
+        self.probes += 1
+        return {d: None for d in domains}
 
     async def replace_document(self, doc, chunks, *, content_hash, explicit_version=False):
         return ReplaceResult(outcome="created", version=1)
@@ -193,3 +198,11 @@ async def test_closing_a_store_that_was_never_opened_does_not_open_it():
     lazy = LazyVectorStore(opener)
     await lazy.close()
     assert opener.calls == 0
+
+
+async def test_a_probe_goes_through_the_lazy_store_to_the_opened_one_without_searches():
+    opener = Opener()
+    lazy = LazyVectorStore(opener)
+    found = await lazy.probe("anything", [Domain.TECHNICAL])
+    assert found == {Domain.TECHNICAL: None}
+    assert (opener.store.probes, opener.store.searches) == (1, 0)  # the inner store's own probe

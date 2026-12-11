@@ -21,6 +21,7 @@ from rag_system.orchestrator import AgentPolicy, Orchestrator, OrchestratorDeps
 from rag_system.pipeline import RunContext, resolve
 from rag_system.query_classifier import QueryClassifier
 from rag_system.query_log import QueryLogger
+from rag_system.routing_guard import RoutingGuard
 from rag_system.schemas import DomainRunner, QueryResponse
 from rag_system.synthesis import Synthesizer
 from rag_system.vector_store import Retriever
@@ -124,6 +125,7 @@ class FlowHarness:
         query_logger: QueryLogger | None = None,
         weights: WeightProvider | None = None,
         synthesizer_llm: Runnable[Any, Any] | None = None,
+        routing_guard: RoutingGuard | None = None,
     ) -> None:
         if delays:
             retriever = DelayedRetriever(retriever, delays)
@@ -151,12 +153,14 @@ class FlowHarness:
             NoConflicts() if script.detector is None else ScriptedModel(script.detector, "detector")
         )
         self.repository = repository or InMemoryEscalationRepository()
+        classifier = QueryClassifier(self.classifier_model, DOMAINS)
         self.orchestrator = Orchestrator(
             OrchestratorDeps(
-                classifier=QueryClassifier(self.classifier_model, DOMAINS),
+                classifier=classifier,
                 runners={d: self._runner(d, retriever) for d in built_domains},
                 synthesizer=Synthesizer(synthesizer_llm or self.synthesizer_model, DOMAINS),
                 assessor=make_assessor(self.detector_model, self.repository, weights),
+                routing_guard=routing_guard,
                 query_logger=query_logger,
                 domain_configs=DOMAINS,
                 policy=policy or AgentPolicy(),

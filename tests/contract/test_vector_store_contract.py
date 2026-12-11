@@ -292,3 +292,40 @@ async def test_concurrent_replaces_of_one_document_give_distinct_versions_and_on
     versions = await store.get_versions("A")
     assert [d.version for d in versions] == [1, 2, 3, 4, 5]
     assert [d.version for d in versions if d.status == DocStatus.ACTIVE] == [5]
+
+
+# ---- probing: the best chunk of each domain for one question ----------------------------------
+
+
+async def test_a_probe_gives_the_best_chunk_of_every_domain_and_none_for_an_empty_one(store):
+    await store.add_document(doc("A"), chunks(ROLLBACK, TIMEOUT))
+    await store.add_document(doc("S", domain=C), chunks("two approvals are required for a change"))
+    found = await store.probe("rollctl rollback canary", [T, C, Domain.BUSINESS])
+    assert list(found) == [T, C, Domain.BUSINESS]
+    assert found[T] is not None
+    assert found[T].doc_id == "A"
+    assert found[C] is not None
+    assert found[C].doc_id == "S"
+    assert found[T].similarity > found[C].similarity  # the question is about a rollback
+    assert found[Domain.BUSINESS] is None  # nothing stored there
+
+
+async def test_a_probe_agrees_with_a_dense_search_and_ignores_retired_documents(store):
+    await store.add_document(doc("A"), chunks(ROLLBACK))
+    await store.add_document(doc("B"), chunks(TIMEOUT))
+    [top] = await store.search(T, "ERR5021 gateway timed out", k=1, mode=SearchMode.DENSE)
+    hit = (await store.probe("ERR5021 gateway timed out", [T]))[T]
+    assert hit is not None
+    assert (hit.doc_id, hit.similarity) == (top.doc_id, pytest.approx(top.similarity))
+    await store.retire_document("B")
+    after = (await store.probe("ERR5021 gateway timed out", [T]))[T]
+    assert after is not None
+    assert after.doc_id == "A"
+
+
+async def test_a_probe_lists_each_domain_once_and_refuses_an_empty_question(store):
+    await store.add_document(doc("A"), chunks(ROLLBACK))
+    assert list(await store.probe("rollctl rollback", [T, T])) == [T]
+    assert await store.probe("rollctl rollback", []) == {}
+    with pytest.raises(ValueError, match="query must not be empty"):
+        await store.probe("   ", [T])

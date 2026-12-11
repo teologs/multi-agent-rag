@@ -5,7 +5,8 @@ Principle: **the LLM writes words; code computes numbers and checks references.*
 - ``GeneratedAnswer`` / ``GradeResult`` are what the LLM returns (``with_structured_output``).
   They stay simple (strings, lists), and their field descriptions are part of the prompt.
 - ``DomainAnswer`` is what a domain agent hands to the orchestrator. Code builds it, so the
-  citations are verified and every number is computed, never self-reported by the model.
+  citations are verified and every number is computed, never self-reported by the model. The
+  one self-reported value, ``support``, is a category that can only lower the confidence level.
 """
 
 from collections.abc import Awaitable, Callable
@@ -21,6 +22,8 @@ from rag_system.pipeline import RunContext
 Complexity = Literal["simple", "moderate", "complex"]
 Clarity = Literal["clear", "vague"]
 Level = Literal["high", "medium", "low"]
+# How far the answering model judges its sources to support its answer (see ``GeneratedAnswer``)
+Support = Literal["full", "partial", "none"]
 EscalationReason = Literal["low_confidence", "no_evidence", "policy_conflict"]
 # "unavailable": the domain was needed but has no agent yet (set by the orchestrator, not an agent)
 AnswerStatus = Literal["answered", "no_evidence", "error", "timeout", "unavailable"]
@@ -89,6 +92,14 @@ class Classification(BaseModel):
         return [sq.domain for sq in self.sub_queries]
 
 
+class SecondaryDomain(BaseModel):
+    """A domain the routing guard added: the classifier did not choose it, a search did."""
+
+    domain: Domain
+    similarity: float = Field(description="Cosine similarity of the domain's best chunk")
+    doc_id: str = Field(description="The document of that chunk")
+
+
 class ClassificationResult(BaseModel):
     """What the orchestrator receives: the verdict plus the search parameters per domain."""
 
@@ -97,6 +108,16 @@ class ClassificationResult(BaseModel):
     classification_fallback: bool = Field(
         default=False, description="True if the classifier failed and every domain was chosen"
     )
+    secondary_domains: list[SecondaryDomain] = Field(
+        default_factory=list,
+        description="Domains the routing guard added to the classifier's routing, with the "
+        "similarity that triggered each; they are also in the classification's sub-questions",
+    )
+
+    @property
+    def secondary(self) -> frozenset[Domain]:
+        """The domains the guard added."""
+        return frozenset(s.domain for s in self.secondary_domains)
 
 
 class GradeResult(BaseModel):
@@ -152,6 +173,11 @@ class GeneratedAnswer(BaseModel):  # noqa: D101 - a docstring would become part 
     missing_info: list[str] = Field(
         description="Parts of the question the chunks do not answer. Empty if fully answered."
     )
+    support: Support = Field(
+        description="Judge this after writing the answer. full: every part of the question is "
+        "answered by the given chunks. partial: some part of the question is not covered by "
+        "them. none: the chunks do not answer the question."
+    )
 
 
 class MergedAnswer(BaseModel):  # noqa: D101 - a docstring would become part of the LLM schema
@@ -171,6 +197,11 @@ class MergedAnswer(BaseModel):  # noqa: D101 - a docstring would become part of 
     )
     missing_info: list[str] = Field(
         description="Parts of the question the chunks do not answer. Empty if fully answered."
+    )
+    support: Support = Field(
+        description="Judge this after writing the answer. full: every part of the question is "
+        "answered by the given chunks. partial: some part of the question is not covered by "
+        "them. none: the chunks do not answer the question."
     )
 
 
@@ -208,7 +239,11 @@ class Claim(BaseModel):
 
 
 class ConfidenceSignals(BaseModel):
-    """Measured evidence quality. The confidence score is computed from these."""
+    """What the confidence of an answer is computed from.
+
+    The numbers are measured by code. ``self_assessment`` is the one exception: the answering
+    model's own judgement, a category that can only lower the level and never enters the score.
+    """
 
     top_dense_similarity: float | None = Field(
         default=None, description="Best cosine similarity among the relevant chunks"
@@ -224,6 +259,13 @@ class ConfidenceSignals(BaseModel):
     )
     invalid_citations_removed: int = 0
     attempts: int = Field(default=0, description="Retrieval rounds used")
+    self_assessment: Support = Field(
+        default="full",
+        description="The answering model's judgement of how far its sources support its answer. "
+        '"full" is also the value when no model judged (a failed agent): it is the neutral '
+        "value that caps nothing, and confidence ignores it unless the domain answered. An "
+        'answer with no evidence is "none".',
+    )
 
 
 class TraceHit(BaseModel):
@@ -242,10 +284,19 @@ class AgentTrace(BaseModel):
     """What an agent searched and found, for measuring retrieval without running it again.
 
     Only the last retrieval round is kept: it is the list the grader and generator worked on.
+    After a retry that is the retry's round: ``queries`` and ``transform`` are what it searched.
     """
 
     queries: list[str] = Field(default_factory=list, description="Every query searched")
     transform: str = Field(default="", description="What the query transform did, in a phrase")
+    retry: str = Field(
+        default="",
+        description="How the retry searched, when there was one: widen, rewrite or hyde",
+    )
+    skipped_judged: int = Field(
+        default=0,
+        description="Chunks of the last round the grader had judged before and was not asked again",
+    )
     retrieved: list[TraceHit] = Field(default_factory=list)
     relevant_ids: list[str] = Field(default_factory=list, description="Chunks the grader kept")
     generation: str = Field(default="separate", description="separate or merged")
@@ -303,6 +354,11 @@ class DomainStatus(BaseModel):
         default=0,
         description="Distinct sources of this domain cited in the final answer (its contribution)",
     )
+    secondary: bool = Field(
+        default=False,
+        description="True when the routing guard added this domain: the classifier did not "
+        "choose it, a search found it close to the question, and its answer is trusted less",
+    )
 
 
 class DomainConfidenceOut(BaseModel):
@@ -311,6 +367,16 @@ class DomainConfidenceOut(BaseModel):
     score: float = Field(ge=0, le=1)
     level: Level
     reasons: list[str] = Field(default_factory=list)
+    self_assessment: Support | None = Field(
+        default=None,
+        description="What the answering model said about its own answer; None if the domain did "
+        "not answer",
+    )
+    capped: bool = Field(
+        default=False,
+        description="True when the answering model's own judgement lowered the level below the "
+        "score's",
+    )
 
 
 class ConfidenceOut(BaseModel):

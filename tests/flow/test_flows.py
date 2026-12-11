@@ -84,6 +84,10 @@ def assert_assessment(case: FlowCase, response, harness: FlowHarness) -> None:
             (i.domain, i.reason, i.ticket_id is not None) for i in response.escalation.items
         ] == case.escalations
         assert response.escalation.required is bool(case.escalations)
+    if case.judgements is not None:
+        assert {
+            d: (c.self_assessment, c.capped) for d, c in response.confidence.per_domain.items()
+        } == case.judgements
     if case.detector_calls is not None:
         assert len(getattr(harness.detector_model, "calls", [])) == case.detector_calls
     if case.degraded is not None:

@@ -16,6 +16,7 @@ from rag_system.schemas import (
     GeneratedClaim,
     GradeResult,
     SubQuery,
+    Support,
 )
 from tests.fakes import make_chunk
 
@@ -56,6 +57,8 @@ class FlowCase:
     escalations: list[tuple[str, str, bool]] | None = None  # (domain, reason, has a ticket)
     degraded: list[str] | None = None  # assessment steps that failed
     answer_contains: tuple[str, ...] = ()  # text the final answer must contain
+    # domain -> (the agent's own judgement, whether it lowered the level), where a case states it
+    judgements: dict[str, tuple[str, bool]] | None = None
 
 
 def conflict(*ids: str, topic: str = "hotfix reviewers") -> DetectedConflicts:
@@ -80,12 +83,13 @@ def relevant(*ids: str) -> GradeResult:
     return GradeResult(relevant_chunk_ids=list(ids), reason="scripted")
 
 
-def answer(*claims: tuple[str, list[str]]) -> GeneratedAnswer:
+def answer(*claims: tuple[str, list[str]], support: Support = "full") -> GeneratedAnswer:
     """A generator output with the given claims (text, supporting chunk aliases)."""
     return GeneratedAnswer(
         answer="Use rollctl.",
         claims=[GeneratedClaim(text=t, chunk_ids=ids) for t, ids in claims],
         missing_info=[],
+        support=support,
     )
 
 
@@ -100,6 +104,7 @@ SIGN_OFF = ("The business owner signs off.", ["c1"])
 CHECKS = ("A security review is required.", ["c1"])
 OK_PATH = [
     "classify",
+    "routing_guard",
     "technical_agent/retrieve",
     "technical_agent/grade",
     "technical_agent/generate",
@@ -128,6 +133,7 @@ def agent_steps(domain: Domain, *steps: str) -> list[str]:
 ANSWERED = ("retrieve", "grade", "generate", "finalize")
 PARALLEL_OK = [
     "classify",
+    "routing_guard",
     *agent_steps(B, *ANSWERED),
     *agent_steps(C, *ANSWERED),
     *agent_steps(T, *ANSWERED),
@@ -140,10 +146,16 @@ WIKI_CHUNK = make_chunk(
 )
 POLICY_CHUNK = make_chunk("SEC-POL-009", "Every production change needs two approvals.")
 POLICY_CHUNK_B = make_chunk("SEC-POL-001", "One code owner review is enforced.")
+# Compliance outranks technical (precedence 1.0 against 0.8). A weaker match on the compliance
+# side offsets that, so the two official sources still score within the margin.
+POLICY_CHUNK_WEAKER_MATCH = make_chunk(
+    "SEC-POL-009", "Every production change needs two approvals.", similarity=0.5
+)
 WIKI_CLAIM = ("One reviewer is enough for hotfixes.", ["c1"])
 POLICY_CLAIM = ("Every production change needs two approvals.", ["c1"])
 PAIR_OK = [
     "classify",
+    "routing_guard",
     *agent_steps(C, *ANSWERED),
     *agent_steps(T, *ANSWERED),
     "assess",
@@ -151,6 +163,7 @@ PAIR_OK = [
 ]
 NO_EVIDENCE_PAIR = [
     "classify",
+    "routing_guard",
     *agent_steps(C, "retrieve", "grade", "widen", "retrieve", "grade", "no_evidence"),
     *agent_steps(T, *ANSWERED),
     "assess",
@@ -164,7 +177,7 @@ CASES = [
         grader={},
         generator={},
         synthesizer=[],
-        expected_path=["classify", "out_of_scope"],
+        expected_path=["classify", "routing_guard", "out_of_scope"],
         expected_status={},
         synthesizer_calls=0,
     ),
@@ -184,10 +197,18 @@ CASES = [
         name="retry_then_no_evidence",
         query=Q,
         classifier=[classify((T, Q))],
-        grader={T: [relevant(), relevant()]},
+        # the retry finds no chunk the grader has not judged: it is not asked a second time
+        grader={T: [relevant()]},
         generator={},
         synthesizer=[],
-        expected_path=["classify", *RETRY, "technical_agent/no_evidence", "assess", "synthesize"],
+        expected_path=[
+            "classify",
+            "routing_guard",
+            *RETRY,
+            "technical_agent/no_evidence",
+            "assess",
+            "synthesize",
+        ],
         expected_status={"technical": "no_evidence"},
         synthesizer_calls=0,
     ),
@@ -195,11 +216,17 @@ CASES = [
         name="retry_then_answered",
         query=Q,
         classifier=[classify((T, Q))],
+        # the first five chunks are rejected; the retry fetches ten and the grader sees only the
+        # five new ones, so its c1 is the sixth chunk of the list the generator is shown
+        chunks={
+            T: [make_chunk(f"TECH-DOC-{i:03d}", f"Passage {i} about rollback.") for i in range(10)]
+        },
         grader={T: [relevant(), relevant("c1")]},
-        generator={T: [answer(ROLLBACK)]},
+        generator={T: [answer(("Run rollctl rollback.", ["c6"]))]},
         synthesizer=[text("Run rollctl rollback [1].")],
         expected_path=[
             "classify",
+            "routing_guard",
             *RETRY,
             "technical_agent/generate",
             "technical_agent/finalize",
@@ -218,6 +245,7 @@ CASES = [
         synthesizer=[],
         expected_path=[
             "classify",
+            "routing_guard",
             "technical_agent/retrieve",
             "technical_agent/grade",
             "technical_agent/finalize",
@@ -299,7 +327,7 @@ CASES = [
         grader={},
         generator={},
         synthesizer=[],
-        expected_path=["classify", "assess", "synthesize"],
+        expected_path=["classify", "routing_guard", "assess", "synthesize"],
         expected_status={"business": "unavailable"},
         synthesizer_calls=0,
     ),
@@ -337,6 +365,7 @@ CASES = [
         synthesizer=[text("Deploy [2] after sign-off [1].")],
         expected_path=[
             "classify",
+            "routing_guard",
             *agent_steps(B, *ANSWERED),
             *agent_steps(T, *ANSWERED),
             "assess",
@@ -394,6 +423,7 @@ CASES = [
         synthesizer=[text("Deploy [2] after sign-off [1]. The checks could not be retrieved.")],
         expected_path=[
             "classify",
+            "routing_guard",
             *agent_steps(B, *ANSWERED),
             *agent_steps(T, *ANSWERED),
             "assess",
@@ -414,6 +444,7 @@ CASES = [
         synthesizer=[text("Deploy [2] after the review [1]. Approvals cannot be answered yet.")],
         expected_path=[
             "classify",
+            "routing_guard",
             *agent_steps(C, *ANSWERED),
             *agent_steps(T, *ANSWERED),
             "assess",
@@ -467,7 +498,7 @@ CASES = [
         generator={T: [answer(WIKI_CLAIM)], C: [answer(POLICY_CLAIM)]},
         synthesizer=[text("The sources disagree: two approvals [1] or one reviewer [2].")],
         detector=[conflict("technical:0", "compliance:0")],
-        chunks={T: [POLICY_CHUNK_B], C: [POLICY_CHUNK]},
+        chunks={T: [POLICY_CHUNK_B], C: [POLICY_CHUNK_WEAKER_MATCH]},
         expected_path=PAIR_OK,
         expected_status={"technical": "answered", "compliance": "answered"},
         built=(T, C),
@@ -532,10 +563,48 @@ CASES = [
         ),
     ),
     FlowCase(
+        name="partial_support_caps_the_level_at_medium",
+        query=Q,
+        classifier=[classify((T, Q))],
+        grader={T: [relevant("c1")]},
+        generator={T: [answer(ROLLBACK, support="partial")]},
+        synthesizer=[text("Run rollctl rollback [1].")],
+        expected_path=OK_PATH,
+        expected_status={"technical": "answered"},
+        synthesizer_calls=1,
+        overall_level="medium",
+        judgements={"technical": ("partial", True)},
+        escalations=[],
+        prompt_mentions=("technical findings have medium confidence",),
+        answer_contains=("Confidence is medium: please verify the cited sources.",),
+    ),
+    FlowCase(
+        name="no_support_caps_the_level_at_low_and_escalates",
+        query=QUESTION,
+        classifier=[classify((T, "Deploy steps?"), (C, "Which checks?"))],
+        grader={T: [relevant("c1")], C: [relevant("c1")]},
+        generator={
+            T: [answer(ROLLBACK)],
+            C: [answer(("A security review is required.", ["c1"]), support="none")],
+        },
+        synthesizer=[text("Run rollctl rollback [1]. The checks could not be confirmed.")],
+        expected_path=PAIR_OK,
+        expected_status={"technical": "answered", "compliance": "answered"},
+        built=(T, C),
+        synthesizer_calls=1,
+        detector_calls=1,
+        overall_level="low",
+        judgements={"technical": ("full", False), "compliance": ("none", True)},
+        citations_used={"technical": 1, "compliance": 0},
+        escalations=[("compliance", "low_confidence", True)],
+        prompt_excludes=("A security review is required.",),
+        answer_contains=("Not confirmed for compliance: the evidence found was too weak",),
+    ),
+    FlowCase(
         name="no_evidence_escalated",
         query=QUESTION,
         classifier=[classify((T, "Deploy steps?"), (C, "Which checks?"))],
-        grader={T: [relevant("c1")], C: [relevant(), relevant()]},
+        grader={T: [relevant("c1")], C: [relevant()]},
         generator={T: [answer(ROLLBACK)]},
         synthesizer=[text("Run rollctl rollback [1]. The checks are not documented.")],
         expected_path=NO_EVIDENCE_PAIR,
@@ -568,7 +637,7 @@ CASES = [
         name="escalation_repo_down",
         query=QUESTION,
         classifier=[classify((T, "Deploy steps?"), (C, "Which checks?"))],
-        grader={T: [relevant("c1")], C: [relevant(), relevant()]},
+        grader={T: [relevant("c1")], C: [relevant()]},
         generator={T: [answer(ROLLBACK)]},
         synthesizer=[text("Run rollctl rollback [1]. The checks are not documented.")],
         expected_path=NO_EVIDENCE_PAIR,

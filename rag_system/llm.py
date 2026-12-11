@@ -157,8 +157,8 @@ def get_structured_model(
 ) -> Runnable[Any, Any]:
     """Chat model for ``role`` that returns a validated ``schema`` object, with fallbacks.
 
-    The role picks the primary model (routing and conflict detection may use their own) and
-    the reasoning effort; the fallbacks are the same for every role.
+    The role picks the primary model (routing, conflict detection and the review may use their
+    own) and the reasoning effort; the fallbacks are the same for every role.
 
     ``with_structured_output`` is applied to **each** model *before* chaining the fallbacks:
     a fallback chain built first would hand the fallback models a plain-text request.

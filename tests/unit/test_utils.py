@@ -1,7 +1,9 @@
-"""Tracing configuration: what reaches the environment, and what never does."""
+"""Logging and tracing configuration: the formats, and what never reaches the output."""
 
+import json
 import logging
 import os
+from typing import Any
 
 import psycopg
 import pytest
@@ -10,6 +12,7 @@ from pydantic import SecretStr
 from rag_system.config import Settings
 from rag_system.errors import EmbeddingUnavailable, KnowledgeBaseUnavailable
 from rag_system.utils import (
+    JsonFormatter,
     RedactingFormatter,
     configure_logging,
     configure_tracing,
@@ -158,3 +161,59 @@ def test_any_other_failure_keeps_its_traceback_at_error(caplog, error):
     assert record.levelno == logging.ERROR
     assert record.exc_info is not None
     assert record.exc_info[1] is error
+
+
+def json_line(
+    message: str, *args: object, exc: Exception | None = None, **extra: object
+) -> dict[str, Any]:
+    record = logging.LogRecord(
+        "rag_system.x",
+        logging.WARNING,
+        __file__,
+        1,
+        message,
+        args,
+        (type(exc), exc, None) if exc else None,
+    )
+    record.query_id = "q-1"
+    for key, value in extra.items():
+        setattr(record, key, value)
+    line = JsonFormatter().format(record)
+    assert "\n" not in line, "one record is one line"
+    entry: dict[str, Any] = json.loads(line)
+    return entry
+
+
+def test_the_json_format_has_the_fields_a_log_platform_indexes():
+    entry = json_line("answered %s", "q", status=200, duration_ms=12.5)
+    assert entry["level"] == "WARNING"
+    assert entry["logger"] == "rag_system.x"
+    assert entry["query_id"] == "q-1"
+    assert entry["message"] == "answered q"
+    assert entry["time"].endswith("+00:00")
+    assert (entry["status"], entry["duration_ms"]) == (200, 12.5)  # fields passed with extra=
+    assert "args" not in entry  # the standard attributes of a record are not repeated
+    assert "exception" not in entry
+
+
+def test_the_json_format_masks_secrets_in_the_message_and_the_traceback():
+    entry = json_line(
+        "connect postgresql://rag:s3cret@db/rag", exc=RuntimeError("bad key sk-wrong")
+    )
+    assert entry["message"] == "connect postgresql://rag:***@db/rag"
+    assert "sk-wrong" not in entry["exception"]
+    assert "RuntimeError" in entry["exception"]
+
+
+def test_configure_logging_installs_the_json_formatter_and_routes_uvicorn():
+    uvicorn_error = logging.getLogger("uvicorn.error")
+    uvicorn_error.addHandler(logging.NullHandler())
+    uvicorn_error.propagate = False
+    try:
+        configure_logging("INFO", "json")
+        assert all(isinstance(h.formatter, JsonFormatter) for h in logging.getLogger().handlers)
+        assert uvicorn_error.handlers == []
+        assert uvicorn_error.propagate
+        assert logging.getLogger("uvicorn.access").level == logging.WARNING
+    finally:
+        configure_logging("INFO")

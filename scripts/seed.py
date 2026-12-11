@@ -52,7 +52,7 @@ async def main() -> int:
     args = parser.parse_args()
 
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
     store = create_vector_store(settings)
     try:
         report = await seed_directory(

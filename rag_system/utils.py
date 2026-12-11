@@ -1,11 +1,13 @@
 """Shared helpers: logging setup, per-request ids in log lines and tracing configuration."""
 
+import json
 import logging
 import os
 import re
 import sys
 from contextvars import ContextVar
-from typing import Protocol
+from datetime import UTC, datetime
+from typing import Literal, Protocol
 
 import psycopg
 from pydantic import SecretStr
@@ -37,6 +39,13 @@ def check_schema_name(name: str) -> str:
 
 
 _NOISY_LOGGERS = ("httpx", "httpx2", "httpcore", "openai", "urllib3")
+# Uvicorn's own loggers bring their own handlers and format; they are routed to ours instead, so
+# every line has one format. Its access log is replaced by the API's own line per request.
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error")
+_UVICORN_ACCESS = "uvicorn.access"
+
+LogFormat = Literal["text", "json"]
+TEXT_FORMAT = "%(asctime)s %(levelname)-7s [%(query_id)s] %(name)s %(message)s"
 
 # The id of the request being handled. A ContextVar follows the flow of ``await`` calls (and
 # the tasks LangGraph spawns), so every log line of one request can carry the same id.
@@ -62,31 +71,71 @@ _SECRET_PATTERNS = (
 )
 
 
+def redact(line: str) -> str:
+    """``line`` with every secret-looking value (API key, DSN password) masked."""
+    for pattern, replacement in _SECRET_PATTERNS:
+        line = pattern.sub(replacement, line)
+    return line
+
+
 class RedactingFormatter(logging.Formatter):
     """The log formatter that masks API keys and DSN passwords in the finished line."""
 
     def format(self, record: logging.LogRecord) -> str:
         """The formatted record with every secret-looking value masked."""
-        line = super().format(record)
-        for pattern, replacement in _SECRET_PATTERNS:
-            line = pattern.sub(replacement, line)
-        return line
+        return redact(super().format(record))
 
 
-def configure_logging(level: str = "INFO") -> None:
-    """Configure the root logger once: ``time level [query id] logger message``.
+# The attributes every LogRecord has; anything else on a record came in through ``extra=``.
+_STANDARD_ATTRIBUTES = frozenset(
+    vars(logging.LogRecord("", logging.INFO, "", 0, "", None, None))
+) | {"message", "asctime", "query_id", "taskName"}
 
-    Third-party loggers that log every HTTP request are kept at WARNING. Keys and DSN
-    passwords never reach the output (see ``RedactingFormatter``).
+
+class JsonFormatter(RedactingFormatter):
+    """One JSON object per line, for a log platform that indexes fields (Loki, Datadog, ...).
+
+    Fields: ``time`` (UTC, ISO 8601), ``level``, ``logger``, ``query_id``, ``message``, an
+    ``exception`` with the traceback when there is one, and every field passed with ``extra=``
+    (for example the access log's ``method``, ``path``, ``status`` and ``duration_ms``). The
+    finished line is masked like the text format, so a key in a message or a traceback never
+    reaches the output.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        """The record as one line of JSON, secrets masked."""
+        entry: dict[str, object] = {
+            "time": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
+            "level": record.levelname,
+            "logger": record.name,
+            "query_id": getattr(record, "query_id", "-"),
+            "message": record.getMessage(),
+        }
+        entry |= {k: v for k, v in vars(record).items() if k not in _STANDARD_ATTRIBUTES}
+        if record.exc_info:
+            entry["exception"] = self.formatException(record.exc_info)
+        return redact(json.dumps(entry, default=str, ensure_ascii=False))
+
+
+def configure_logging(level: str = "INFO", fmt: LogFormat = "text") -> None:
+    """Configure the root logger once, as text or as one JSON object per line.
+
+    Text: ``time level [query id] logger message``, for a terminal. JSON (``LOG_FORMAT=json``):
+    for a log platform, which can then search every line of one request by ``query_id``.
+    Uvicorn's loggers are routed through the same handler, and its access log is replaced by
+    the API's own line per request. Third-party loggers that log every HTTP request are kept at
+    WARNING. Keys and DSN passwords never reach the output in either format.
     """
     logging.basicConfig(level=level.upper(), force=True)
-    formatter = RedactingFormatter(
-        "%(asctime)s %(levelname)-7s [%(query_id)s] %(name)s %(message)s"
-    )
+    formatter = JsonFormatter() if fmt == "json" else RedactingFormatter(TEXT_FORMAT)
     for handler in logging.getLogger().handlers:
         handler.setFormatter(formatter)
         handler.addFilter(QueryIdFilter())
-    for name in _NOISY_LOGGERS:
+    for name in _UVICORN_LOGGERS:
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers.clear()
+        uvicorn_logger.propagate = True
+    for name in (*_NOISY_LOGGERS, _UVICORN_ACCESS):
         logging.getLogger(name).setLevel(logging.WARNING)
     # While the database is down the pool retries in the background and warns on every try,
     # without a request to attach the warning to; each request already reports the outage once.

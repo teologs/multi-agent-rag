@@ -6,7 +6,7 @@
 
 Then measure it against the real index (the comparison needs the same profile and questions):
 
-    POSTGRES_SCHEMA=idx_small uv run poe eval -- --profile rag-graded --split dev --name idx-small
+    POSTGRES_SCHEMA=idx_small uv run poe eval --profile rag-graded --split dev --name idx-small
 
 The real index (the default schema) is never touched. A schema named `public` is refused, an
 existing variant is kept unless `--recreate` drops and rebuilds it. Needs a real OPENAI_API_KEY:
@@ -52,7 +52,7 @@ async def main() -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_USAGE
     settings = get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
     try:
         report = await build_variant(settings, spec, DATA_DIR, recreate=args.recreate)
     except ConfigurationError as exc:

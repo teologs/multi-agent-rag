@@ -60,7 +60,7 @@ async def main() -> int:
     except Exception as exc:  # pydantic ValidationError: print it readably
         print(f"Settings error (is .env filled in?):\n{exc}")
         return 1
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
     configure_tracing(settings)
     failures = 0
 

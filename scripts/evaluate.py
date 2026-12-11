@@ -1,11 +1,11 @@
 """Measure the system on a question set, compare profiles and guard against regressions.
 
-    uv run poe eval -- --profiles default,b-nano --split dev     # one comparison table
-    uv run poe eval -- --profile default --split dev --repeat 3  # the same questions 3 times
-    uv run poe eval -- --dry-run ...                             # the estimate; nothing is called
-    uv run poe eval-compare -- RUN_DIR_OR_PROFILE ...            # compare finished runs
-    uv run poe baseline -- --profile default --force            # store the dev run as baseline
-    uv run poe regress -- --profile default                      # exit 1 on a regression
+    uv run poe eval --profiles default,b-nano --split dev     # one comparison table
+    uv run poe eval --profile default --split dev --repeat 3  # the same questions 3 times
+    uv run poe eval --dry-run ...                             # the estimate; nothing is called
+    uv run poe eval-compare RUN_DIR_OR_PROFILE ...            # compare finished runs
+    uv run poe baseline --profile default --force            # store the dev run as baseline
+    uv run poe regress --profile default                      # exit 1 on a regression
     uv run poe judge-check                                       # the judge against your labels
 
 Questions come from ``--dataset`` (``provisional:r2``, a labelled run that is not frozen, or

@@ -1,0 +1,226 @@
+{
+  "How do I get temporary read access to the production database to debug an issue?": {
+    "classification": {
+      "reasoning": "The user asks for the procedure to obtain temporary read access to a production database. This requires both the technical steps (how to get and use temporary credentials or a read-only session) and the mandatory approval/compliance controls (who must approve, auditing, and any policy constraints). It may also involve business owners or approvers, so include business for who authorizes access.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "What are the supported technical methods at our organization for granting temporary read-only access to the production database (examples: short-lived IAM credentials, session proxy/jumpbox, read-replica access, query-only roles), and what commands or steps does a developer follow to obtain and use that access?",
+          "clarity": "clear"
+        },
+        {
+          "domain": "compliance",
+          "question": "What mandatory controls, approvals, and audit requirements apply when granting temporary read access to the production database (who must approve, required justification, approval ticketing system or ACL changes, time limits, logging and retention, and any prohibited actions like copying PII), and what evidence must be recorded?",
+          "clarity": "clear"
+        },
+        {
+          "domain": "business",
+          "question": "Who are the authorized approvers or owners for granting temporary production database access (team, role, or named people), and what is the business process or workflow (ticketing system, SLA for approval, and escalation path) to request such access?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "moderate"
+    },
+    "params": {
+      "technical": {
+        "k": 5,
+        "fetch_k": 30,
+        "max_attempts": 2
+      },
+      "compliance": {
+        "k": 7,
+        "fetch_k": 20,
+        "max_attempts": 2
+      },
+      "business": {
+        "k": 5,
+        "fetch_k": 20,
+        "max_attempts": 2
+      }
+    },
+    "classification_fallback": false
+  },
+  "How many reviewers do I need for a hotfix to production?": {
+    "classification": {
+      "reasoning": "The question asks about mandatory review steps for a production hotfix, which is a compliance/control topic. This requires the compliance domain to state how many reviewers are required.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "compliance",
+          "question": "How many reviewers are required for a hotfix to production?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "simple"
+    },
+    "params": {
+      "compliance": {
+        "k": 5,
+        "fetch_k": 10,
+        "max_attempts": 1
+      }
+    },
+    "classification_fallback": false
+  },
+  "How much can I claim for travel expenses when I visit a conference?": {
+    "classification": {
+      "reasoning": "The user asks about claiming travel expenses for a conference, which involves company policy and mandatory documentation/limits. This requires business guidance about allowances/approval and compliance details about required receipts, approvals, and retention.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "business",
+          "question": "What travel-expense allowances, reimbursement rates, and approval process apply when an employee visits a conference? (For example: airfare class allowed, hotel nightly limits, per diem for meals, mileage reimbursement, and who approves the claim.)",
+          "clarity": "vague"
+        },
+        {
+          "domain": "compliance",
+          "question": "What mandatory controls and documentation are required to claim travel expenses for a conference? (For example: required receipts, pre-approval, expense-reporting deadlines, retention period for receipts, and any limits on claiming customer or sensitive data exposure.)",
+          "clarity": "vague"
+        }
+      ],
+      "complexity": "moderate"
+    },
+    "params": {
+      "business": {
+        "k": 5,
+        "fetch_k": 30,
+        "max_attempts": 2
+      },
+      "compliance": {
+        "k": 7,
+        "fetch_k": 30,
+        "max_attempts": 2
+      }
+    },
+    "classification_fallback": false
+  },
+  "Since vendors can start providing services once approved, can I skip legal checks?": {
+    "classification": {
+      "reasoning": "The user asks whether legal checks can be skipped when vendors are approved. This touches both who may approve/onboard vendors (business) and mandatory legal/compliance controls that govern vendor onboarding (compliance).",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "business",
+          "question": "Since vendors can start providing services once approved, what is the formal approval process and who is authorized to approve vendor onboarding?",
+          "clarity": "clear"
+        },
+        {
+          "domain": "compliance",
+          "question": "Are legal checks mandatory before a vendor begins providing services, or may legal review be skipped if the vendor has been approved?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "moderate"
+    },
+    "params": {
+      "business": {
+        "k": 5,
+        "fetch_k": 20,
+        "max_attempts": 2
+      },
+      "compliance": {
+        "k": 7,
+        "fetch_k": 20,
+        "max_attempts": 2
+      }
+    },
+    "classification_fallback": false
+  },
+  "What does ERR-5021 mean?": {
+    "classification": {
+      "reasoning": "The user asks for the meaning of an error code (ERR-5021), which is a troubleshooting/technical question but lacks context about the system or product that produced it. This requires the technical domain and is currently vague.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "What does ERR-5021 mean?",
+          "clarity": "vague"
+        }
+      ],
+      "complexity": "simple"
+    },
+    "params": {
+      "technical": {
+        "k": 3,
+        "fetch_k": 20,
+        "max_attempts": 1
+      }
+    },
+    "classification_fallback": false
+  },
+  "What's the process for deploying a new microservice and what compliance checks are needed?": {
+    "classification": {
+      "reasoning": "The user asks for both the deployment process (engineering steps) and required compliance checks. These map to the technical domain for deployment procedure and the compliance domain for mandatory reviews, data handling, and audit requirements.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "What is the process for deploying a new microservice (build, test, CI/CD pipeline, environment promotion, rollback, and verification steps)?",
+          "clarity": "clear"
+        },
+        {
+          "domain": "compliance",
+          "question": "What compliance checks are required before deploying a new microservice (security reviews, data protection/privacy checks, access approvals, audit/logging and retention requirements, and any mandatory sign-offs)?",
+          "clarity": "vague"
+        }
+      ],
+      "complexity": "moderate"
+    },
+    "params": {
+      "technical": {
+        "k": 5,
+        "fetch_k": 20,
+        "max_attempts": 2
+      },
+      "compliance": {
+        "k": 7,
+        "fetch_k": 30,
+        "max_attempts": 2
+      }
+    },
+    "classification_fallback": false
+  },
+  "What's the weather in Paris?": {
+    "classification": {
+      "reasoning": "The user asks for current weather in Paris, which is a real-time factual query not covered by the available domains (technical, business, compliance).",
+      "in_scope": false,
+      "sub_queries": [],
+      "complexity": "simple"
+    },
+    "params": {},
+    "classification_fallback": false
+  },
+  "how do i know if a new update is safe to keep running?": {
+    "classification": {
+      "reasoning": "The user asks how to decide whether a new update is safe to keep running — this requires technical guidance (deployment/monitoring/rollback criteria) and may touch mandatory controls (change approvals, audit, data handling). Both technical and compliance domains are relevant.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "How do I determine whether a new update (deployment/patch/release) is safe to keep running in production? Include recommended verification steps, metrics to monitor, canary/gradual rollout strategies, rollback criteria, and tools or practices (e.g., CI/CD checks, smoke tests, feature flags, observability) used to decide.",
+          "clarity": "clear"
+        },
+        {
+          "domain": "compliance",
+          "question": "What mandatory compliance checks, approvals, or audit evidence are required before keeping a new update running in production? Include requirements about reviewers, change windows, access to production systems, data-handling considerations, and retention of change records.",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "moderate"
+    },
+    "params": {
+      "technical": {
+        "k": 5,
+        "fetch_k": 20,
+        "max_attempts": 2
+      },
+      "compliance": {
+        "k": 7,
+        "fetch_k": 30,
+        "max_attempts": 2
+      }
+    },
+    "classification_fallback": false
+  }
+}

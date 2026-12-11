@@ -32,6 +32,35 @@ a-current-old:
   conf_high: 0.75
   conf_low: 0.40
 
+# The demo profile: the cheapest setup, every role on gpt-5-nano at minimal effort (low for the
+# calls that write or check an answer), so the strategy demo shows what each RAG technique adds
+# on a weak model. Its confidence bound comes from that model's own calibration run (the highest
+# score of an unanswerable question was 0.84), not from `default`'s.
+demo-cheap:
+  llm_primary_model: gpt-5-nano
+  llm_classifier_model: null
+  llm_conflict_model: null
+  llm_reasoning_effort: minimal
+  llm_reasoning_effort_by_role: {generator: low, synthesis: low, conflict: low}
+  llm_fallback_model: gpt-5-mini
+  llm_fallback_reasoning_effort: low
+  conf_high: 0.85
+  conf_low: 0.40
+
+# The demo's stronger model: the same family as `demo-cheap`, one size up, every role
+# on gpt-5-mini at low effort. Recorded next to `demo-cheap` to separate what a better model
+# adds from what a RAG technique adds.
+demo-mini:
+  llm_primary_model: gpt-5-mini
+  llm_classifier_model: null
+  llm_conflict_model: null
+  llm_reasoning_effort: low
+  llm_reasoning_effort_by_role: {}
+  llm_fallback_model: gpt-5-nano
+  llm_fallback_reasoning_effort: minimal
+  conf_high: 0.85
+  conf_low: 0.40
+
 # The newer nano model for every role.
 b-nano:
   llm_primary_model: gpt-5.4-nano
@@ -100,3 +129,13 @@ rag-full:
   pipeline_preset: full
   llm_reasoning_effort_by_role:
     {classifier: low, grader: low, conflict: low, rewriter: low, reranker: low}
+
+rag-retry-rewrite:
+  <<: *default
+  pipeline_preset: retry_rewrite
+  llm_reasoning_effort_by_role: {classifier: low, grader: low, conflict: low, rewriter: low}
+
+rag-retry-hyde:
+  <<: *default
+  pipeline_preset: retry_hyde
+  llm_reasoning_effort_by_role: {classifier: low, grader: low, conflict: low, rewriter: low}

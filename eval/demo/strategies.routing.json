@@ -1,0 +1,196 @@
+{
+  "How do I get temporary read access to the production database to debug an issue?": {
+    "classification": {
+      "reasoning": "The user asks how to obtain temporary read access to the production database for debugging, which is a technical access-control and debugging procedure question. Domains involved: technical (database access and debugging steps) and compliance (access control, temporary access to production data). Provide sub-queries for both domains. ",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "How can I obtain temporary read access to the production database for debugging purposes? Include any steps, tools, or permissions required to acquire and revoke access, and any recommended best practices for safe debugging in production.",
+          "clarity": "clear"
+        },
+        {
+          "domain": "compliance",
+          "question": "What compliance steps and approvals are required for granting temporary read access to production data for debugging (e.g., access controls, auditing, data minimization, retention, and revocation timelines)?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "moderate"
+    },
+    "params": {
+      "technical": {
+        "k": 5,
+        "fetch_k": 20,
+        "max_attempts": 2
+      },
+      "compliance": {
+        "k": 7,
+        "fetch_k": 20,
+        "max_attempts": 2
+      }
+    },
+    "classification_fallback": false
+  },
+  "How many reviewers do I need for a hotfix to production?": {
+    "classification": {
+      "reasoning": "The user asks about how many reviewers are required for a hotfix to production, which is a deployment/compliance policy question that depends on process rules. It falls under technical for the deployment procedure and compliance for mandatory review requirements.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "How many reviewers must approve a hotfix deployment to production?",
+          "clarity": "clear"
+        },
+        {
+          "domain": "compliance",
+          "question": "How many reviewers must approve a configuration or code change to production to comply with policy?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "simple"
+    },
+    "params": {
+      "technical": {
+        "k": 3,
+        "fetch_k": 10,
+        "max_attempts": 1
+      },
+      "compliance": {
+        "k": 5,
+        "fetch_k": 10,
+        "max_attempts": 1
+      }
+    },
+    "classification_fallback": false
+  },
+  "How much can I claim for travel expenses when I visit a conference?": {
+    "classification": {
+      "reasoning": "The question asks about allowed travel expense reimbursement for conference attendance, which is a business policy matter. It may involve internal spending limits and expense rules, not a technical how-to. It touches budgeting/compliance in terms of policies.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "business",
+          "question": "How much can I claim for travel expenses when I visit a conference?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "simple"
+    },
+    "params": {
+      "business": {
+        "k": 3,
+        "fetch_k": 10,
+        "max_attempts": 1
+      }
+    },
+    "classification_fallback": false
+  },
+  "Since vendors can start providing services once approved, can I skip legal checks?": {
+    "classification": {
+      "reasoning": "The user asks about bypassing legal checks for vendor onboarding. This touches compliance (mandatory checks before engaging vendors) and may involve business decisions about approvals. It is answerable by the compliance domain (and possibly business for policy implications).",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "compliance",
+          "question": "Can vendors start providing services once approved, so can I skip legal checks?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "simple"
+    },
+    "params": {
+      "compliance": {
+        "k": 5,
+        "fetch_k": 10,
+        "max_attempts": 1
+      }
+    },
+    "classification_fallback": false
+  },
+  "What does ERR-5021 mean?": {
+    "classification": {
+      "reasoning": "The user asks for the meaning of an error code ERR-5021, which is an error code likely from a system or service. This fits technical domain (troubleshooting and error codes).",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "What does ERR-5021 mean?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "simple"
+    },
+    "params": {
+      "technical": {
+        "k": 3,
+        "fetch_k": 20,
+        "max_attempts": 1
+      }
+    },
+    "classification_fallback": false
+  },
+  "What's the process for deploying a new microservice and what compliance checks are needed?": {
+    "classification": {
+      "reasoning": "The user asks for a process to deploy a new microservice (technical) and the compliance checks required (compliance). Both are within technical and compliance domains. We should provide separate sub-queries for the two domains. The question is clear and could be answered with stepwise guidance and a list of checks.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "What is the process for deploying a new microservice?",
+          "clarity": "clear"
+        },
+        {
+          "domain": "compliance",
+          "question": "What compliance checks are required before deploying a new microservice?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "moderate"
+    },
+    "params": {
+      "technical": {
+        "k": 5,
+        "fetch_k": 20,
+        "max_attempts": 2
+      },
+      "compliance": {
+        "k": 7,
+        "fetch_k": 20,
+        "max_attempts": 2
+      }
+    },
+    "classification_fallback": false
+  },
+  "What's the weather in Paris?": {
+    "classification": {
+      "reasoning": "The user asks for weather in Paris, which is general knowledge and not specific to a system or domain; it is not technical, business, or compliance. It should be classified as out of scope for the internal domains and not require sub-queries.",
+      "in_scope": false,
+      "sub_queries": [],
+      "complexity": "simple"
+    },
+    "params": {},
+    "classification_fallback": false
+  },
+  "how do i know if a new update is safe to keep running?": {
+    "classification": {
+      "reasoning": "The user asks how to determine if a new update is safe to keep running, which pertains to technical deployment safety and validation practices.",
+      "in_scope": true,
+      "sub_queries": [
+        {
+          "domain": "technical",
+          "question": "How do I determine if a new update is safe to keep running?",
+          "clarity": "clear"
+        }
+      ],
+      "complexity": "moderate"
+    },
+    "params": {
+      "technical": {
+        "k": 5,
+        "fetch_k": 20,
+        "max_attempts": 2
+      }
+    },
+    "classification_fallback": false
+  }
+}

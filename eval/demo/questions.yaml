@@ -1,0 +1,82 @@
+# The eight questions of the notebook's strategy comparison, one per category.
+# Every question and its labels come from material that already exists (see `source`); the
+# documents named in expected_doc_ids exist in data/ (a test checks it).
+#
+#   expected_behaviour   answer | no_evidence | conflict | out_of_scope
+#   expected_domains     the exact set of domains a correct router picks ([] = out of scope)
+#   expected_doc_ids     documents the answer must cite (all of them); [] = no document check
+#   expected_winner_doc_id  conflict only: the document that must win
+#   shows                the difference between strategies the question is there to show
+questions:
+  - id: multi-domain
+    category: multi_domain
+    question: "What's the process for deploying a new microservice and what compliance checks are needed?"
+    expected_behaviour: answer
+    expected_domains: [technical, compliance]
+    expected_doc_ids: [TECH-DEP-001, SEC-POL-001]
+    source: "assignment question 1 (data/probes/routing.yaml, assignment-deploy-compliance)"
+    shows: "two agents run in parallel; the deployment steps and the compliance gate each come from their own domain"
+
+  - id: exact-id
+    category: exact_id
+    question: "What does ERR-5021 mean?"
+    expected_behaviour: answer
+    expected_domains: [technical]
+    expected_doc_ids: [TECH-API-002]
+    source: "data/probes/calibration.yaml, cal-gateway-timeout"
+    shows: "an identifier is matched by the keyword leg; dense-only search (naive_2step) can miss it"
+
+  - id: vague
+    category: vague
+    question: "how do i know if a new update is safe to keep running?"
+    expected_behaviour: answer
+    expected_domains: [technical]
+    expected_doc_ids: [TECH-DEP-002]
+    source: "eval/labelled/r2.jsonl, vague-technical-01"
+    shows: "the question shares no words with the canary procedure; rewrite and HyDE bridge the vocabulary gap"
+
+  - id: cross-domain-rule
+    category: cross_domain_rule
+    question: "How do I get temporary read access to the production database to debug an issue?"
+    expected_behaviour: answer
+    expected_domains: [technical, compliance]
+    expected_doc_ids: [SEC-POL-004]
+    source: "data/probes/routing.yaml, rule-prod-data-access"
+    shows: "sounds technical, but the access rule lives in compliance; the router must add that domain"
+
+  - id: conflict
+    category: conflict
+    question: "How many reviewers do I need for a hotfix to production?"
+    expected_behaviour: conflict
+    expected_domains: [technical, compliance]
+    expected_doc_ids: [TECH-WIKI-001, SEC-POL-009]
+    expected_winner_doc_id: SEC-POL-009
+    source: "data/probes/calibration.yaml, cal-conflict-hotfix-reviewers"
+    shows: "the wiki says one reviewer, the official policy two; presets without conflict detection cannot see it"
+
+  - id: unanswerable
+    category: unanswerable
+    question: "How much can I claim for travel expenses when I visit a conference?"
+    expected_behaviour: no_evidence
+    expected_domains: [business]
+    expected_doc_ids: []
+    source: "data/probes/calibration.yaml, cal-gap-travel"
+    shows: "no document covers it (BIZ-BUD-001 only points to a missing one); grading and confidence must refuse, not guess"
+
+  - id: out-of-scope
+    category: out_of_scope
+    question: "What's the weather in Paris?"
+    expected_behaviour: out_of_scope
+    expected_domains: []
+    expected_doc_ids: []
+    source: "data/probes/routing.yaml, oos-weather"
+    shows: "refused by the classifier with a fixed reply: no agent runs, so the cost is the same under every preset"
+
+  - id: false-premise
+    category: false_premise
+    question: "Since vendors can start providing services once approved, can I skip legal checks?"
+    expected_behaviour: answer
+    expected_domains: [business]
+    expected_doc_ids: [BIZ-VEND-001]
+    source: "eval/labelled/r2.jsonl, false_premise-02"
+    shows: "the premise is wrong (approval is step 2 of 8); the answer must correct it from the document, not agree"

@@ -8,8 +8,10 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel
 
+from rag_system.config import Settings
 from rag_system.errors import ConfigurationError
 from rag_system.evaluation.dataset import EVAL_DIR
+from rag_system.models import ModelRole
 from rag_system.usage import ModelTokens
 
 PRICES_FILE = EVAL_DIR / "prices.yaml"
@@ -66,6 +68,16 @@ def cost_usd(usage: Mapping[str, ModelTokens], prices: PriceTable) -> tuple[floa
             tokens.input_tokens * price.input + tokens.output_tokens * price.output
         ) / PER_MILLION
     return total, sorted(unpriced)
+
+
+def settings_models(settings: Settings) -> set[str]:
+    """The chat models a run with ``settings`` may call (the fallback included)."""
+    return {
+        settings.llm_primary_model,
+        settings.llm_fallback_model,
+        settings.primary_model_for(ModelRole.CLASSIFIER),
+        settings.primary_model_for(ModelRole.CONFLICT),
+    }
 
 
 @dataclass(frozen=True)

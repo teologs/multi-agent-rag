@@ -1,0 +1,1223 @@
+{
+  "meta": {
+    "recorded_at": "2026-12-10T00:06:07+00:00",
+    "code_version": "860ad0f+dirty",
+    "models": {
+      "classifier": "gpt-5-nano (minimal) -> gpt-5-mini (low)",
+      "grader": "gpt-5-nano (minimal) -> gpt-5-mini (low)",
+      "generator": "gpt-5-nano (low) -> gpt-5-mini (low)",
+      "conflict": "gpt-5-nano (low) -> gpt-5-mini (low)",
+      "synthesis": "gpt-5-nano (low) -> gpt-5-mini (low)",
+      "rewriter": "gpt-5-nano (minimal) -> gpt-5-mini (low)",
+      "reranker": "gpt-5-nano (minimal) -> gpt-5-mini (low)"
+    },
+    "settings": {
+      "conf_high": 0.85,
+      "conf_low": 0.4,
+      "conf_sim_low": 0.25,
+      "conf_sim_high": 0.6,
+      "conflict_margin": 0.15,
+      "authority_weight_official": 1.0,
+      "authority_weight_wiki": 0.5,
+      "embedding_model": "text-embedding-3-large",
+      "embedding_dimensions": 1536,
+      "pipeline_preset": "graded",
+      "postgres_schema": "default",
+      "enabled_domains": [
+        "technical",
+        "business",
+        "compliance"
+      ],
+      "request_timeout_s": 60.0,
+      "agent_timeout_s": 30.0
+    },
+    "prices_as_of": "2026-12-09",
+    "presets": {
+      "graded": {
+        "search_mode": "hybrid",
+        "query_transform": "none",
+        "relevance_filter": "llm_grader",
+        "rerank": "none",
+        "generation": "separate",
+        "retry": true,
+        "dynamic_retrieval": true,
+        "conflict_detection": true,
+        "synthesis": "llm"
+      }
+    }
+  },
+  "preset": "graded",
+  "repeat": 3,
+  "summary": [
+    {
+      "question_id": "multi-domain",
+      "runs": 3,
+      "failed": 0,
+      "routing_exact": 3,
+      "parallel": 3,
+      "cited": 3,
+      "conflict_reported": 0,
+      "winner_ok": null,
+      "docs_ok": 3,
+      "confidence": {
+        "high": 3
+      },
+      "median_latency_ms": 13174.0
+    },
+    {
+      "question_id": "vague",
+      "runs": 3,
+      "failed": 0,
+      "routing_exact": 3,
+      "parallel": 0,
+      "cited": 3,
+      "conflict_reported": 0,
+      "winner_ok": null,
+      "docs_ok": 3,
+      "confidence": {
+        "medium": 3
+      },
+      "median_latency_ms": 9918.0
+    },
+    {
+      "question_id": "conflict",
+      "runs": 3,
+      "failed": 0,
+      "routing_exact": 0,
+      "parallel": 0,
+      "cited": 3,
+      "conflict_reported": 0,
+      "winner_ok": 0,
+      "docs_ok": 0,
+      "confidence": {
+        "high": 3
+      },
+      "median_latency_ms": 5760.0
+    }
+  ],
+  "runs": [
+    {
+      "preset": "graded",
+      "question_id": "multi-domain",
+      "repeat": 0,
+      "recorded_at": "2026-12-10T00:05:56+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "compliance",
+        "technical"
+      ],
+      "confidence_level": "high",
+      "confidence_score": 1.0,
+      "conflict_status": "ok",
+      "conflict_detail": "",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "SEC-POL-001",
+        "TECH-DEP-001"
+      ],
+      "domains": [
+        {
+          "domain": "compliance",
+          "sub_query": "What compliance checks are required before deploying a new microservice?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "What compliance checks are required before deploying a new microservice?"
+          ],
+          "transform": "",
+          "retrieved": 7,
+          "kept": 7,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6534238453618532,
+              "dense_rank": 2,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "## Mandatory checks (the compliance gate) The compliance gate is a stage of the CI pipeline (TECH-CI-001). A failed gate blocks the release. 1. **Container image scan**: `imgscan` reports no critical vulnerabilities, and high findings have…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6912878840717052,
+              "dense_rank": 1,
+              "keyword_rank": 3,
+              "kept": true,
+              "text": "5. **Service registration**: the service is registered in the Service Catalog with an owner, an on-call rotation and a data classification label (SEC-POL-007). 6. **Privacy screening**: if the service processes personal data, the DPO has s…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6494557847073161,
+              "dense_rank": 3,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "# Production Change and Deployment Compliance Policy This policy lists the compliance checks that every change must pass before it reaches production on the Acme Platform. It applies to new microservices, new versions of existing services …"
+            },
+            {
+              "rank": 4,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.5724689971892146,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Business approval A new microservice, and any change to a Tier 1 service, is a Normal change that needs a decision of the change advisory board (BIZ-CAB-001). The CAB checks that the compliance gate evidence is attached to the submissio…"
+            },
+            {
+              "rank": 5,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.4803182571557991,
+              "dense_rank": 5,
+              "keyword_rank": 6,
+              "kept": true,
+              "text": "## Exceptions and enforcement An exception to checks 4 to 9 needs written approval of the Head of Security, is valid for at most 90 days and requires a compensating control. Changes found in production without evidence of the gate are roll…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        },
+        {
+          "domain": "technical",
+          "sub_query": "What is the process for deploying a new microservice?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "What is the process for deploying a new microservice?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 4,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.7161580281236873,
+              "dense_rank": 1,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "# Microservice Deployment Process This is the standard process for deploying a new microservice to the Acme Platform. It applies to every containerised service that runs on the production Kubernetes clusters."
+            },
+            {
+              "rank": 2,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.5887797759195939,
+              "dense_rank": 3,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "## After the deployment Check the service dashboard for error rate and p95 latency for 30 minutes. Update the Service Catalog entry with the deployed version. If anything looks wrong, roll back first and investigate afterwards."
+            },
+            {
+              "rank": 3,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.6623084164067876,
+              "dense_rank": 2,
+              "keyword_rank": 5,
+              "kept": true,
+              "text": "## Prerequisites 1. Register the service in the Service Catalog (entry type `SVC-REG`) with an owning team, an on-call rotation and a data classification label. 2. Create the repository from the `svc-template` scaffold. It contains the Doc…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "TECH-DATA-001",
+              "similarity": 0.5657458220177347,
+              "dense_rank": 5,
+              "keyword_rank": 3,
+              "kept": false,
+              "text": "## Deployment Workflows are deployed like any other microservice (TECH-DEP-001). A workflow that processes personal data needs the data processing approvals described in the business and compliance documents before the first production run."
+            },
+            {
+              "rank": 5,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.5854455456166506,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Pipeline stages 1. **Build**: the CI pipeline builds the image and tags it with the commit SHA. Tags such as `latest` are rejected. 2. **Test**: unit tests, contract tests and a smoke test in the `staging` namespace. Minimum unit test c…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "Process for deploying a new microservice (in order)\n\n- This process applies to every containerised service running on the production Kubernetes clusters. [1]\n- Prerequisites: register the service in the Service Catalog with an owning team, an on-call rotation and a data classification label; create the repository from the svc-template scaffold; and pass the mandatory compliance gate in the pipeline. [2]\n- Pipeline stage: Build — the image is built and tagged with the commit SHA; the 'latest' tag is rejected. [3]\n- Pipeline stage: Test — run unit, contract, and smoke tests in staging. [3]\n- Pipeline stage: Scan — perform an image scan (imgscan) and ensure no critical vulnerabilities. [3]\n- Pipeline stage: Deploy to staging — perform a Helm upgrade with the --atomic flag. [3]\n- Pipeline stage: Canary in production — route 5 percent of traffic for 15 minutes. [3]\n- Pipeline stage: Full rollout — increase traffic in steps to 25%, then 50%, then 100%. [3]\n- After deployment, check the service dashboard for error rate and p95 latency for 30 minutes. [4]\n- Update the Service Catalog entry with the deployed version. [4]\n- Rollback if anything looks wrong and investigate afterwards. [4]\n\nCompliance checks (required before deployment)\n\n- Container image scan must report no critical vulnerabilities, and high findings must have a ticket with a due date (imgscan and SEC-POL-005). [5]\n- Dependency scan and licence check must show no critical dependency vulnerabilities and no licence on the prohibited list. [5]\n- Secrets check must find no credentials in source code, images, Helm values or CI variables. [5]\n- Security review sign-off must be obtained from a security team member, covering authentication, rate limits, encryption, logging and the data flow diagram (Plan 3 working days). [5]\n- Service must be registered in the Service Catalog with an owner, an on-call rotation and a data classification label. [6]\n- Privacy screening must be performed if the service processes personal data, with DPO screening and DPIA approval where required. [6]\n- Audit trail must record the pipeline run, the approver and the deployed version. [6]\n- Test evidence must include unit test coverage of at least 80 percent and a passing smoke test in staging. [6]\n- Rollback plan must document use of rollctl rollback <service> --to-previous and confirm backward compatibility of database migrations for one release. [6]",
+      "latency_ms": 13174,
+      "calls": 7,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 7721,
+          "output_tokens": 3020,
+          "reasoning_tokens": 1472
+        }
+      },
+      "cost_usd": 0.0015940499999999999,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": true,
+        "docs_ok": true,
+        "routing_ok": true,
+        "winner_ok": null
+      }
+    },
+    {
+      "preset": "graded",
+      "question_id": "multi-domain",
+      "repeat": 1,
+      "recorded_at": "2026-12-10T00:05:55+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "compliance",
+        "technical"
+      ],
+      "confidence_level": "high",
+      "confidence_score": 1.0,
+      "conflict_status": "ok",
+      "conflict_detail": "",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "SEC-POL-001",
+        "TECH-DATA-001",
+        "TECH-DEP-001"
+      ],
+      "domains": [
+        {
+          "domain": "compliance",
+          "sub_query": "What compliance checks are required before deploying a new microservice?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "What compliance checks are required before deploying a new microservice?"
+          ],
+          "transform": "",
+          "retrieved": 7,
+          "kept": 7,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6534238453618532,
+              "dense_rank": 2,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "## Mandatory checks (the compliance gate) The compliance gate is a stage of the CI pipeline (TECH-CI-001). A failed gate blocks the release. 1. **Container image scan**: `imgscan` reports no critical vulnerabilities, and high findings have…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6912878840717052,
+              "dense_rank": 1,
+              "keyword_rank": 3,
+              "kept": true,
+              "text": "5. **Service registration**: the service is registered in the Service Catalog with an owner, an on-call rotation and a data classification label (SEC-POL-007). 6. **Privacy screening**: if the service processes personal data, the DPO has s…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6494557847073161,
+              "dense_rank": 3,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "# Production Change and Deployment Compliance Policy This policy lists the compliance checks that every change must pass before it reaches production on the Acme Platform. It applies to new microservices, new versions of existing services …"
+            },
+            {
+              "rank": 4,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.5724689971892146,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Business approval A new microservice, and any change to a Tier 1 service, is a Normal change that needs a decision of the change advisory board (BIZ-CAB-001). The CAB checks that the compliance gate evidence is attached to the submissio…"
+            },
+            {
+              "rank": 5,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.4803182571557991,
+              "dense_rank": 5,
+              "keyword_rank": 6,
+              "kept": true,
+              "text": "## Exceptions and enforcement An exception to checks 4 to 9 needs written approval of the Head of Security, is valid for at most 90 days and requires a compensating control. Changes found in production without evidence of the gate are roll…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        },
+        {
+          "domain": "technical",
+          "sub_query": "What is the process for deploying a new microservice?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "What is the process for deploying a new microservice?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 5,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.7161934156521836,
+              "dense_rank": 1,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "# Microservice Deployment Process This is the standard process for deploying a new microservice to the Acme Platform. It applies to every containerised service that runs on the production Kubernetes clusters."
+            },
+            {
+              "rank": 2,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.5886813796298361,
+              "dense_rank": 3,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "## After the deployment Check the service dashboard for error rate and p95 latency for 30 minutes. Update the Service Catalog entry with the deployed version. If anything looks wrong, roll back first and investigate afterwards."
+            },
+            {
+              "rank": 3,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.6619951359222056,
+              "dense_rank": 2,
+              "keyword_rank": 5,
+              "kept": true,
+              "text": "## Prerequisites 1. Register the service in the Service Catalog (entry type `SVC-REG`) with an owning team, an on-call rotation and a data classification label. 2. Create the repository from the `svc-template` scaffold. It contains the Doc…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "TECH-DATA-001",
+              "similarity": 0.5658407847802074,
+              "dense_rank": 5,
+              "keyword_rank": 3,
+              "kept": true,
+              "text": "## Deployment Workflows are deployed like any other microservice (TECH-DEP-001). A workflow that processes personal data needs the data processing approvals described in the business and compliance documents before the first production run."
+            },
+            {
+              "rank": 5,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.585238129829229,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Pipeline stages 1. **Build**: the CI pipeline builds the image and tags it with the commit SHA. Tags such as `latest` are rejected. 2. **Test**: unit tests, contract tests and a smoke test in the `staging` namespace. Minimum unit test c…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "Deployment process and compliance checks for a new microservice\n\nPrerequisites and registration\n- The standard process applies to every containerised service on the production Kubernetes clusters. [1]\n- Prerequisites include registering the service in the Service Catalog with an entry type SVC-REG, an owning team, an on-call rotation, and a data classification label; creating the repository from the svc-template scaffold; and passing the mandatory compliance gate in the pipeline. [2]\n\nCompliance checks to perform before deployment\n- Container image scan must report no critical vulnerabilities and high findings must have a ticket with a due date (imgscan per SEC-POL-005). [3]\n- Dependency scan and licence check must show no critical dependency vulnerabilities and no licence on the prohibited list (strong copyleft licences in distributed code). [3]\n- Secrets check must find no credentials in source code, images, Helm values or CI variables. [3]\n- Security review sign-off is required, covering authentication, rate limits, encryption, logging and the data flow diagram; plan is 3 working days. [3]\n- Service registration must occur in the Service Catalog with an owner, an on-call rotation and a data classification label. [4]\n- Privacy screening is required if the service processes personal data; a DPO screening and DPIA approval where required. [4]\n- Audit trail must record the pipeline run, the approver and the deployed version. [4]\n- Test evidence requires unit test coverage of at least 80 percent and a passing smoke test in staging. [4]\n- Rollback plan must document the use of rollctl rollback <service> --to-previous and state that database migrations are backward compatible for one release. [4]\n- Business approval for a new microservice (Normal change) is required when decided by the Change Advisory Board (CAB). [5]\n\nDeployment pipeline and execution\n- Pipeline stages are Build, Test, Scan, Deploy to staging, Canary in production, and Full rollout. [6]\n\nPost-deployment checks and ongoing governance\n- After deployment, check the service dashboard for error rate and p95 latency for 30 minutes, update the Service Catalog entry with the deployed version, and rollback if anything looks wrong. [7]\n- Workflows processing personal data require data processing approvals before the first production run. [8]",
+      "latency_ms": 12421,
+      "calls": 7,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 7875,
+          "output_tokens": 2908,
+          "reasoning_tokens": 1344
+        }
+      },
+      "cost_usd": 0.00155695,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": true,
+        "docs_ok": true,
+        "routing_ok": true,
+        "winner_ok": null
+      }
+    },
+    {
+      "preset": "graded",
+      "question_id": "multi-domain",
+      "repeat": 2,
+      "recorded_at": "2026-12-10T00:05:58+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "compliance",
+        "technical"
+      ],
+      "confidence_level": "high",
+      "confidence_score": 1.0,
+      "conflict_status": "ok",
+      "conflict_detail": "",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "SEC-POL-001",
+        "TECH-DEP-001"
+      ],
+      "domains": [
+        {
+          "domain": "compliance",
+          "sub_query": "What compliance checks are required before deploying a new microservice?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "What compliance checks are required before deploying a new microservice?"
+          ],
+          "transform": "",
+          "retrieved": 7,
+          "kept": 7,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6534238453618532,
+              "dense_rank": 2,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "## Mandatory checks (the compliance gate) The compliance gate is a stage of the CI pipeline (TECH-CI-001). A failed gate blocks the release. 1. **Container image scan**: `imgscan` reports no critical vulnerabilities, and high findings have…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6912878840717052,
+              "dense_rank": 1,
+              "keyword_rank": 3,
+              "kept": true,
+              "text": "5. **Service registration**: the service is registered in the Service Catalog with an owner, an on-call rotation and a data classification label (SEC-POL-007). 6. **Privacy screening**: if the service processes personal data, the DPO has s…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.6494557847073161,
+              "dense_rank": 3,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "# Production Change and Deployment Compliance Policy This policy lists the compliance checks that every change must pass before it reaches production on the Acme Platform. It applies to new microservices, new versions of existing services …"
+            },
+            {
+              "rank": 4,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.5724689971892146,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Business approval A new microservice, and any change to a Tier 1 service, is a Normal change that needs a decision of the change advisory board (BIZ-CAB-001). The CAB checks that the compliance gate evidence is attached to the submissio…"
+            },
+            {
+              "rank": 5,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.4803182571557991,
+              "dense_rank": 5,
+              "keyword_rank": 6,
+              "kept": true,
+              "text": "## Exceptions and enforcement An exception to checks 4 to 9 needs written approval of the Head of Security, is valid for at most 90 days and requires a compensating control. Changes found in production without evidence of the gate are roll…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        },
+        {
+          "domain": "technical",
+          "sub_query": "What is the process for deploying a new microservice?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "What is the process for deploying a new microservice?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 4,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.7161934156521836,
+              "dense_rank": 1,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "# Microservice Deployment Process This is the standard process for deploying a new microservice to the Acme Platform. It applies to every containerised service that runs on the production Kubernetes clusters."
+            },
+            {
+              "rank": 2,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.5886813796298361,
+              "dense_rank": 3,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "## After the deployment Check the service dashboard for error rate and p95 latency for 30 minutes. Update the Service Catalog entry with the deployed version. If anything looks wrong, roll back first and investigate afterwards."
+            },
+            {
+              "rank": 3,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.6619951359222056,
+              "dense_rank": 2,
+              "keyword_rank": 5,
+              "kept": true,
+              "text": "## Prerequisites 1. Register the service in the Service Catalog (entry type `SVC-REG`) with an owning team, an on-call rotation and a data classification label. 2. Create the repository from the `svc-template` scaffold. It contains the Doc…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "TECH-DATA-001",
+              "similarity": 0.5658407847802074,
+              "dense_rank": 5,
+              "keyword_rank": 3,
+              "kept": false,
+              "text": "## Deployment Workflows are deployed like any other microservice (TECH-DEP-001). A workflow that processes personal data needs the data processing approvals described in the business and compliance documents before the first production run."
+            },
+            {
+              "rank": 5,
+              "doc_id": "TECH-DEP-001",
+              "similarity": 0.585238129829229,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Pipeline stages 1. **Build**: the CI pipeline builds the image and tags it with the commit SHA. Tags such as `latest` are rejected. 2. **Test**: unit tests, contract tests and a smoke test in the `staging` namespace. Minimum unit test c…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "- Overview: There is a standard process for deploying a new microservice to the Acme Platform that applies to every containerised service on production Kubernetes clusters [1].\n\n- Prerequisites to begin deployment\n  - Register the service in the Service Catalog with an owning team, on-call rotation and a data classification label [2].\n  - Create the repository from the svc-template scaffold [2].\n  - Pass the mandatory compliance gate in the pipeline (container image scan, dependency licence check and the security review sign-off) [2].\n\n- Compliance checks that must be completed before or during deployment\n  - Container image scan must report no critical vulnerabilities, and high findings must have a ticket with a due date (SEC-POL-005) [3].\n  - Dependency scan and licence check must show no critical dependency vulnerabilities and no licence on the prohibited list (strong copyleft licences in distributed code) [3].\n  - Secrets check must find no credentials in source code, images, Helm values or CI variables (SEC-POL-002) [3].\n  - Security review sign-off required by a security team member, covering authentication, rate limits (SEC-POL-003), encryption (SEC-POL-007), logging and data flow diagram; plan 3 working days [3].\n  - Service registration in the Service Catalog with an owner, an on-call rotation and a data classification label (SEC-POL-007) [4].\n  - Privacy screening: if processing personal data, the DPO has screened it and, where required, a DPIA is approved (CMP-DPIA-001) [4].\n  - Audit trail: the pipeline run, the approver and the deployed version are recorded (CMP-AUD-001) [4].\n  - Test evidence: unit test coverage of at least 80 percent and a passing smoke test in staging (CMP-...; described as “Test evidence”) [4].\n  - Rollback plan: documented use of rollctl rollback <service> --to-previous and a statement that database migrations are backward compatible for one release (TECH-DEP-002) [4].\n  - Business approval: a new microservice requires a decision of the change advisory board (BIZ-CAB-001) [5].\n  - Emergency changes: during SEV-1 or SEV-2, checks 1 to 3 stay mandatory; security review completed within 2 working days after deployment, and change reported to the CAB [6].\n  - Exceptions and enforcement: an exception to checks 4 to 9 requires written approval of the Head of Security, valid for up to 90 days and with compensating controls; changes in production without gate evidence are rolled back and reported as a policy violation [7].\n\n- Deployment pipeline and runtime flow\n  - Pipeline stages are Build, Test, Scan, Deploy to staging using Helm upgrade --atomic, Canary in production with 5 percent of traffic for 15 minutes, and Full rollout with traffic steps to 25, 50 and 100 percent with soak times [8].\n  - After deployment, check the service dashboard for error rate and p95 latency for 30 minutes, update the Service Catalog entry with the deployed version, and roll back first and investigate if anything looks wrong [9].",
+      "latency_ms": 15185,
+      "calls": 7,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 8238,
+          "output_tokens": 4286,
+          "reasoning_tokens": 2176
+        }
+      },
+      "cost_usd": 0.0021263000000000002,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": true,
+        "docs_ok": true,
+        "routing_ok": true,
+        "winner_ok": null
+      }
+    },
+    {
+      "preset": "graded",
+      "question_id": "vague",
+      "repeat": 0,
+      "recorded_at": "2026-12-10T00:05:52+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "technical"
+      ],
+      "confidence_level": "medium",
+      "confidence_score": 0.6783,
+      "conflict_status": "ok",
+      "conflict_detail": "",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "TECH-DEP-002",
+        "TECH-WIKI-001"
+      ],
+      "domains": [
+        {
+          "domain": "technical",
+          "sub_query": "How do I determine if a new update is safe to keep running?",
+          "status": "answered",
+          "confidence_level": "medium",
+          "confidence_score": 0.6783,
+          "queries": [
+            "How do I determine if a new update is safe to keep running?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 3,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "TECH-DEP-002",
+              "similarity": 0.3185274156388196,
+              "dense_rank": 1,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "# Canary Releases and Rollback Procedure ## Canary release A canary sends a small share of production traffic to the new version. The deployment tool `rollctl` promotes the canary automatically when all of these hold for 15 minutes: - erro…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "TECH-WIKI-001",
+              "similarity": 0.24975325645582147,
+              "dense_rank": 8,
+              "keyword_rank": 3,
+              "kept": false,
+              "text": "## Getting a hotfix out quickly - Branch from the tag that runs in production, not from `main`, so the fix contains nothing else. - Keep the change as small as possible: one commit, one concern, a test that fails without it. - For hotfixes…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "TECH-DEP-002",
+              "similarity": 0.2926233912022864,
+              "dense_rank": 4,
+              "keyword_rank": 10,
+              "kept": true,
+              "text": "## Manual rollback 1. Run `rollctl rollback <service> --to-previous`. 2. Confirm in the dashboard that traffic is back on the previous version. 3. Open an incident record if customers were affected (see TECH-INC-001). 4. Database migration…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "TECH-DEP-003",
+              "similarity": 0.24651316692724046,
+              "dense_rank": 9,
+              "keyword_rank": 5,
+              "kept": false,
+              "text": "## Rollback Keep the previous archive in `/opt/services/<name>.prev` and swap the directories. There is no automatic rollback and no canary on virtual machines. New services must not use this process. Use the Kubernetes process instead."
+            },
+            {
+              "rank": 5,
+              "doc_id": "TECH-WIKI-001",
+              "similarity": 0.31297012096463706,
+              "dense_rank": 2,
+              "keyword_rank": 13,
+              "kept": true,
+              "text": "## During the rollout - Use the canary stage even for a hotfix. A canary that fails costs minutes; a bad hotfix to every pod costs the evening. - Watch the error rate and p95 latency dashboards for 15 minutes after the rollout (TECH-OBS-00…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "- Use canary deployment: promote automatically to the next stage only when 15 minutes of hold criteria are met — error rate (HTTP 5xx) below 1%, p95 latency not more than 20% above the stable version, and no new SEV-2 or higher alerts. This promotion is performed by rollctl once the conditions hold. [1][2]\n\n- If the canary degrades during rollout, perform a rollback to the previous version immediately. Ensure database migrations are backward compatible for one release so a rollback does not require a database restore. [2][3]\n\n- Verification reminder: these canary criteria and rollback guidance are provided as findings with medium confidence and should be verified before relying on them in practice. [1][2][3]\n\nConfidence is medium: please verify the cited sources.",
+      "latency_ms": 9405,
+      "calls": 5,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 4055,
+          "output_tokens": 1537,
+          "reasoning_tokens": 896
+        }
+      },
+      "cost_usd": 0.0008175500000000001,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": true,
+        "docs_ok": true,
+        "routing_ok": true,
+        "winner_ok": null
+      }
+    },
+    {
+      "preset": "graded",
+      "question_id": "vague",
+      "repeat": 1,
+      "recorded_at": "2026-12-10T00:06:02+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "technical"
+      ],
+      "confidence_level": "medium",
+      "confidence_score": 0.6783,
+      "conflict_status": "ok",
+      "conflict_detail": "",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "TECH-DEP-002",
+        "TECH-WIKI-001"
+      ],
+      "domains": [
+        {
+          "domain": "technical",
+          "sub_query": "How do I determine if a new update is safe to keep running?",
+          "status": "answered",
+          "confidence_level": "medium",
+          "confidence_score": 0.6783,
+          "queries": [
+            "How do I determine if a new update is safe to keep running?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 2,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "TECH-DEP-002",
+              "similarity": 0.3185274156388196,
+              "dense_rank": 1,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "# Canary Releases and Rollback Procedure ## Canary release A canary sends a small share of production traffic to the new version. The deployment tool `rollctl` promotes the canary automatically when all of these hold for 15 minutes: - erro…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "TECH-WIKI-001",
+              "similarity": 0.24975325645582147,
+              "dense_rank": 8,
+              "keyword_rank": 3,
+              "kept": false,
+              "text": "## Getting a hotfix out quickly - Branch from the tag that runs in production, not from `main`, so the fix contains nothing else. - Keep the change as small as possible: one commit, one concern, a test that fails without it. - For hotfixes…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "TECH-DEP-002",
+              "similarity": 0.2926233912022864,
+              "dense_rank": 4,
+              "keyword_rank": 10,
+              "kept": false,
+              "text": "## Manual rollback 1. Run `rollctl rollback <service> --to-previous`. 2. Confirm in the dashboard that traffic is back on the previous version. 3. Open an incident record if customers were affected (see TECH-INC-001). 4. Database migration…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "TECH-DEP-003",
+              "similarity": 0.24651316692724046,
+              "dense_rank": 9,
+              "keyword_rank": 5,
+              "kept": false,
+              "text": "## Rollback Keep the previous archive in `/opt/services/<name>.prev` and swap the directories. There is no automatic rollback and no canary on virtual machines. New services must not use this process. Use the Kubernetes process instead."
+            },
+            {
+              "rank": 5,
+              "doc_id": "TECH-WIKI-001",
+              "similarity": 0.31297012096463706,
+              "dense_rank": 2,
+              "keyword_rank": 13,
+              "kept": true,
+              "text": "## During the rollout - Use the canary stage even for a hotfix. A canary that fails costs minutes; a bad hotfix to every pod costs the evening. - Watch the error rate and p95 latency dashboards for 15 minutes after the rollout (TECH-OBS-00…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "- A new update is considered safe to keep running when a canary is promoted automatically after all conditions hold for 15 minutes: error rate (HTTP 5xx) below 1 percent, p95 latency not more than 20 percent above the stable version, and no new SEV-2 or higher alerts [1].\n- During rollout, monitor the error rate and p95 latency dashboards for 15 minutes after the rollout to determine safety [2].\n- If the canary degrades, run rollctl rollback <service> --to-previous straight away to restore the previous version [2].\n- Even for a hotfix, use the canary stage to minimize risk and cost of a bad update [2].\n\nThese technical findings have medium confidence; please verify them [1][2].\n\nConfidence is medium: please verify the cited sources.",
+      "latency_ms": 9918,
+      "calls": 5,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 3994,
+          "output_tokens": 1518,
+          "reasoning_tokens": 960
+        }
+      },
+      "cost_usd": 0.0008069,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": true,
+        "docs_ok": true,
+        "routing_ok": true,
+        "winner_ok": null
+      }
+    },
+    {
+      "preset": "graded",
+      "question_id": "vague",
+      "repeat": 2,
+      "recorded_at": "2026-12-10T00:06:05+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "technical"
+      ],
+      "confidence_level": "medium",
+      "confidence_score": 0.6783,
+      "conflict_status": "ok",
+      "conflict_detail": "",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "TECH-DEP-002",
+        "TECH-WIKI-001"
+      ],
+      "domains": [
+        {
+          "domain": "technical",
+          "sub_query": "How do I determine if a new update is safe to keep running?",
+          "status": "answered",
+          "confidence_level": "medium",
+          "confidence_score": 0.6783,
+          "queries": [
+            "How do I determine if a new update is safe to keep running?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 5,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "TECH-DEP-002",
+              "similarity": 0.3185274156388196,
+              "dense_rank": 1,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "# Canary Releases and Rollback Procedure ## Canary release A canary sends a small share of production traffic to the new version. The deployment tool `rollctl` promotes the canary automatically when all of these hold for 15 minutes: - erro…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "TECH-WIKI-001",
+              "similarity": 0.24975325645582147,
+              "dense_rank": 8,
+              "keyword_rank": 3,
+              "kept": true,
+              "text": "## Getting a hotfix out quickly - Branch from the tag that runs in production, not from `main`, so the fix contains nothing else. - Keep the change as small as possible: one commit, one concern, a test that fails without it. - For hotfixes…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "TECH-DEP-002",
+              "similarity": 0.2926233912022864,
+              "dense_rank": 4,
+              "keyword_rank": 10,
+              "kept": true,
+              "text": "## Manual rollback 1. Run `rollctl rollback <service> --to-previous`. 2. Confirm in the dashboard that traffic is back on the previous version. 3. Open an incident record if customers were affected (see TECH-INC-001). 4. Database migration…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "TECH-DEP-003",
+              "similarity": 0.24651316692724046,
+              "dense_rank": 9,
+              "keyword_rank": 5,
+              "kept": true,
+              "text": "## Rollback Keep the previous archive in `/opt/services/<name>.prev` and swap the directories. There is no automatic rollback and no canary on virtual machines. New services must not use this process. Use the Kubernetes process instead."
+            },
+            {
+              "rank": 5,
+              "doc_id": "TECH-WIKI-001",
+              "similarity": 0.31297012096463706,
+              "dense_rank": 2,
+              "keyword_rank": 13,
+              "kept": true,
+              "text": "## During the rollout - Use the canary stage even for a hotfix. A canary that fails costs minutes; a bad hotfix to every pod costs the evening. - Watch the error rate and p95 latency dashboards for 15 minutes after the rollout (TECH-OBS-00…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "Here’s the sequence to determine if a new update is safe to keep running, based on the technical findings.\n\n- For a canary release, the new version is promoted when error rate (HTTP 5xx) is below 1 percent, p95 latency is not more than 20 percent above the stable version, and there are no new SEV-2 or higher alerts for 15 minutes [1].\n- During rollout, monitor the error rate and p95 latency dashboards for 15 minutes after the rollout [2].\n- If the canary degrades, run rollctl rollback <service> --to-previous straight away and discuss afterwards [2].\n- Manual rollback steps:\n  - Run rollctl rollback <service> --to-previous [3].\n  - Confirm in the dashboard that traffic is back on the previous version [3].\n  - Open an incident record if customers were affected [3].\n  - Ensure database migrations are backward compatible for one release [3].\n- These findings have medium confidence; please verify them [1].\n\nConfidence is medium: please verify the cited sources.",
+      "latency_ms": 10046,
+      "calls": 5,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 4402,
+          "output_tokens": 1853,
+          "reasoning_tokens": 1152
+        }
+      },
+      "cost_usd": 0.0009613000000000001,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": true,
+        "docs_ok": true,
+        "routing_ok": true,
+        "winner_ok": null
+      }
+    },
+    {
+      "preset": "graded",
+      "question_id": "conflict",
+      "repeat": 0,
+      "recorded_at": "2026-12-10T00:06:02+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "compliance"
+      ],
+      "confidence_level": "high",
+      "confidence_score": 1.0,
+      "conflict_status": "skipped",
+      "conflict_detail": "all claims cite the same document",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "SEC-POL-009"
+      ],
+      "domains": [
+        {
+          "domain": "compliance",
+          "sub_query": "How many reviewers must approve a production hotfix?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "How many reviewers must approve a production hotfix?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 4,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.6498162494711504,
+              "dense_rank": 1,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "## Hotfixes and urgent changes There is no shortcut for urgent changes. A hotfix needs the same two approvals as any other production change. What may be shortened is the waiting time: the second reviewer can be any engineer of the platfor…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.5519630384753741,
+              "dense_rank": 2,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "## Rule Every change to production needs **two approvals** before the pipeline may deploy it: 1. the approval of a code owner of the service, as required by SEC-POL-001; and 2. the approval of a second reviewer who is not the author and wh…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.5212342645720477,
+              "dense_rank": 3,
+              "keyword_rank": 3,
+              "kept": true,
+              "text": "# Production Change Approval Standard This standard says how many people must approve a change before it reaches production. It supplements the compliance gate of SEC-POL-001 and applies to every service in the Service Catalog, to applicat…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.500022467639599,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Responsibilities - **Authors** request the review early and explain the risk of the change. - **Reviewers** read the whole change and run it where the risk requires it. Approving without reading is a violation of this standard. - **Serv…"
+            },
+            {
+              "rank": 5,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.464225889578765,
+              "dense_rank": 6,
+              "keyword_rank": 6,
+              "kept": false,
+              "text": "## Separation of duties The person who writes a change must not be the only approver of the same change. The pipeline enforces one approving code owner review. Production deployment credentials belong to the pipeline, not to engineers (SEC…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "- You need two approvals for a production hotfix, the same as any other production change [1][2].\n- The two approvals must be: (1) the approval of a code owner of the service, and (2) a second reviewer who is not the author and not the first approver [2].",
+      "latency_ms": 5760,
+      "calls": 4,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 3355,
+          "output_tokens": 763,
+          "reasoning_tokens": 448
+        }
+      },
+      "cost_usd": 0.00047295,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": false,
+        "docs_ok": false,
+        "routing_ok": false,
+        "winner_ok": false
+      }
+    },
+    {
+      "preset": "graded",
+      "question_id": "conflict",
+      "repeat": 1,
+      "recorded_at": "2026-12-10T00:06:05+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "compliance"
+      ],
+      "confidence_level": "high",
+      "confidence_score": 1.0,
+      "conflict_status": "skipped",
+      "conflict_detail": "all claims cite the same document",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "SEC-POL-009"
+      ],
+      "domains": [
+        {
+          "domain": "compliance",
+          "sub_query": "How many reviewers must approve a hotfix to production?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "How many reviewers must approve a hotfix to production?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 5,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.6577191943244417,
+              "dense_rank": 1,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "## Hotfixes and urgent changes There is no shortcut for urgent changes. A hotfix needs the same two approvals as any other production change. What may be shortened is the waiting time: the second reviewer can be any engineer of the platfor…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.5623154717092488,
+              "dense_rank": 2,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "## Rule Every change to production needs **two approvals** before the pipeline may deploy it: 1. the approval of a code owner of the service, as required by SEC-POL-001; and 2. the approval of a second reviewer who is not the author and wh…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.5410953111983807,
+              "dense_rank": 3,
+              "keyword_rank": 3,
+              "kept": true,
+              "text": "# Production Change Approval Standard This standard says how many people must approve a change before it reaches production. It supplements the compliance gate of SEC-POL-001 and applies to every service in the Service Catalog, to applicat…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.5107940122519953,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Responsibilities - **Authors** request the review early and explain the risk of the change. - **Reviewers** read the whole change and run it where the risk requires it. Approving without reading is a violation of this standard. - **Serv…"
+            },
+            {
+              "rank": 5,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.4731460305881341,
+              "dense_rank": 6,
+              "keyword_rank": 6,
+              "kept": true,
+              "text": "## Separation of duties The person who writes a change must not be the only approver of the same change. The pipeline enforces one approving code owner review. Production deployment credentials belong to the pipeline, not to engineers (SEC…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "- A hotfix requires two approvals before deployment, the same as any other production change. [1]\n- The two approvals must be: 1) the code owner of the service, and 2) a second reviewer who is not the author and who is not the first approver. [2]",
+      "latency_ms": 6865,
+      "calls": 4,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 3451,
+          "output_tokens": 766,
+          "reasoning_tokens": 384
+        }
+      },
+      "cost_usd": 0.00047895000000000007,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": false,
+        "docs_ok": false,
+        "routing_ok": false,
+        "winner_ok": false
+      }
+    },
+    {
+      "preset": "graded",
+      "question_id": "conflict",
+      "repeat": 2,
+      "recorded_at": "2026-12-10T00:06:07+00:00",
+      "status": "ok",
+      "error": null,
+      "behaviour": "answer",
+      "routed": [
+        "compliance"
+      ],
+      "confidence_level": "high",
+      "confidence_score": 1.0,
+      "conflict_status": "skipped",
+      "conflict_detail": "fewer than 2 claims",
+      "conflicts": [],
+      "escalation_required": false,
+      "cited_doc_ids": [
+        "SEC-POL-009"
+      ],
+      "domains": [
+        {
+          "domain": "compliance",
+          "sub_query": "How many reviewers must approve a hotfix to production?",
+          "status": "answered",
+          "confidence_level": "high",
+          "confidence_score": 1.0,
+          "queries": [
+            "How many reviewers must approve a hotfix to production?"
+          ],
+          "transform": "",
+          "retrieved": 5,
+          "kept": 5,
+          "top": [
+            {
+              "rank": 1,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.6577191943244417,
+              "dense_rank": 1,
+              "keyword_rank": 2,
+              "kept": true,
+              "text": "## Hotfixes and urgent changes There is no shortcut for urgent changes. A hotfix needs the same two approvals as any other production change. What may be shortened is the waiting time: the second reviewer can be any engineer of the platfor…"
+            },
+            {
+              "rank": 2,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.5623154717092488,
+              "dense_rank": 2,
+              "keyword_rank": 1,
+              "kept": true,
+              "text": "## Rule Every change to production needs **two approvals** before the pipeline may deploy it: 1. the approval of a code owner of the service, as required by SEC-POL-001; and 2. the approval of a second reviewer who is not the author and wh…"
+            },
+            {
+              "rank": 3,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.5410953111983807,
+              "dense_rank": 3,
+              "keyword_rank": 3,
+              "kept": true,
+              "text": "# Production Change Approval Standard This standard says how many people must approve a change before it reaches production. It supplements the compliance gate of SEC-POL-001 and applies to every service in the Service Catalog, to applicat…"
+            },
+            {
+              "rank": 4,
+              "doc_id": "SEC-POL-009",
+              "similarity": 0.5107940122519953,
+              "dense_rank": 4,
+              "keyword_rank": 4,
+              "kept": true,
+              "text": "## Responsibilities - **Authors** request the review early and explain the risk of the change. - **Reviewers** read the whole change and run it where the risk requires it. Approving without reading is a violation of this standard. - **Serv…"
+            },
+            {
+              "rank": 5,
+              "doc_id": "SEC-POL-001",
+              "similarity": 0.4731460305881341,
+              "dense_rank": 6,
+              "keyword_rank": 6,
+              "kept": true,
+              "text": "## Separation of duties The person who writes a change must not be the only approver of the same change. The pipeline enforces one approving code owner review. Production deployment credentials belong to the pipeline, not to engineers (SEC…"
+            }
+          ],
+          "degraded": [],
+          "verdict": null
+        }
+      ],
+      "answer": "A hotfix to production requires two approvals: the code owner’s approval and a second reviewer not the author, the same two-approval rule as for any production change. [1][2]",
+      "latency_ms": 5564,
+      "calls": 4,
+      "tokens_by_model": {
+        "gpt-5-nano-2025-08-07": {
+          "input_tokens": 3419,
+          "output_tokens": 787,
+          "reasoning_tokens": 448
+        }
+      },
+      "cost_usd": 0.00048575,
+      "unpriced_models": [],
+      "checks": {
+        "behaviour_ok": false,
+        "docs_ok": false,
+        "routing_ok": false,
+        "winner_ok": false
+      }
+    }
+  ]
+}

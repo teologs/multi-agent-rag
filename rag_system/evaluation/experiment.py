@@ -13,7 +13,7 @@ from datetime import date
 from pathlib import Path
 
 from rag_system.errors import ConfigurationError
-from rag_system.evaluation.costs import Estimate, PriceTable, estimate_run
+from rag_system.evaluation.costs import Estimate, PriceTable, estimate_run, settings_models
 from rag_system.evaluation.datasets import EvalDataset
 from rag_system.evaluation.golden import GoldenItem
 from rag_system.evaluation.judge import AnswerJudge
@@ -108,13 +108,7 @@ def estimate_for(
     profile: Profile, items: Sequence[GoldenItem], repeat: int, judge_model: str, prices: PriceTable
 ) -> Estimate:
     """An upper bound for running ``items`` ``repeat`` times on ``profile``."""
-    s = profile.settings
-    models = {
-        s.llm_primary_model,
-        s.llm_fallback_model,
-        s.primary_model_for(ModelRole.CLASSIFIER),
-        s.primary_model_for(ModelRole.CONFLICT),
-    }
+    models = settings_models(profile.settings)
     judged = sum(i.expected_behaviour in ("answer", "conflict") for i in items) * repeat
     return estimate_run(
         models, judge_model, questions=len(items) * repeat, judged=judged, prices=prices

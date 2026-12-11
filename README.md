@@ -66,9 +66,12 @@ Stop everything with `docker compose --profile app down` (the loaded documents s
 | `required variable OPENAI_API_KEY is missing a value` | Set the key as shown above, in the same terminal. |
 | "The knowledge bases needed for this question are unavailable", or the answer says "Not available: ... the knowledge base could not be queried" | The model calls failed: the key has no credit or no access to the model (check the billing page of your OpenAI account), or `LLM_PRIMARY_MODEL` names a model the key cannot use. `docker compose logs api` shows the provider's message. |
 
-**For development** (needs [uv](https://docs.astral.sh/uv/)): `uv sync`, copy `.env.example` to
-`.env` and add the key, `uv run poe up`, `uv run poe seed`, `uv run poe dev`; `uv run poe check-all`
-runs every offline gate (lint, format, strict types, import layers, tests, notebook check).
+**For development** (needs [uv](https://docs.astral.sh/uv/); on Windows `winget install --id=astral-sh.uv -e`):
+`uv sync`, copy `.env.example` to `.env` and add the key, `uv run poe up`, `uv run poe seed`,
+`uv run poe dev`; `uv run poe check-all` runs every offline gate (lint, format, strict types,
+import layers, tests, notebook check). `uv sync` installs Python 3.12 if it is missing and puts the
+locked packages in `.venv` inside this folder; nothing is installed globally. Without uv,
+`requirements.txt` (generated from `uv.lock`) installs the runtime packages with pip on Python 3.12.
 `uv run poe review` reads the thumbs-down feedback offline and proposes weight changes (it only
 reports unless you add `--apply`). The commands, test layers, Studio and tracing are in
 [docs/development.md](docs/development.md).
@@ -76,8 +79,8 @@ reports unless you add `--apply`). The commands, test layers, Studio and tracing
 ## The demo
 
 `notebooks/demo.ipynb` is the demonstration. It is committed **with its outputs**, so it reads on
-GitHub without running anything (a static copy is in [`docs/demo.html`](docs/demo.html)). To rerun
-it: `uv run poe notebook` (about 10-20 minutes and 250,000 tokens, a few cents). Its sections:
+GitHub without running anything (a static copy is in [`docs/demo.html`](docs/demo.html)). How to
+run it yourself is [below](#run-the-notebook-yourself). Its sections:
 
 | Section | What it shows |
 |---|---|
@@ -90,6 +93,34 @@ Also: the web page at <http://localhost:8000> (ask, open a source, flag an incor
 response), `uv run python scripts/ask.py "..." --debug`, and LangGraph Studio for node-by-node
 runs. Every answer of the recorded strategy comparison is in [docs/demo-run.md](docs/demo-run.md).
 The optional demo video has not been recorded.
+
+### Run the notebook yourself
+
+A run takes 10 to 20 minutes and about 250,000 tokens (a few cents) on the default models. It calls
+the system in-process (no API server needed) against the real Postgres and the real models. It
+first resets the demo state: its own earlier questions and documents, every learned weight and all
+feedback (it refuses to run when `APP_ENV=prod`).
+
+**With Docker only** (the key set as in the [quick start](#quick-start-docker-only)):
+
+```bash
+docker compose --profile notebook run --rm --build notebook
+```
+
+This starts Postgres and loads the documents if that has not happened yet, runs the notebook in a
+container and writes the executed copy back to `notebooks/demo.ipynb`.
+
+**With uv** (see "For development" above):
+
+1. `uv sync`
+2. Copy `.env.example` to `.env` and set `OPENAI_API_KEY`.
+3. `uv run poe up` and `uv run poe seed` (skip both when the Docker quick start already runs: it
+   uses the same database).
+4. `uv run poe notebook` executes it in place. To run it cell by cell instead, open it in VS Code
+   with the `.venv` kernel, or start Jupyter with `uv run --with jupyterlab jupyter lab`.
+
+Afterwards `uv run poe check-notebook` checks the saved outputs (no error, no failed scenario, no
+key-shaped string) and `uv run poe notebook-html` refreshes `docs/demo.html`.
 
 ## How the assignment's requirements are met
 

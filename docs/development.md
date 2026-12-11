@@ -54,7 +54,7 @@ name directly (`uv run poe eval --profile default --split dev`); do not put `--`
 | `eval`, `eval-compare`, `eval-noise`, `baseline`, `regress`, `judge-check` | measure, compare, noise floor, baseline, regression gate, judge check; see [evaluation.md](evaluation.md) | yes, except `eval-compare` |
 | `demo-record`, `demo-video-check` | record the strategy demo; find a steady question to film | yes (`--dry-run` calls nothing) |
 | `demo-transcript` | write a recording as a Markdown document | no |
-| `notebook`, `notebook-html` | execute the demo notebook in place; export `docs/demo.html` | `notebook` yes |
+| `notebook`, `notebook-html` | execute the demo notebook in place (the same in a container: `docker compose --profile notebook run --rm --build notebook`); export `docs/demo.html` | `notebook` yes |
 | `check-notebook` | check the committed notebook is clean evidence | no |
 | `reqs` | regenerate `requirements.txt` from the lock | no |
 
@@ -163,5 +163,13 @@ formats.
 `docker compose --profile app up --build` starts Postgres, seeds the documents and starts the API
 (the README's quick start). `docker compose up -d` (or `uv run poe up`) starts Postgres only, for
 development on the host. The compose file reads the key and the model settings from shell
-variables or a `.env` next to it; the defaults are the cheapest setup. Inside the compose network
-Postgres is `postgres:5432`; on the host it is `localhost:5433`.
+variables or a `.env` next to it; the defaults are the smallest, fastest setup. Inside the compose
+network Postgres is `postgres:5432`; on the host it is `localhost:5433`.
+
+`docker compose --profile notebook run --rm --build notebook` runs the demo notebook in a container.
+The `notebook` stage of the `Dockerfile` holds the locked dependencies with the development group
+(Jupyter) and no code: the repository is mounted at `/app`, so the notebook reads `data/`, `eval/`,
+`docs/scenarios.md` and the test fixtures from the checkout and writes its executed copy back into
+`notebooks/`. It runs as root so that it can write into the mount whatever the host user's id is,
+and it has git for the scenario that checks that no secret is tracked. The runtime image (the API
+and the seed) stays the last stage, the default build target, and runs as a non-root user.

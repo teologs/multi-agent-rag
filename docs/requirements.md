@@ -77,7 +77,7 @@ The notebook runs all three live.
 | `README.md` with overview, setup, demo instructions and design decisions | [README](../README.md) | Overview and diagram; Docker-only quick start; the demo; the key decisions linking to [decisions.md](decisions.md). |
 | `requirements.txt` | `requirements.txt` | Generated from `uv.lock` by `uv run poe reqs`; never edited by hand. |
 | `rag_system/` with `__init__.py`, `orchestrator.py`, `query_classifier.py`, `domain_agents.py`, `vector_store.py`, `utils.py` | `rag_system/` | All present with those responsibilities; the other modules are what the advanced features need, kept apart rather than buried in the orchestrator. |
-| `notebooks/demo.ipynb`, runs end to end | `notebooks/demo.ipynb` | Committed with outputs; `uv run poe notebook` re-executes it in place (about 10-20 minutes, about 250,000 tokens, a few cents). |
+| `notebooks/demo.ipynb`, runs end to end | `notebooks/demo.ipynb`, `Dockerfile` (stage `notebook`), `docker-compose.yml` (profile `notebook`) | Committed with outputs; `uv run poe notebook`, or with Docker only `docker compose --profile notebook run --rm --build notebook`, re-executes it in place (about 10-20 minutes, about 250,000 tokens, a few cents). |
 | `tests/test_scenarios.py` | `tests/test_scenarios.py` | Plus unit, flow, contract, integration and live layers ([development.md](development.md#tests)). |
 | `docs/architecture.md` | [architecture.md](architecture.md) | Plus decisions, RAG strategies, evaluation, scenarios and development notes. |
 | `systems_design/self_service_paradox.md` | not part of this repository | The assignment's second task is out of scope by agreement. The README says so. |

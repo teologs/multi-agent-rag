@@ -1,10 +1,27 @@
 # Postgres for local development (the Python app then runs on the host, see docs/development.md), and
 # the `app` profile, which also builds and runs the API and loads the documents in containers:
 #   OPENAI_API_KEY=sk-... docker compose --profile app up --build
-# The key is the only required setting. The model settings default to the cheapest setup
+# The `notebook` profile runs the demo notebook end to end in a container:
+#   OPENAI_API_KEY=sk-... docker compose --profile notebook run --rm --build notebook
+# The key is the only required setting. The model settings default to the smallest, fastest setup
 # (the `demo-cheap` profile of eval/profiles.yaml); each one can be overridden by a shell
 # variable of the same name or by a line in a `.env` next to this file (Compose reads both for
 # the ${...} substitution below).
+
+# The settings of every container that runs the system. Inside the compose network Postgres is
+# `postgres:5432`, not the host port below, so the connection string is set here and not taken
+# from .env.
+x-app-environment: &app-environment
+  POSTGRES_DSN: postgresql://rag:rag@postgres:5432/rag
+  OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY (see the README)}
+  LLM_PRIMARY_MODEL: ${LLM_PRIMARY_MODEL:-gpt-5-nano}
+  LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-gpt-5-mini}
+  LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-minimal}
+  LLM_REASONING_EFFORT_BY_ROLE: ${LLM_REASONING_EFFORT_BY_ROLE:-generator=low,synthesis=low,conflict=low}
+  LLM_FALLBACK_REASONING_EFFORT: ${LLM_FALLBACK_REASONING_EFFORT:-low}
+  CONF_HIGH: ${CONF_HIGH:-0.85}
+  CONF_LOW: ${CONF_LOW:-0.40}
+
 services:
   postgres:
     image: pgvector/pgvector:0.8.7-pg17   # Postgres 17 with the pgvector extension preinstalled
@@ -25,8 +42,7 @@ services:
       retries: 10
 
 
-  # The API. Inside the compose network Postgres is `postgres:5432`, not the host port above,
-  # so the connection string is set here and not taken from .env.
+  # The API.
   api:
     profiles: ["app"]
     build: .
@@ -34,16 +50,7 @@ services:
     env_file:
       - path: .env          # optional: further settings (see .env.example); the key and the
         required: false     # model settings above also work without this file
-    environment:
-      POSTGRES_DSN: postgresql://rag:rag@postgres:5432/rag
-      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY (see the README)}
-      LLM_PRIMARY_MODEL: ${LLM_PRIMARY_MODEL:-gpt-5-nano}
-      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-gpt-5-mini}
-      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-minimal}
-      LLM_REASONING_EFFORT_BY_ROLE: ${LLM_REASONING_EFFORT_BY_ROLE:-generator=low,synthesis=low,conflict=low}
-      LLM_FALLBACK_REASONING_EFFORT: ${LLM_FALLBACK_REASONING_EFFORT:-low}
-      CONF_HIGH: ${CONF_HIGH:-0.85}
-      CONF_LOW: ${CONF_LOW:-0.40}
+    environment: *app-environment
     ports:
       - "${API_PORT:-8000}:8000"   # API_PORT moves it when 8000 is taken
     depends_on:
@@ -54,25 +61,36 @@ services:
 
   # One-shot: loads the documents under data/ (a second run changes nothing), then exits.
   seed:
-    profiles: ["app"]
+    profiles: ["app", "notebook"]
     build: .
     command: ["python", "scripts/seed.py"]
     env_file:
       - path: .env
         required: false
-    environment:
-      POSTGRES_DSN: postgresql://rag:rag@postgres:5432/rag
-      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY (see the README)}
-      LLM_PRIMARY_MODEL: ${LLM_PRIMARY_MODEL:-gpt-5-nano}
-      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-gpt-5-mini}
-      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-minimal}
-      LLM_REASONING_EFFORT_BY_ROLE: ${LLM_REASONING_EFFORT_BY_ROLE:-generator=low,synthesis=low,conflict=low}
-      LLM_FALLBACK_REASONING_EFFORT: ${LLM_FALLBACK_REASONING_EFFORT:-low}
-      CONF_HIGH: ${CONF_HIGH:-0.85}
-      CONF_LOW: ${CONF_LOW:-0.40}
+    environment: *app-environment
     depends_on:
       postgres:
         condition: service_healthy
+
+  # One-shot: runs notebooks/demo.ipynb end to end and writes the executed copy back. The
+  # repository is mounted at /app (the image holds only the dependencies, see the Dockerfile).
+  notebook:
+    profiles: ["notebook"]
+    build:
+      context: .
+      target: notebook
+    user: root               # writes into the mount whatever the host user's id is
+    volumes:
+      - .:/app
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:                  # the notebook checks that every domain has documents first
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

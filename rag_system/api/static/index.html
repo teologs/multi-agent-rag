@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multi-Agent RAG</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Multi-Agent RAG</h1>
+    <p>
+      Ask about deployments, business processes or compliance. The question is split by domain,
+      answered from the knowledge bases with numbered sources, and checked for confidence and
+      conflicts. API documentation: <a href="/docs">/docs</a>.
+    </p>
+  </header>
+
+  <main>
+    <section aria-labelledby="ask-title" class="card">
+      <h2 id="ask-title">Ask a question</h2>
+      <form id="ask-form">
+        <label for="question">Your question</label>
+        <textarea id="question" name="question" rows="3" maxlength="2000" required></textarea>
+
+        <div class="options">
+          <div class="field">
+            <label for="preset">Pipeline preset</label>
+            <select id="preset" name="preset"></select>
+          </div>
+          <div class="field checkbox">
+            <input type="checkbox" id="debug" name="debug">
+            <label for="debug">Show internals</label>
+          </div>
+          <button type="submit" id="ask-button" class="primary">Ask</button>
+        </div>
+        <p id="preset-summary" class="hint"></p>
+      </form>
+
+      <h3 id="examples-title">Try an example</h3>
+      <div id="examples" class="examples" role="group" aria-labelledby="examples-title"></div>
+    </section>
+
+    <div id="status" role="status" aria-live="polite"></div>
+
+    <div id="result" hidden>
+      <section aria-labelledby="answer-title" class="card">
+        <h2 id="answer-title">Answer</h2>
+        <div id="answer" class="answer"></div>
+      </section>
+
+      <section id="escalation-section" aria-labelledby="escalation-title" class="card" hidden>
+        <h2 id="escalation-title">Needs a person</h2>
+        <div id="escalation"></div>
+      </section>
+
+      <section id="conflicts-section" aria-labelledby="conflicts-title" class="card" hidden>
+        <h2 id="conflicts-title">Conflicting sources</h2>
+        <div id="conflicts"></div>
+      </section>
+
+      <section id="confidence-section" aria-labelledby="confidence-title" class="card">
+        <h2 id="confidence-title">Confidence</h2>
+        <div id="confidence"></div>
+      </section>
+
+      <section id="citations-section" aria-labelledby="citations-title" class="card">
+        <h2 id="citations-title">Sources</h2>
+        <ol id="citations" class="citations"></ol>
+      </section>
+
+      <section id="domains-section" aria-labelledby="domains-title" class="card">
+        <h2 id="domains-title">Domains asked</h2>
+        <div id="domains"></div>
+      </section>
+
+      <section id="internals-section" aria-labelledby="internals-title" class="card" hidden>
+        <h2 id="internals-title">Internals</h2>
+        <div id="internals"></div>
+      </section>
+
+      <section id="feedback-section" aria-labelledby="feedback-title" class="card" hidden>
+        <h2 id="feedback-title">Was this helpful?</h2>
+        <div class="feedback-buttons" role="group" aria-labelledby="feedback-title">
+          <button type="button" id="feedback-yes" aria-pressed="false">Yes</button>
+          <button type="button" id="feedback-no" aria-pressed="false">No</button>
+        </div>
+        <form id="feedback-form" hidden>
+          <p class="hint">
+            Mark what was wrong. Use the toggles next to each source above for an incorrect or
+            not relevant source.
+          </p>
+          <div class="field checkbox">
+            <input type="checkbox" id="flag-missing">
+            <label for="flag-missing">Missing information</label>
+          </div>
+          <div class="field checkbox">
+            <input type="checkbox" id="flag-not-answered">
+            <label for="flag-not-answered">Did not answer</label>
+          </div>
+          <label for="feedback-comment">Comment (optional)</label>
+          <textarea id="feedback-comment" rows="2" maxlength="1000"></textarea>
+          <button type="submit" id="feedback-send" class="primary">Send feedback</button>
+        </form>
+        <p id="feedback-result" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

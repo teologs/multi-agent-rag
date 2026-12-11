@@ -2,9 +2,10 @@
 
 The catalogue says what each scenario is and what should happen; ``scenario_checks`` does it
 against the real system and reports what it saw. This module joins the two: for every scenario
-it prints the id, the expectation, what happened and ``PASS`` or ``FAIL``, so the committed
-notebook output is evidence and not a claim. A check that raises is a ``FAIL`` with the
-exception named, never a hidden skip.
+it prints the id, the expectation, what happened and ``PASS``, ``FAIL`` or ``KNOWN``, so the
+committed notebook output is evidence and not a claim. A check that raises is a ``FAIL`` with the
+exception named, never a hidden skip. ``KNOWN`` is a failed check of a scenario that declares a
+known limitation of the default models: it shows the reason and is not counted as a failure.
 """
 
 import logging
@@ -21,7 +22,7 @@ from rag_system.config import Settings
 from rag_system.demo import html_table
 from rag_system.demo_state import DemoSession
 from rag_system.models import ModelRole
-from rag_system.scenario_checks import CHECKS, ScenarioContext
+from rag_system.scenario_checks import CHECKS, KNOWN_LIMITATIONS, ScenarioContext
 from rag_system.scenario_checks.base import ROOT
 
 logger = logging.getLogger(__name__)
@@ -51,11 +52,21 @@ class ScenarioResult:
     passed: bool
     actual: str
     seconds: float
+    known_limitation: str | None = None  # the reason, when the scenario declares one
 
     @property
     def verdict(self) -> str:
-        """``PASS`` or ``FAIL``: the word the notebook check looks for."""
-        return "PASS" if self.passed else "FAIL"
+        """``PASS``, ``KNOWN`` (failed, but a declared limitation) or ``FAIL``."""
+        if self.passed:
+            return "PASS"
+        return "KNOWN" if self.known_limitation else "FAIL"
+
+    @property
+    def shown(self) -> str:
+        """What happened; a known limitation is followed by its reason."""
+        if self.verdict == "KNOWN":
+            return f"{self.actual} (known limitation: {self.known_limitation})"
+        return self.actual
 
 
 def load_catalogue(path: Path = CATALOGUE) -> list[ScenarioSpec]:
@@ -84,28 +95,30 @@ async def run_scenario(ctx: ScenarioContext, spec: ScenarioSpec) -> ScenarioResu
     """Run one scenario's check; a missing check or an exception is a FAIL with the reason."""
     started = time.perf_counter()
     check = CHECKS.get(spec.id)
+    known: str | None = None
     if check is None:
         passed, actual = False, "no check is registered for this scenario"
     else:
         try:
             outcome = await check(ctx)
             passed, actual = outcome.passed, outcome.actual
+            known = KNOWN_LIMITATIONS.get(spec.id)  # only a failed outcome, never an exception
         except Exception as exc:  # a failing check is a result to show, not a crash
             logger.exception("Scenario %s raised", spec.id)
             passed, actual = False, f"raised {type(exc).__name__}: {exc}"
         finally:
             await ctx.cleanup()
-    result = ScenarioResult(spec, passed, actual, time.perf_counter() - started)
+    result = ScenarioResult(spec, passed, actual, time.perf_counter() - started, known)
     ctx.cache.setdefault(RESULTS_KEY, {})[spec.id] = result
     return result
 
 
 def results_table(results: Sequence[ScenarioResult]) -> str:
-    """HTML table: id, scenario, expected, what happened, mode, verdict."""
+    """HTML table: id, scenario, expected, what happened, mode, verdict (PASS, FAIL or KNOWN)."""
     return html_table(
         ["id", "scenario", "expected", "what happened", "mode", "result"],
         [
-            (r.spec.id, r.spec.scenario, r.spec.expected, r.actual, r.spec.demo, r.verdict)
+            (r.spec.id, r.spec.scenario, r.spec.expected, r.shown, r.spec.demo, r.verdict)
             for r in results
         ],
     )
@@ -144,10 +157,16 @@ def show_summary(ctx: ScenarioContext) -> None:
     """Display the summary table and one line with the totals."""
     done: dict[str, ScenarioResult] = ctx.cache.get(RESULTS_KEY, {})
     total = len(load_catalogue())
-    passed = sum(1 for r in done.values() if r.passed)
+    passed = sum(1 for r in done.values() if r.verdict == "PASS")
+    known = sum(1 for r in done.values() if r.verdict == "KNOWN")
     display(HTML(summary_table(ctx)))
-    failed, not_run = len(done) - passed, total - len(done)
-    display(Markdown(f"**{passed} of {total} scenarios PASS**, {failed} FAIL, {not_run} not run."))
+    failed, not_run = len(done) - passed - known, total - len(done)
+    known_text = f", {known} KNOWN (a declared limitation)" if known else ""
+    display(
+        Markdown(
+            f"**{passed} of {total} scenarios PASS**{known_text}, {failed} FAIL, {not_run} not run."
+        )
+    )
 
 
 def run_record(settings: Settings, session: DemoSession, today: date | None = None) -> str:

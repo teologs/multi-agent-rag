@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from rag_system.notebook_check import check_notebook
+from rag_system.notebook_check import check_notebook, known_limitations
 
 # built from parts: the repository check must not find a key-shaped string in the tests
 FAKE_KEY = "sk-" + "abcdefghijklmnopqrstuvwxyz123456"
@@ -145,3 +145,51 @@ def test_a_placeholder_next_to_a_readable_form_is_fine(tmp_path):
     )
     found = problems(tmp_path, rich, GOOD[1] | {"execution_count": 2}, ids=("S01",))
     assert found == []
+
+
+def result_table(*rows: tuple[str, str, str]) -> str:
+    """A group's results table: id, scenario, expected, what happened, mode, result."""
+    body = "".join(
+        f"<tr><td>{i}</td><td>s</td><td>e</td><td>{what}</td><td>live</td><td>{v}</td></tr>"
+        for i, what, v in rows
+    )
+    return f"<table><tbody>{body}</tbody></table>"
+
+
+def test_a_known_limitation_is_not_a_problem_but_a_note(tmp_path):
+    reason = "conflicts reported: 1 (known limitation: the cheapest model &lt;is&gt; generous)"
+    path = notebook(
+        tmp_path,
+        code(1, html=result_table(("S01", "ok", "PASS"), ("S02", reason, "KNOWN"))),
+        code(2, stream=RECORD),
+    )
+    assert check_notebook(path, ["S01", "S02"]) == []
+    assert known_limitations(path) == [
+        "S02: known limitation, not a problem: "
+        "conflicts reported: 1 (known limitation: the cheapest model <is> generous)"
+    ]
+
+
+def test_the_summary_row_of_a_known_limitation_is_not_a_problem_either(tmp_path):
+    summary = "<tr><td>S02</td><td>group</td><td>s</td><td>live</td><td>KNOWN</td></tr>"
+    path = notebook(
+        tmp_path,
+        code(1, html=table(("S01", "PASS"))),
+        code(2, html=f"<table><tbody>{summary}</tbody></table>"),
+        code(3, stream=RECORD),
+    )
+    assert check_notebook(path, ["S01", "S02"]) == []
+    assert known_limitations(path) == ["S02: known limitation, not a problem"]
+
+
+def test_a_failure_stays_a_problem_next_to_a_known_limitation(tmp_path):
+    path = notebook(
+        tmp_path,
+        code(1, html=result_table(("S01", "bad", "FAIL"), ("S02", "x", "KNOWN"))),
+        code(2, stream=RECORD),
+    )
+    assert check_notebook(path, ["S01", "S02"]) == ["S01: the scenario FAILED"]
+
+
+def test_a_notebook_without_a_known_limitation_has_no_notes(tmp_path):
+    assert known_limitations(notebook(tmp_path, *GOOD)) == []

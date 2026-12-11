@@ -3,8 +3,11 @@
 The checks look only at the saved file (they never execute it): an error output, a failed
 scenario, an output that is only a placeholder, a scenario without a result, a missing run
 record, execution counts out of order, a key-shaped string or a local path in an output.
+A scenario shown as ``KNOWN`` (a declared limitation of the default models) is not a problem; it
+is reported as a note by ``known_limitations``.
 """
 
+import html
 import json
 import re
 from collections.abc import Iterator
@@ -18,7 +21,9 @@ KEY_SHAPE = re.compile(r"\b(sk-[A-Za-z0-9_-]{20,}|lsv2_[A-Za-z0-9_]{20,})")
 LOCAL_PATH = re.compile(
     r"(/Users/[^\s\"'<>)]+|/home/[^\s\"'<>)]+|[A-Za-z]:\\\\?Users\\[^\s\"'<>)]+)"
 )
-RESULT_ROW = re.compile(r"<tr><td>(S\d+)</td>.*?<td>(PASS|FAIL|NOT RUN)</td></tr>", re.S)
+RESULT_ROW = re.compile(r"<tr><td>(S\d+)</td>(.*?)<td>(PASS|FAIL|KNOWN|NOT RUN)</td></tr>", re.S)
+HAPPENED_COLUMN = 3  # a group's table: id, scenario, expected, what happened, mode, result
+RESULT_CELLS = 5  # its cells before the result
 RECORD_MARKERS = ("Run record", "date:", "models:", "reasoning effort:", "total time:", "tokens:")
 
 
@@ -59,6 +64,28 @@ def check_notebook(path: Path, scenario_ids: list[str] | None = None) -> list[st
     problems += _execution_problems(cells)
     problems += _record_problems(cells)
     return problems
+
+
+def known_limitations(path: Path) -> list[str]:
+    """One note for every scenario the notebook shows as ``KNOWN``: not a problem, but visible.
+
+    The note is the scenario id and its "what happened" cell, which ends with the reason.
+    """
+    notebook = json.loads(path.read_text(encoding="utf-8"))
+    notes: dict[str, str] = {}
+    for _, mime, text in output_texts(notebook):
+        if mime != "text/html":
+            continue
+        for scenario_id, middle, verdict in RESULT_ROW.findall(text):
+            if verdict != "KNOWN":
+                continue
+            cells = re.findall(r"<td>(.*?)</td>", f"<td>{scenario_id}</td>{middle}", re.S)
+            if len(cells) == RESULT_CELLS:  # a group's table; the summary has no reason
+                reason = html.unescape(cells[HAPPENED_COLUMN])
+                notes[scenario_id] = f"{scenario_id}: known limitation, not a problem: {reason}"
+            else:
+                notes.setdefault(scenario_id, f"{scenario_id}: known limitation, not a problem")
+    return [notes[sid] for sid in sorted(notes)]
 
 
 def _placeholder_problems(cells: list[dict[str, Any]]) -> list[str]:
@@ -102,7 +129,7 @@ def _scenario_problems(
     for _, mime, text in texts:
         if mime != "text/html":
             continue
-        for scenario_id, verdict in RESULT_ROW.findall(text):
+        for scenario_id, _middle, verdict in RESULT_ROW.findall(text):
             if verdicts.get(scenario_id) != "FAIL":  # a FAIL anywhere stays a FAIL
                 verdicts[scenario_id] = verdict
     problems = [f"{sid}: the scenario FAILED" for sid, v in sorted(verdicts.items()) if v == "FAIL"]

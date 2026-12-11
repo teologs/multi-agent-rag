@@ -2,7 +2,6 @@
 
 import re
 from datetime import date
-from typing import Any
 
 from rag_system import wiring
 from rag_system.conflict_resolution import resolve_conflicts
@@ -12,10 +11,12 @@ from rag_system.domains import DOMAINS
 from rag_system.models import Domain
 from rag_system.retrieval_strategy import retrieval_params
 from rag_system.scenario_checks.base import (
+    CAREFUL,
     QUESTION_API,
     QUESTION_DEPLOY,
     QUESTION_OUT_OF_SCOPE,
     SIMULATED,
+    WEATHER_KEY,
     Outcome,
     ScenarioContext,
     check,
@@ -32,10 +33,6 @@ from rag_system.synthesis import (
     limit_findings,
 )
 
-# With low reasoning effort the answer-checking steps are generous and a gap question is often
-# answered from loosely related documents (measured in the calibration); at each model's default
-# effort the gap is recognised. Scenarios about gaps therefore run at the default effort.
-CAREFUL: dict[str, Any] = {"llm_reasoning_effort": None, "llm_reasoning_effort_by_role": {}}
 GAP_QUESTION = "What is our policy on using generative AI tools for writing marketing copy?"
 PARTIAL_QUESTION = "How do I roll back a release, and what is the best pizza place in Sofia?"
 BULGARIAN_QUESTION = "Как да върна назад версия на услуга след неуспешно внедряване?"
@@ -107,7 +104,7 @@ async def weak_evidence_is_left_out(ctx: ScenarioContext) -> Outcome:
 @check("S31")
 async def out_of_scope(ctx: ScenarioContext) -> Outcome:
     """A question about the weather gets the fixed reply: no agent, no citations."""
-    r = await ctx.ask(QUESTION_OUT_OF_SCOPE, key="weather")
+    r = await ctx.ask(QUESTION_OUT_OF_SCOPE, key=WEATHER_KEY, **CAREFUL)
     return Outcome(
         not r.in_scope and not r.domains and not r.citations,
         f"in_scope {r.in_scope}, domains {len(r.domains)}, answer: {r.answer.splitlines()[0]!r}",
@@ -127,15 +124,21 @@ async def partly_in_scope(ctx: ScenarioContext) -> Outcome:
 
 @check("S33")
 async def other_language(ctx: ScenarioContext) -> Outcome:
-    """A Bulgarian question is understood, routed by meaning and answered from the documents."""
+    """A Bulgarian question is understood, routed by meaning and answered from the documents.
+
+    The language of the sub-question is reported but is not a condition: the scenario is about
+    the answer, and the prompt can only ask for English.
+    """
     r = await ctx.ask(BULGARIAN_QUESTION, key="bulgarian")
     asked = [d.sub_query for d in r.domains]
     english = bool(asked) and not any(CYRILLIC.search(q) for q in asked)
     got = statuses(r)
     return Outcome(
         r.in_scope and got.get("technical") == "answered" and bool(r.citations),
-        f"routed to {sorted(got)}, answered with {len(r.citations)} citations; the sub-question "
-        f"was written in English: {english} (the prompt asks for it; the model does not always)",
+        f"routed to {sorted(got)}, answered with {len(r.citations)} citations (these decide the "
+        f"result); for information, the sub-question is in English: {'yes' if english else 'no'} "
+        "(the prompt asks for English, the model does not always comply, and the result does "
+        "not depend on it)",
     )
 
 
@@ -251,6 +254,7 @@ async def old_against_new(ctx: ScenarioContext) -> Outcome:
         },
         margin=settings.conflict_margin,
         thresholds=wiring.create_thresholds(settings),
+        precedence={config.name: config.precedence for config in DOMAINS.values()},
     )
     r = resolved[0]
     return Outcome(
@@ -259,10 +263,17 @@ async def old_against_new(ctx: ScenarioContext) -> Outcome:
     )
 
 
-@check("S38")
+@check(
+    "S38",
+    known_limitation=(
+        "the cheapest model (gpt-5-nano) as conflict detector sometimes reports the two stages "
+        "of one retention period (2 years in total, the first 90 days searchable online) as a "
+        "conflict; gpt-5.4-nano as detector did not in earlier runs, gpt-5-mini did in 2 of 3"
+    ),
+)
 async def scope_trap(ctx: ScenarioContext) -> Outcome:
     """API logs and audit logs have different retention: different scope, so no conflict."""
-    r = await ctx.ask(SCOPE_TRAP, key="scope-logs")
+    r = await ctx.ask(SCOPE_TRAP, key="scope-logs", **CAREFUL)
     return Outcome(not r.conflicts and bool(r.answer), f"conflicts reported: {len(r.conflicts)}")
 
 

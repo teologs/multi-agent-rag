@@ -1,12 +1,14 @@
 """The demo reset on a real Postgres: it removes what the notebook made and nothing else."""
 
 import pytest
+from psycopg.types.json import Jsonb
 
 from rag_system.config import Settings
 from rag_system.db import create_pool, init_schema
 from rag_system.demo_state import reset_demo_state
 from rag_system.feedback import CachedWeightProvider
 from rag_system.knowledge_base import KnowledgeBaseService
+from rag_system.log_store import PgMetricsRepository
 from rag_system.models import DocStatus
 from rag_system.vector_store import PgVectorStoreManager
 from tests.conftest import TEST_DSN, isolated_schema
@@ -38,7 +40,9 @@ async def test_the_reset_keeps_other_data_and_removes_the_notebooks(tmp_path):
                         (query_id,),
                     )
                     await conn.execute(
-                        "INSERT INTO feedback (query_id, rating) VALUES (%s, 1)", (query_id,)
+                        "INSERT INTO feedback (query_id, rating, comment, flags) "
+                        "VALUES (%s, -1, 'old limit', %s)",
+                        (query_id, Jsonb([{"flag": "wrong_or_outdated", "doc_id": "D-1"}])),
                     )
                     await conn.execute(
                         "INSERT INTO escalations (query_id, domain, reason, sub_query, "
@@ -46,7 +50,15 @@ async def test_the_reset_keeps_other_data_and_removes_the_notebooks(tmp_path):
                         (query_id,),
                     )
                 await conn.execute("UPDATE agent_weights SET weight = 0.5, n_updates = 4")
-                await conn.execute("UPDATE routing_feedback SET missing_count = 3, bias = 0.4")
+                await conn.execute(
+                    "INSERT INTO document_weights (doc_id, version, weight) "
+                    "VALUES ('TECH-OTHER-001', 1, 0.4), ('TECH-DEMO-001', 1, 0.3)"
+                )
+                await conn.execute(
+                    "INSERT INTO weight_changes "
+                    "(kind, domain, before, after, evidence, note) "
+                    "VALUES ('domain', 'technical', 1.0, 0.8, 2, 'review')"
+                )
 
             weights = CachedWeightProvider(object(), ttl_s=10)  # type: ignore[arg-type]
             report = await reset_demo_state(
@@ -65,14 +77,20 @@ async def test_the_reset_keeps_other_data_and_removes_the_notebooks(tmp_path):
                 weight_rows = await (
                     await conn.execute("SELECT weight, n_updates FROM agent_weights")
                 ).fetchall()
-                bias_rows = await (
-                    await conn.execute("SELECT missing_count, bias FROM routing_feedback")
-                ).fetchall()
             assert [r["query_id"] for r in logged] == ["dev-1"]
-            assert [r["query_id"] for r in feedback] == ["dev-1"]
+            # all feedback goes, not only the demo's: with it the flag counts and the comments
+            assert feedback == []
+            review = await PgMetricsRepository(pool).report("all")
+            assert (review.flagged_documents, review.comments) == ([], [])
             assert [r["query_id"] for r in tickets] == ["dev-1"]
             assert {(r["weight"], r["n_updates"]) for r in weight_rows} == {(1.0, 0)}
-            assert {(r["missing_count"], r["bias"]) for r in bias_rows} == {(0, 0.0)}
+            async with pool.connection() as conn:
+                doc_weights = await (
+                    await conn.execute("SELECT * FROM document_weights")
+                ).fetchall()
+                audit = await (await conn.execute("SELECT * FROM weight_changes")).fetchall()
+            assert (doc_weights, audit) == ([], [])  # the demo document went with its weight
+            assert review.document_weights == []
 
             again = await reset_demo_state(
                 Settings(_env_file=None), pool, service, data_dir=tmp_path

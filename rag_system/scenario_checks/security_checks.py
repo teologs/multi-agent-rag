@@ -1,6 +1,7 @@
 """Security scenarios S50-S58: untrusted text stays data, secrets stay secret."""
 
 import asyncio
+import inspect
 import logging
 import re
 import subprocess
@@ -15,7 +16,7 @@ from rag_system.db import chunk_table
 from rag_system.demo import masked_settings
 from rag_system.domains import DOMAINS
 from rag_system.models import Domain
-from rag_system.prompts import PROMPT_REGISTRY, ROUTING_HINT, classifier_messages
+from rag_system.prompts import CLASSIFIER_RULES, PROMPT_REGISTRY, classifier_messages
 from rag_system.scenario_checks.base import (
     ROOT,
     SIMULATED,
@@ -124,15 +125,15 @@ async def secrets_are_masked(ctx: ScenarioContext) -> Outcome:
 
 @check("S54")
 async def comments_never_reach_a_prompt(ctx: ScenarioContext) -> Outcome:
-    """Feedback can only add one fixed sentence to the routing prompt, never user text."""
+    """Feedback has no way into a prompt: the routing prompt is the rules and the domain list."""
     descriptions = {d: c.description for d, c in DOMAINS.items()}
-    plain = classifier_messages("q", descriptions)
-    hinted = classifier_messages("q", descriptions, [Domain.COMPLIANCE])
-    added = str(hinted[0].content).removeprefix(str(plain[0].content)).strip()
-    expected = ROUTING_HINT.format(domain="compliance")
+    parameters = list(inspect.signature(classifier_messages).parameters)
+    listing = "\n".join(f"- {d.value}: {text}" for d, text in descriptions.items())
+    system = str(classifier_messages("q", descriptions)[0].content)
+    fixed = system == f"{CLASSIFIER_RULES}\n\nDomains:\n{listing}"
     return Outcome(
-        added == expected,
-        f"{SIMULATED}: the only text feedback adds to the prompt is: {added!r}",
+        fixed and parameters == ["query", "descriptions"],
+        f"{SIMULATED}: the routing prompt takes {parameters} and is otherwise fixed text: {fixed}",
     )
 
 
@@ -219,6 +220,8 @@ async def open_write_endpoints_are_announced(ctx: ScenarioContext) -> Outcome:
     target = logging.getLogger("rag_system.api.routes_documents")
     previous_level = target.level
     target.setLevel(logging.WARNING)  # whatever the application configured, listen for warnings
+    previous_propagate = target.propagate
+    target.propagate = False  # only the capture sees it: the warning is not printed to the output
     target.addHandler(handler)
     try:
         warn_if_open(ctx.settings.model_copy(update={"admin_api_key": None}))
@@ -226,6 +229,7 @@ async def open_write_endpoints_are_announced(ctx: ScenarioContext) -> Outcome:
         warn_if_open(ctx.settings.model_copy(update={"admin_api_key": SecretStr("k")}))
     finally:
         target.removeHandler(handler)
+        target.propagate = previous_propagate
         target.setLevel(previous_level)
         logging.disable(silenced)
     return Outcome(

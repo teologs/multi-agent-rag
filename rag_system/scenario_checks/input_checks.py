@@ -4,8 +4,10 @@ from typing import Any
 
 from rag_system.demo_state import QUERY_ID_PREFIX
 from rag_system.scenario_checks.base import (
+    CAREFUL,
     QUESTION_BUSINESS,
     QUESTION_OUT_OF_SCOPE,
+    WEATHER_KEY,
     Outcome,
     ScenarioContext,
     api_client,
@@ -129,28 +131,35 @@ async def feedback_unknown_query(ctx: ScenarioContext) -> Outcome:
 
 @check("S10")
 async def feedback_that_does_not_fit(ctx: ScenarioContext) -> Outcome:
-    """A verdict for a domain that was not in the answer, or feedback on an unanswered query."""
+    """A flag for a source the answer lacks, or feedback on an unanswered query: 422, all listed."""
     answered = await ctx.ask(QUESTION_BUSINESS, key="business")
-    out_of_scope = await ctx.ask(QUESTION_OUT_OF_SCOPE, key="weather")
-    absent = next(
-        d
-        for d in ("technical", "compliance", "business")
-        if d not in {x.domain for x in answered.domains}
-    )
+    out_of_scope = await ctx.ask(QUESTION_OUT_OF_SCOPE, key=WEATHER_KEY, **CAREFUL)
+    absent = max((c.marker for c in answered.citations), default=0) + 1
     async with api_client() as client:
-        wrong_domain = await client.post(
+        wrong_marker = await client.post(
             "/feedback",
             json={
                 "query_id": answered.query_id,
                 "rating": "down",
-                "domains": [{"domain": absent, "verdict": "wrong"}],
+                "flags": [
+                    {"flag": "incorrect", "marker": absent},
+                    {"flag": "not_relevant", "marker": absent},
+                ],
             },
         )
         nothing_answered = await client.post(
-            "/feedback", json={"query_id": out_of_scope.query_id, "rating": "up"}
+            "/feedback",
+            json={
+                "query_id": out_of_scope.query_id,
+                "rating": "down",
+                "flags": [{"flag": "did_not_answer"}],
+            },
         )
+    fields = [d.get("field") for d in error_of(wrong_marker).get("details", [])]
     return Outcome(
-        (wrong_domain.status_code, nothing_answered.status_code) == (422, 422),
-        f"verdict for absent {absent}: HTTP {wrong_domain.status_code}; "
-        f"feedback on an out-of-scope query: HTTP {nothing_answered.status_code}",
+        (wrong_marker.status_code, nothing_answered.status_code) == (422, 422)
+        and fields == ["flags.0.marker", "flags.1.marker"],
+        f"two flags on source [{absent}] that the answer does not have: "
+        f"HTTP {wrong_marker.status_code}, problems listed for {fields}; "
+        f"flag on an out-of-scope query: HTTP {nothing_answered.status_code}",
     )

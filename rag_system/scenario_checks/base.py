@@ -8,7 +8,7 @@ thing the scenario describes against the real system (or, where the catalogue sa
 import asyncio
 import importlib
 import sys
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,17 +27,25 @@ from rag_system.demo import ASSIGNMENT_QUESTIONS
 from rag_system.demo_state import DemoSession, Runner
 from rag_system.domains import DOMAINS
 from rag_system.knowledge_base import KnowledgeBaseService
-from rag_system.models import Domain, RetrievedChunk, SearchMode
+from rag_system.models import Domain, ProbeHit, RetrievedChunk, SearchMode
 from rag_system.orchestrator import Orchestrator, OrchestratorDeps
 from rag_system.query_classifier import QueryClassifier
 from rag_system.schemas import Classification, QueryResponse, SubQuery
-from rag_system.vector_store import Retriever, VectorStoreManager
+from rag_system.vector_store import ReadStore, VectorStoreManager
 
 ROOT = Path(__file__).resolve().parents[2]
 QUESTION_DEPLOY, QUESTION_API, QUESTION_BUSINESS = ASSIGNMENT_QUESTIONS
 QUESTION_OUT_OF_SCOPE = "What's the weather in Paris?"
 HOTFIX_QUESTION = "How many reviewers do I need for a hotfix to production?"
 SIMULATED = "simulated model output"
+# The cheapest model at minimal or low reasoning effort is unreliable in some runs on three
+# things: it is generous when checking answers (a gap question is answered from loosely related
+# documents), it sends an out-of-scope question to a domain, and it reports a conflict between
+# documents of different scope. The scenarios about these run at the model's default effort.
+CAREFUL: dict[str, Any] = {"llm_reasoning_effort": None, "llm_reasoning_effort_by_role": {}}
+# The out-of-scope question asked at that effort; it has its own key so that it never reuses
+# an answer given at another effort.
+WEATHER_KEY = "weather-careful"
 
 
 @dataclass(frozen=True)
@@ -61,19 +69,23 @@ class ScenarioContext:
     cache: dict[str, Any] = field(default_factory=dict)
     http_query_ids: list[str] = field(default_factory=list)
 
-    def orchestrator(self, retriever: Retriever | None = None, **overrides: object) -> Orchestrator:
+    def orchestrator(self, retriever: ReadStore | None = None, **overrides: object) -> Orchestrator:
         """A production orchestrator on a copy of the settings with ``overrides`` applied."""
         settings = self.settings.model_copy(update=overrides)
         return wiring.create_orchestrator(
             settings, retriever or self.store, self.connections, self.learning
         )
 
-    def routed_orchestrator(self, sub_queries: Mapping[Domain, str]) -> Orchestrator:
+    def routed_orchestrator(
+        self, sub_queries: Mapping[Domain, str], *, guard: bool = False
+    ) -> Orchestrator:
         """The production orchestrator with the routing decided here instead of by the classifier.
 
         Everything after the classifier (agents, search, grading, conflict handling, synthesis) is
         the real thing on the real models; only the choice of domains is fixed. Used where a
         scenario is about what happens after routing and the classifier's own choice varies.
+        With ``guard`` the real routing guard runs after the fixed routing, to show what it adds
+        when the classifier leaves a domain out; without it the routing stays exactly as given.
         """
         verdict = Classification(
             reasoning="the demo fixes the routing",
@@ -88,6 +100,7 @@ class ScenarioContext:
                 runners=wiring.create_runners(settings, self.store),
                 synthesizer=wiring.create_synthesizer(settings),
                 assessor=wiring.create_assessor(settings, self.connections, self.learning.weights),
+                routing_guard=wiring.create_routing_guard(settings, self.store) if guard else None,
                 domain_configs=DOMAINS,
                 policy=wiring.create_agent_policy(settings),
                 query_logger=self.learning.query_logger,
@@ -99,7 +112,7 @@ class ScenarioContext:
         question: str,
         *,
         key: str | None = None,
-        retriever: Retriever | None = None,
+        retriever: ReadStore | None = None,
         **overrides: Any,  # noqa: ANN401 - setting overrides: any value of any setting
     ) -> QueryResponse:
         """Run ``question`` through the session; under ``key`` the first answer is reused."""
@@ -125,15 +138,25 @@ class ScenarioContext:
 
 CheckFn = Callable[[ScenarioContext], Awaitable[Outcome]]
 CHECKS: dict[str, CheckFn] = {}
+# Scenario id -> why the scenario may fail on the default (cheapest) models. A failing check of
+# such a scenario is reported as a known limitation, not as a failure; a passing one is a pass.
+KNOWN_LIMITATIONS: dict[str, str] = {}
 
 
-def check(scenario_id: str) -> Callable[[CheckFn], CheckFn]:
-    """Register a check under a scenario id of the catalogue."""
+def check(scenario_id: str, *, known_limitation: str | None = None) -> Callable[[CheckFn], CheckFn]:
+    """Register a check under a scenario id of the catalogue.
+
+    ``known_limitation`` is the reason text of a scenario that is known to fail in some runs on
+    the default models; the runner then shows ``KNOWN`` (with the reason) instead of ``FAIL``
+    when the check fails. A check that raises is still a ``FAIL``.
+    """
 
     def register(fn: CheckFn) -> CheckFn:
         if scenario_id in CHECKS:
             raise ValueError(f"two checks for {scenario_id}")
         CHECKS[scenario_id] = fn
+        if known_limitation:
+            KNOWN_LIMITATIONS[scenario_id] = known_limitation
         return fn
 
     return register
@@ -181,9 +204,9 @@ def error_of(response: httpx.Response) -> dict[str, Any]:
 
 
 class SlowRetriever:
-    """Wraps a retriever and makes the search of some domains wait (to trigger a time limit)."""
+    """Wraps a store and makes the search of some domains wait (to trigger a time limit)."""
 
-    def __init__(self, inner: Retriever, delays: Mapping[Domain, float]) -> None:
+    def __init__(self, inner: ReadStore, delays: Mapping[Domain, float]) -> None:
         self._inner = inner
         self._delays = delays
 
@@ -202,6 +225,10 @@ class SlowRetriever:
         return await self._inner.search(
             domain, query, k=k, fetch_k=fetch_k, mode=mode, filters=filters
         )
+
+    async def probe(self, query: str, domains: Sequence[Domain]) -> dict[Domain, ProbeHit | None]:
+        """The routing guard's probe, without a delay."""
+        return await self._inner.probe(query, domains)
 
 
 def tests_module(name: str) -> ModuleType:

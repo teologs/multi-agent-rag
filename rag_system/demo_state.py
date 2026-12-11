@@ -9,6 +9,7 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -69,8 +70,31 @@ class ResetReport:
         return (
             f"corpus: {outcomes}; removed {len(self.removed_documents)} demo documents, "
             f"{self.removed_queries} query log rows and {self.removed_tickets} tickets; "
-            "weights and routing bias reset"
+            "weights and all feedback reset"
         )
+
+
+async def reset_learned_state(
+    connections: ConnectionSource,
+    *,
+    weights: CachedWeightProvider | None = None,
+) -> None:
+    """Forget everything the system learned and everything users said, so a run starts clean.
+
+    Every domain weight is 1.0 again, the document weights and the audit rows of the offline
+    review are deleted, and so are all feedback rows: with them go the document flag counts and
+    the comments the metrics list, which are read from those rows. The feedback goes too (not
+    only the numbers it taught) because a feedback row carries the credit it applied: a row that
+    outlived the reset would later reverse a credit the reset had already wiped. The weight
+    cache forgets what it read.
+    """
+    async with connections.connection() as conn:
+        await conn.execute("UPDATE agent_weights SET weight = 1.0, n_updates = 0")
+        await conn.execute("DELETE FROM document_weights")
+        await conn.execute("DELETE FROM weight_changes")
+        await conn.execute("DELETE FROM feedback")
+    if weights is not None:
+        weights.invalidate()
 
 
 async def reset_demo_state(
@@ -84,8 +108,8 @@ async def reset_demo_state(
     """Put the knowledge base and the learned state back to what is committed.
 
     Re-seeds the corpus (unchanged documents cost nothing), removes the documents the notebook
-    created, deletes the ``demo-`` query log rows (their feedback goes with them) and tickets,
-    and resets the weights and routing bias. ``weights`` is told to forget what it cached.
+    created, deletes the ``demo-`` query log rows and tickets, and clears all learned and
+    feedback state (``reset_learned_state``). The weight cache is told to forget what it cached.
     Raises ``DemoError`` when ``app_env`` is ``prod``.
     """
     if settings.app_env == "prod":
@@ -110,10 +134,7 @@ async def reset_demo_state(
         tickets = await conn.execute(
             "DELETE FROM escalations WHERE query_id LIKE %s", (f"{QUERY_ID_PREFIX}%",)
         )
-        await conn.execute("UPDATE agent_weights SET weight = 1.0, n_updates = 0")
-        await conn.execute("UPDATE routing_feedback SET missing_count = 0, bias = 0")
-    if weights is not None:
-        weights.invalidate()
+    await reset_learned_state(connections, weights=weights)
     logger.info("Demo state reset")
     outcomes = {o: report.count(o) for o in ("created", "new_version", "unchanged")}
     return ResetReport(
@@ -122,6 +143,22 @@ async def reset_demo_state(
         removed_queries=queries.rowcount,
         removed_tickets=tickets.rowcount,
     )
+
+
+async def database_now(connections: ConnectionSource) -> datetime:
+    """The database's clock (timezone-aware).
+
+    The notebook takes its start from here, not from the local clock, because the query log's
+    timestamps come from the database: the two clocks can differ by seconds (a database in a
+    container), and a report "since the start" would then miss or add rows.
+    """
+    async with connections.connection() as conn:
+        cur = await conn.execute("SELECT now() AS now")
+        row = await cur.fetchone()
+    if row is None:  # a SELECT of a constant always returns one row
+        raise RuntimeError("the database returned no time")
+    moment: datetime = row["now"]
+    return moment
 
 
 def estimated_cost_usd(model: str, usage: UsageSummary) -> float | None:

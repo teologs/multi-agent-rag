@@ -54,6 +54,7 @@ def test_the_sections_are_present_in_order(notebook):
         "## 9. Edge cases and security",
         "## 10. Knowledge updates, step by step",
         "## 11. Learning and monitoring",
+        "## 11a. RAG strategies compared",
         "## 12. Quality numbers",
         "## 13. Limitations and next steps",
     ]
@@ -116,3 +117,32 @@ def test_no_cell_uses_a_widget_output(notebook):
     source = "\n".join(code_cells(notebook))
     assert "IPython.display import JSON" not in source
     assert "display(JSON" not in source
+
+
+def test_the_strategy_section_shows_the_recorded_file_unless_asked_to_run_live(notebook):
+    cells = list(notebook.cells)
+    start = next(i for i, c in enumerate(cells) if c.source.startswith("## 11a."))
+    end = next(i for i, c in enumerate(cells) if c.source.startswith("## 12."))
+    section = cells[start:end]
+    code = [c.source for c in section if c.cell_type == "code"]
+    assert len(code) == 4
+    load = code[0]
+    assert 'os.environ.get("DEMO_STRATEGIES", "recorded")' in load
+    assert "create_stateless_orchestrator" in load  # a live run writes nothing to the database
+    assert "strategy_report.show_header(strategies)" in load
+    assert "strategy_report.show_comparison" in code[1]
+    assert "strategy_report.show_models" in code[2]
+    assert "strategies-mini.json" in code[2]
+    assert "strategy_report.show_closeups" in code[3]
+    assert all("if strategies is not None" in c for c in (code[1], code[3]))  # no record: no error
+    for preset in (
+        "naive_2step",
+        "hybrid_2step",
+        "graded",
+        "merged",
+        "rewrite",
+        "hyde",
+        "rerank",
+        "full",
+    ):
+        assert f"| `{preset}` |" in section[0].source

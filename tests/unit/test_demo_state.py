@@ -1,5 +1,7 @@
 """The notebook session: the token allowance, the running total and the production guard."""
 
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -10,8 +12,10 @@ from rag_system.demo_state import (
     DemoError,
     DemoSession,
     TokenBudgetExceeded,
+    database_now,
     estimated_cost_usd,
     reset_demo_state,
+    reset_learned_state,
 )
 from rag_system.schemas import QueryResponse
 from rag_system.usage import UsageSummary
@@ -128,3 +132,57 @@ async def test_the_reset_refuses_to_run_in_production_before_touching_anything()
     settings = Settings(_env_file=None, app_env="prod")
     with pytest.raises(DemoError, match="APP_ENV=prod"):
         await reset_demo_state(settings, Untouchable(), Untouchable())  # type: ignore[arg-type]
+
+
+class RecordingConnections:
+    """A connection source that records the statements run on it."""
+
+    def __init__(self) -> None:
+        self.statements: list[str] = []
+
+    @asynccontextmanager
+    async def connection(self):
+        yield self
+
+    async def execute(self, sql, params=None):
+        self.statements.append(" ".join(sql.split()))
+
+
+class Cache:
+    invalidated = 0
+
+    def invalidate(self) -> None:
+        self.invalidated += 1
+
+
+async def test_resetting_the_learned_state_clears_what_was_learned_and_said_and_the_cache():
+    connections, weights = RecordingConnections(), Cache()
+    await reset_learned_state(connections, weights=weights)  # type: ignore[arg-type]
+    assert connections.statements == [
+        "UPDATE agent_weights SET weight = 1.0, n_updates = 0",
+        "DELETE FROM document_weights",
+        "DELETE FROM weight_changes",
+        "DELETE FROM feedback",
+    ]
+    assert weights.invalidated == 1
+    await reset_learned_state(connections)  # the caches are optional
+
+
+async def test_the_start_of_a_notebook_run_is_read_from_the_database_clock():
+    moment = datetime(2026, 12, 10, 14, 0, tzinfo=UTC)
+
+    class Cursor:
+        async def fetchone(self):
+            return {"now": moment}
+
+    class Conn:
+        async def execute(self, sql, params=None):
+            assert sql.strip().upper().startswith("SELECT NOW()")
+            return Cursor()
+
+    class Connections:
+        @asynccontextmanager
+        async def connection(self):
+            yield Conn()
+
+    assert await database_now(Connections()) == moment

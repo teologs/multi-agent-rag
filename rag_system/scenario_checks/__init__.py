@@ -7,10 +7,11 @@ from rag_system.scenario_checks import (
     security_checks,
     update_checks,
 )
-from rag_system.scenario_checks.base import CHECKS, Outcome, ScenarioContext
+from rag_system.scenario_checks.base import CHECKS, KNOWN_LIMITATIONS, Outcome, ScenarioContext
 
 __all__ = [
     "CHECKS",
+    "KNOWN_LIMITATIONS",
     "Outcome",
     "ScenarioContext",
     "failure_checks",
